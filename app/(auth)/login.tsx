@@ -17,7 +17,13 @@ import { Link, router } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowRight, GraduationCap, Lock, User } from 'lucide-react-native';
+import {
+  ArrowRight,
+  GraduationCap,
+  Lock,
+  ShieldCheck,
+  User,
+} from 'lucide-react-native';
 import { FormInput } from '@/components/ui/FormInput';
 import { LoginRoleTab, RoleToggle } from '@/components/ui/RoleToggle';
 import { SuccessToast } from '@/components/ui/Toast';
@@ -57,8 +63,8 @@ export default function LoginScreen() {
     },
   });
 
-  // Balanced hero height so inputs and CTA are visible above the fold on all screen sizes
-  const heroHeight = Math.min(Math.max(height * 0.22, 140), 190);
+  // Compact header height so form and CTA are 100% visible immediately without scrolling
+  const heroHeight = Math.min(Math.max(height * 0.18, 120), 160);
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
@@ -106,10 +112,10 @@ export default function LoginScreen() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
-          bounces={false}
+          bounces={true}
           showsVerticalScrollIndicator={false}
         >
-          {/* Hero School Image Header */}
+          {/* Header Banner with School Hero & Branding */}
           <View style={[styles.heroHeader, { height: heroHeight }]}>
             <Image
               source={require('../../assets/school-hero.jpg')}
@@ -117,29 +123,39 @@ export default function LoginScreen() {
               style={styles.heroImage}
             />
             <LinearGradient
-              colors={['rgba(15, 76, 168, 0.65)', 'rgba(15, 76, 168, 0.1)']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
+              colors={['rgba(15, 23, 42, 0.72)', 'rgba(30, 58, 138, 0.78)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
               style={styles.heroGradient}
             />
             <SafeAreaView edges={['top']} style={styles.heroSafeArea}>
               <View style={styles.brandRow}>
-                <GraduationCap size={24} color="#FFFFFF" strokeWidth={2.4} />
-                <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
+                <View style={styles.brandIconBox}>
+                  <GraduationCap size={20} color="#FFFFFF" strokeWidth={2.5} />
+                </View>
+                <View style={styles.brandTextCol}>
+                  <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
+                  <Text style={styles.brandSubtitle}>Campus Learning Management</Text>
+                </View>
+                <View style={styles.portalBadge}>
+                  <Text style={styles.portalBadgeText}>PORTAL</Text>
+                </View>
               </View>
             </SafeAreaView>
           </View>
 
-          {/* Rounded White Card Body */}
+          {/* Form Card Body */}
           <View style={styles.cardBody}>
             <View style={styles.cardInner}>
-              {/* Welcome Header */}
-              <Text style={styles.welcomeTitle}>Welcome back! 👋</Text>
-              <Text style={styles.welcomeSubtitle}>
-                Sign in to continue your learning journey.
-              </Text>
+              {/* Heading */}
+              <View style={styles.titleSection}>
+                <Text style={styles.welcomeTitle}>Sign In</Text>
+                <Text style={styles.welcomeSubtitle}>
+                  Enter your credentials to continue learning
+                </Text>
+              </View>
 
-              {/* Student / Teacher Segmented Toggle */}
+              {/* Student / Faculty Segmented Toggle */}
               <View style={styles.toggleWrapper}>
                 <RoleToggle
                   value={selectedRole}
@@ -159,53 +175,61 @@ export default function LoginScreen() {
 
               {/* Credential Inputs */}
               <View style={styles.inputsWrapper}>
-                <Controller
-                  control={control}
-                  name="email"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <FormInput
-                      leftIcon={<User size={20} color="#334155" />}
-                      placeholder={
-                        selectedRole === 'STUDENT'
-                          ? 'Student ID or Gmail'
-                          : 'Teacher ID or Gmail'
-                      }
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                      textContentType="username"
-                      returnKeyType="next"
-                      error={errors.email?.message}
-                    />
-                  )}
-                />
+                <View>
+                  <Text style={styles.inputLabel}>
+                    {selectedRole === 'STUDENT' ? 'Student ID or Gmail' : 'Faculty ID or Gmail'}
+                  </Text>
+                  <Controller
+                    control={control}
+                    name="email"
+                    render={({ field: { onChange, onBlur, value } }) => (
+                      <FormInput
+                        leftIcon={<User size={19} color="#64748B" />}
+                        placeholder={
+                          selectedRole === 'STUDENT'
+                            ? 'e.g. stu-2026-001 or email'
+                            : 'e.g. fac-2026-001 or email'
+                        }
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        keyboardType="email-address"
+                        textContentType="username"
+                        returnKeyType="next"
+                        error={errors.email?.message}
+                      />
+                    )}
+                  />
+                </View>
 
-                <Controller
-                  control={control}
-                  name="password"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <FormInput
-                      leftIcon={<Lock size={20} color="#334155" />}
-                      placeholder="Password"
-                      isPassword
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      textContentType="password"
-                      returnKeyType="done"
-                      onSubmitEditing={() => void handleSubmit(onSubmit)()}
-                      error={errors.password?.message}
-                    />
-                  )}
-                />
+                <View>
+                  <Text style={styles.inputLabel}>Password</Text>
+                  <Controller
+                    control={control}
+                    name="password"
+                    render={({ field: { onChange, onBlur, value } }) => (
+                      <FormInput
+                        leftIcon={<Lock size={19} color="#64748B" />}
+                        placeholder="Enter your password"
+                        isPassword
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        textContentType="password"
+                        returnKeyType="done"
+                        onSubmitEditing={() => void handleSubmit(onSubmit)()}
+                        error={errors.password?.message}
+                      />
+                    )}
+                  />
+                </View>
               </View>
 
-              {/* Primary Sign In CTA Button */}
+              {/* PROMINENT PRIMARY SIGN IN BUTTON */}
               <Pressable
                 onPress={() => void handleSubmit(onSubmit)()}
                 disabled={isSubmitting || Boolean(successMessage)}
@@ -221,8 +245,12 @@ export default function LoginScreen() {
                   <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
                   <View style={styles.signInBtnInner}>
-                    <Text style={styles.signInBtnText}>Sign In</Text>
-                    <ArrowRight size={20} color="#FFFFFF" strokeWidth={2.4} />
+                    <Text style={styles.signInBtnText}>
+                      {selectedRole === 'STUDENT'
+                        ? 'Sign In as Student'
+                        : 'Sign In as Faculty'}
+                    </Text>
+                    <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.5} />
                   </View>
                 )}
               </Pressable>
@@ -236,10 +264,11 @@ export default function LoginScreen() {
                 </Link>
               </View>
 
-              {/* Institutional Note */}
+              {/* Institutional Notice */}
               <View style={styles.footerNoteWrapper}>
+                <ShieldCheck size={14} color="#94A3B8" />
                 <Text style={styles.footerNoteText}>
-                  Use the credentials sent to your registered Gmail or institutional ID
+                  Protected institutional portal • SSL Secured
                 </Text>
               </View>
             </View>
@@ -253,7 +282,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
   },
   keyboardView: {
     flex: 1,
@@ -263,24 +292,21 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
+    paddingBottom: 40,
   },
   heroHeader: {
     width: '100%',
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#2997FF',
+    backgroundColor: '#1E3A8A',
   },
   heroImage: {
     width: '100%',
     height: '100%',
   },
   heroGradient: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 100,
+    ...StyleSheet.absoluteFill,
   },
   heroSafeArea: {
     position: 'absolute',
@@ -297,46 +323,81 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  brandTitle: {
+  brandIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandTextCol: {
     marginLeft: 10,
-    fontSize: 18,
-    fontWeight: '700',
+    flex: 1,
+  },
+  brandTitle: {
+    fontSize: 17,
+    fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
+  },
+  brandSubtitle: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.8)',
+    marginTop: 1,
+  },
+  portalBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  portalBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
   },
   cardBody: {
-    flex: 1,
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    marginTop: -20,
+    marginTop: -16,
     paddingHorizontal: 22,
-    paddingTop: 24,
+    paddingTop: 22,
     paddingBottom: 28,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 3,
   },
   cardInner: {
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
   },
+  titleSection: {
+    marginBottom: 14,
+  },
   welcomeTitle: {
-    fontSize: 25,
+    fontSize: 24,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.4,
   },
   welcomeSubtitle: {
     marginTop: 4,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 18,
     color: '#64748B',
   },
   toggleWrapper: {
-    marginTop: 18,
+    marginBottom: 16,
   },
   errorBanner: {
-    marginTop: 14,
-    borderRadius: 14,
+    marginBottom: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#FECACA',
     backgroundColor: '#FEF2F2',
@@ -349,63 +410,68 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
   },
   inputsWrapper: {
-    marginTop: 16,
-    gap: 12,
+    gap: 14,
+  },
+  inputLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 6,
   },
   signInBtn: {
-    marginTop: 22,
+    marginTop: 20,
     height: 52,
-    borderRadius: 9999,
+    borderRadius: 14,
     backgroundColor: '#0066FF',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0066FF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.3,
     shadowRadius: 8,
-    elevation: 3,
+    elevation: 4,
   },
   signInBtnDisabled: {
-    opacity: 0.75,
+    opacity: 0.7,
   },
   signInBtnPressed: {
     opacity: 0.9,
-    transform: [{ scale: 0.99 }],
+    transform: [{ scale: 0.985 }],
   },
   signInBtnInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   signInBtnText: {
     fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginRight: 8,
     letterSpacing: -0.2,
   },
   forgotPassWrapper: {
-    marginTop: 14,
+    marginTop: 16,
     alignItems: 'center',
   },
   forgotPassBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
   },
   forgotPassText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '600',
     color: '#0066FF',
   },
   footerNoteWrapper: {
-    marginTop: 16,
-    paddingTop: 10,
-    paddingHorizontal: 10,
+    marginTop: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
   footerNoteText: {
-    textAlign: 'center',
     fontSize: 11.5,
-    lineHeight: 16,
     color: '#94A3B8',
   },
 });
