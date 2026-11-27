@@ -94,7 +94,7 @@ export function FloatingTabBar({
           const onPress = () => {
             const now = Date.now();
             const isDoubleTap =
-              lastTapRef.current.key === route.key && now - lastTapRef.current.time < 800;
+              lastTapRef.current.key === route.key && now - lastTapRef.current.time < 500;
             lastTapRef.current = { key: route.key, time: now };
 
             // Double tapping navigation takes the user back to the main home screen
@@ -116,11 +116,6 @@ export function FloatingTabBar({
                 navigation.navigate(route.name);
               } else if (navigateToTab) {
                 navigateToTab(route.key);
-              }
-            } else if (isFocused && !event?.defaultPrevented && route.name !== 'home') {
-              // Clicking active navigation tab twice takes the user back to the main home screen
-              if (navigation) {
-                navigation.navigate('home');
               }
             }
           };

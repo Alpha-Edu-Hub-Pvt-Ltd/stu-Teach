@@ -272,7 +272,7 @@ export default function TeacherHomeScreen() {
 
   const handleQuickAction = (target: TeacherRoute) => {
     if (['home', 'academic', 'evaluation', 'profile'].includes(target)) {
-      router.push(`/(teacher)/(tabs)/${target}` as never);
+      router.navigate(`/(teacher)/(tabs)/${target}` as never);
     } else {
       router.push(`/(teacher)/${target}` as never);
     }

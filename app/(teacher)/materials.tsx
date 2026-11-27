@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -39,6 +39,14 @@ export default function TeacherMaterialsScreen() {
   const [materialClass, setMaterialClass] = useState('');
   const [materialSection, setMaterialSection] = useState('');
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(teacher)/(tabs)/home');
+    }
+  }, [router]);
+
   // Handle hardware back press on Android
   useEffect(() => {
     const onBackPress = () => {
@@ -46,13 +54,13 @@ export default function TeacherMaterialsScreen() {
         setIsUploadModalOpen(false);
         return true;
       }
-      router.back();
+      handleBack();
       return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [isUploadModalOpen, router]);
+  }, [handleBack, isUploadModalOpen]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -125,7 +133,7 @@ export default function TeacherMaterialsScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleBack}
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -235,7 +243,9 @@ export default function TeacherMaterialsScreen() {
 
                 <View style={styles.matFooter}>
                   <Text style={styles.matFooterDate}>
-                    {mat.createdAt ? new Date(mat.createdAt).toLocaleDateString() : 'Active'}
+                    {mat.createdAt && !isNaN(new Date(mat.createdAt).getTime())
+                      ? new Date(mat.createdAt).toLocaleDateString()
+                      : mat.createdAt || 'Active'}
                   </Text>
                   <View style={styles.matBadge}>
                     <Text style={styles.matBadgeText}>COURSEWARE</Text>

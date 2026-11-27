@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -42,21 +42,31 @@ export default function TeacherAssignedClassesScreen() {
   const [selectedClassIndex, setSelectedClassIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(teacher)/(tabs)/home');
+    }
+  }, [router]);
+
   useEffect(() => {
     const onBackPress = () => {
-      router.back();
+      handleBack();
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [router]);
+  }, [handleBack]);
 
   const activeClass = classes[selectedClassIndex];
 
+  const q = (searchQuery || '').trim().toLowerCase();
   const filteredStudents = students.filter((s) => {
+    if (!q) return true;
     const matchesSearch =
-      s.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.student_code.toLowerCase().includes(searchQuery.toLowerCase());
+      (s.full_name || '').toLowerCase().includes(q) ||
+      (s.student_code || '').toLowerCase().includes(q);
     return matchesSearch;
   });
 
@@ -66,7 +76,7 @@ export default function TeacherAssignedClassesScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleBack}
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

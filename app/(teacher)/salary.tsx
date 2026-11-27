@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import {
   Alert,
   BackHandler,
@@ -57,20 +57,31 @@ export default function TeacherSalaryScreen() {
 
   const payrollData = payrollQuery.data;
   const latestSlip = payrollData?.latestSlip;
-  const salaryNet = payrollData?.salary_net ?? dashboardQuery.data?.teacher?.salary_net;
+  const salaryNet =
+    payrollData?.salary_net ??
+    dashboardQuery.data?.teacher?.salary_net ??
+    dashboardQuery.data?.teacher?.monthly_salary;
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(teacher)/(tabs)/home');
+    }
+  }, [router]);
 
   useEffect(() => {
     const onBackPress = () => {
-      router.back();
+      handleBack();
       return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [router]);
+  }, [handleBack]);
 
   const hasSalaryData =
-    Boolean(latestSlip) || (payrollData?.salary_net !== undefined && payrollData.salary_net > 0);
+    Boolean(latestSlip) || (salaryNet !== undefined && salaryNet > 0);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -78,7 +89,7 @@ export default function TeacherSalaryScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleBack}
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

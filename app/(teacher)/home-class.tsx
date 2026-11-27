@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   BackHandler,
@@ -37,16 +37,27 @@ export default function TeacherHomeClassScreen() {
 
   const dashboard = dashboardQuery.data;
   const students = dashboard?.students ?? [];
-  const homeroom = dashboard?.assignedHomeroom;
+  const homeroom =
+    dashboard?.assignedHomeroom ||
+    dashboard?.teacher?.academic_duties?.homeroomClass ||
+    'Not assigned';
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(teacher)/(tabs)/home');
+    }
+  }, [router]);
 
   useEffect(() => {
     const onBackPress = () => {
-      router.back();
+      handleBack();
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [router]);
+  }, [handleBack]);
 
   const handleToggleAttendance = (
     studentId: string,
@@ -76,7 +87,7 @@ export default function TeacherHomeClassScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleBack}
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

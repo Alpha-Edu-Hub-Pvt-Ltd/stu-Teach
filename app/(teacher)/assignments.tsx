@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -59,6 +59,14 @@ export default function TeacherAssignmentsScreen() {
   const classes = dashboard?.classes ?? [];
   const assignments = assignmentsQuery.data ?? [];
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(teacher)/(tabs)/home');
+    }
+  }, [router]);
+
   useEffect(() => {
     const onBackPress = () => {
       if (isModalOpen) {
@@ -69,12 +77,12 @@ export default function TeacherAssignmentsScreen() {
         setIsModalOpen(false);
         return true;
       }
-      router.back();
+      handleBack();
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [isModalOpen, modalStep, router]);
+  }, [handleBack, isModalOpen, modalStep]);
 
   const toggleClassCheckbox = (className: string) => {
     setSelectedClassNames((prev) =>
@@ -136,7 +144,7 @@ export default function TeacherAssignmentsScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleBack}
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

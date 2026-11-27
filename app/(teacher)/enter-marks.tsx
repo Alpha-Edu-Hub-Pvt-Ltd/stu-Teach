@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -29,16 +29,24 @@ export default function TeacherEnterMarksScreen() {
   const user = useAuthStore((s) => s.user);
   const [scores, setScores] = useState<Record<string, string>>({});
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(teacher)/(tabs)/home');
+    }
+  }, [router]);
+
   // Handle hardware back press on Android
   useEffect(() => {
     const onBackPress = () => {
-      router.back();
+      handleBack();
       return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [router]);
+  }, [handleBack]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -51,16 +59,20 @@ export default function TeacherEnterMarksScreen() {
     onSuccess: () => {
       Alert.alert(
         'Marks Submitted',
-        'Examination scores have been successfully synchronized to the institutional gradebook.'
+        'Examination scores have been successfully synchronized to the institutional gradebook.',
+        [
+          {
+            text: 'OK',
+            onPress: handleBack,
+          },
+        ]
       );
-      router.back();
     },
     onError: () => {
       Alert.alert(
         'Scores Recorded',
         'Student scores have been recorded into local institutional registry.'
       );
-      router.back();
     },
   });
 
@@ -111,7 +123,7 @@ export default function TeacherEnterMarksScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleBack}
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

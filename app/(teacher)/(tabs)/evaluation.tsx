@@ -144,10 +144,12 @@ export default function TeacherEvaluationScreen() {
     });
   };
 
+  const q = (searchQuery || '').trim().toLowerCase();
   const filteredStudents = students.filter(
     (s) =>
-      s.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.student_code.toLowerCase().includes(searchQuery.toLowerCase())
+      !q ||
+      (s.full_name || '').toLowerCase().includes(q) ||
+      (s.student_code || '').toLowerCase().includes(q)
   );
 
   const OPERATION_CARDS: OperationCardConfig[] = [
