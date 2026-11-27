@@ -3,6 +3,7 @@ import {
   Alert,
   Animated,
   Easing,
+  LayoutAnimation,
   Platform,
   Pressable,
   RefreshControl,
@@ -17,8 +18,11 @@ import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   Briefcase,
+  Building2,
   CalendarCheck,
   CalendarX2,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Download,
   GraduationCap,
@@ -35,17 +39,21 @@ import { useLogout } from '@/hooks/useLogout';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+if (
+  Platform.OS === 'android' &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
-
-type ProfilePill = 'dossier' | 'duties' | 'leave' | 'salary' | 'security';
 
 export default function TeacherProfileScreen() {
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
   const logout = useLogout();
-  const [activePill, setActivePill] = useState<ProfilePill>('dossier');
+
+  // Expanded pill: 'dossier' | 'duties' | 'leave' | 'salary' | 'security' | null
+  // Defaults to 'dossier' expanded to show the lanyard ID card first, matching student profile
+  const [expandedPill, setExpandedPill] = useState<string | null>('dossier');
 
   // Pendulum swing animation for Faculty ID card
   const swingAnim = useState(() => new Animated.Value(0))[0];
@@ -91,12 +99,17 @@ export default function TeacherProfileScreen() {
   const dashboard = dashboardQuery.data;
   const teacher = dashboard?.teacher;
 
+  const togglePill = (key: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedPill((prev) => (prev === key ? null : key));
+  };
+
   const fullName =
     teacher?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
     'Faculty Member';
   const initial = fullName.charAt(0).toUpperCase() || 'F';
-  const facultyCode = teacher?.staff_code || 'Not assigned';
+  const facultyCode = teacher?.staff_code || 'Not assigned yet';
   const designation = teacher?.designation || 'Faculty Member';
   const department = teacher?.department || 'Department of Academics';
   const campus =
@@ -108,94 +121,10 @@ export default function TeacherProfileScreen() {
   const salaryNet = teacher?.salary_net;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      {/* Top Fixed Profile Header Card */}
-      <View style={styles.headerCard}>
-        <View style={styles.headerCardTop}>
-          <View style={styles.avatarBox}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text numberOfLines={1} style={styles.headerName}>{fullName}</Text>
-              <View style={styles.activeBadge}>
-                <View style={styles.activeDot} />
-                <Text style={styles.activeBadgeText}>ACTIVE FACULTY</Text>
-              </View>
-            </View>
-            <Text style={styles.headerCodeText}>
-              Code: {facultyCode} • Campus: {campus}
-            </Text>
-            <Text style={styles.headerMeta}>
-              {designation} • {department}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Profile Navigation Pills Bar */}
-      <View style={styles.pillBarContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.pillBarContent}
-        >
-          <Pressable
-            onPress={() => setActivePill('dossier')}
-            style={[styles.pill, activePill === 'dossier' && styles.pillActive]}
-          >
-            <User size={15} color={activePill === 'dossier' ? '#FFFFFF' : '#64748B'} />
-            <Text style={[styles.pillText, activePill === 'dossier' && styles.pillTextActive]}>
-              Faculty Dossier
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActivePill('duties')}
-            style={[styles.pill, activePill === 'duties' && styles.pillActive]}
-          >
-            <Briefcase size={15} color={activePill === 'duties' ? '#FFFFFF' : '#64748B'} />
-            <Text style={[styles.pillText, activePill === 'duties' && styles.pillTextActive]}>
-              Academic Duties
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActivePill('leave')}
-            style={[styles.pill, activePill === 'leave' && styles.pillActive]}
-          >
-            <CalendarCheck size={15} color={activePill === 'leave' ? '#FFFFFF' : '#64748B'} />
-            <Text style={[styles.pillText, activePill === 'leave' && styles.pillTextActive]}>
-              Leave Quota
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActivePill('salary')}
-            style={[styles.pill, activePill === 'salary' && styles.pillActive]}
-          >
-            <Receipt size={15} color={activePill === 'salary' ? '#FFFFFF' : '#64748B'} />
-            <Text style={[styles.pillText, activePill === 'salary' && styles.pillTextActive]}>
-              Salary & Payslip
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActivePill('security')}
-            style={[styles.pill, activePill === 'security' && styles.pillActive]}
-          >
-            <ShieldCheck size={15} color={activePill === 'security' ? '#FFFFFF' : '#64748B'} />
-            <Text style={[styles.pillText, activePill === 'security' && styles.pillTextActive]}>
-              Security
-            </Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-
-      {/* Main Content Area */}
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
-        style={styles.contentScroll}
-        contentContainerStyle={styles.contentInner}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -204,376 +133,715 @@ export default function TeacherProfileScreen() {
           />
         }
       >
-        {/* PILL 1: FACULTY DOSSIER & LANYARD ID CARD */}
-        {activePill === 'dossier' && (
-          <View style={styles.sectionContainer}>
-            {/* Hanging Lanyard Faculty ID Card */}
-            <View style={styles.lanyardWrapper}>
-              {/* Lanyard Strap */}
-              <View style={styles.lanyardStrap} />
-              <View style={styles.lanyardClip} />
-
-              <Animated.View
-                style={[
-                  styles.idCardContainer,
-                  {
-                    transform: [{ rotate: rotateInterpolation }],
-                  },
-                ]}
-              >
-                <View style={styles.idCardTopHole} />
-                <View style={styles.idCardHeader}>
-                  <View style={styles.idCardBrandRow}>
-                    <View style={styles.idCardLogoBox}>
-                      <Text style={styles.idCardLogoText}>α</Text>
-                    </View>
-                    <View>
-                      <Text style={styles.idCardBrandTitle}>alphaeduhub</Text>
-                      <Text style={styles.idCardBrandSub}>INSTITUTION CONSOLE</Text>
-                    </View>
-                  </View>
-                  <View style={styles.verifiedBadge}>
-                    <ShieldCheck size={12} color="#059669" />
-                    <Text style={styles.verifiedText}>Verified</Text>
-                  </View>
-                </View>
-
-                {/* Faculty Main ID Body */}
-                <View style={styles.idCardBody}>
-                  <Text style={styles.idCardLargeTitle}>Faculty.</Text>
-                  <Text style={styles.idCardSubtitle}>institutional staff record</Text>
-                  <View style={styles.idCardDivider} />
-                  <Text style={styles.idCardName}>{fullName}</Text>
-                  <Text style={styles.idCardRole}>{designation} • {department}</Text>
-                  <Text style={styles.idCardEmpCode}>Employee ID: {facultyCode}</Text>
-                </View>
-
-                <View style={styles.idCardFooter}>
-                  <View style={styles.campusPill}>
-                    <Text numberOfLines={1} style={styles.campusPillText}>{campus}</Text>
-                  </View>
-                  <View style={styles.erpBadge}>
-                    <GraduationCap size={16} color="#FBBF24" />
-                    <Text style={styles.erpBadgeText}>ERP</Text>
-                  </View>
-                </View>
-              </Animated.View>
+        <View style={styles.contentWrapper}>
+          {/* Top Profile Header Card - FIXED AT THE TOP (Exact Student Profile Structure) */}
+          <View style={styles.profileHeaderCard}>
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarLetter}>{initial}</Text>
             </View>
-
-            {/* Contact Details Card */}
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Direct Contact & Residence</Text>
-              <View style={styles.infoRow}>
-                <Mail size={16} color="#059669" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.infoLabel}>Official Email</Text>
-                  <Text style={styles.infoValue}>{email}</Text>
-                </View>
+            <Text style={styles.profileName}>{fullName}</Text>
+            <View style={styles.badgeRow}>
+              <View style={styles.codeBadge}>
+                <Text style={styles.codeBadgeText}>{facultyCode}</Text>
               </View>
-
-              <View style={styles.infoRow}>
-                <Phone size={16} color="#059669" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.infoLabel}>Primary Mobile</Text>
-                  <Text style={styles.infoValue}>{phone}</Text>
-                </View>
-              </View>
-
-              <View style={styles.infoRow}>
-                <MapPin size={16} color="#059669" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.infoLabel}>Residential Address</Text>
-                  <Text style={styles.infoValue}>{address}</Text>
-                </View>
-              </View>
+              <Text style={styles.classSubtitle}>
+                {designation} • {department}
+              </Text>
             </View>
+            <Text style={styles.campusNameText}>{campus}</Text>
           </View>
-        )}
 
-        {/* PILL 2: ACADEMIC DUTIES */}
-        {activePill === 'duties' && (
-          <View style={styles.sectionContainer}>
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Assigned Academic Duties</Text>
-              <View style={styles.dutyItem}>
-                <Text style={styles.dutyItemLabel}>Department</Text>
-                <Text style={styles.dutyItemValue}>{department}</Text>
-              </View>
-
-              <View style={styles.dutyItem}>
-                <Text style={styles.dutyItemLabel}>Class Homeroom</Text>
-                <Text style={[styles.dutyItemValue, { color: '#059669' }]}>
-                  {dashboard?.assignedHomeroom || 'Not assigned yet'}
-                </Text>
-              </View>
-
-              <View style={styles.dutyItem}>
-                <Text style={styles.dutyItemLabel}>Employment Type</Text>
-                <Text style={styles.dutyItemValue}>Institutional Faculty</Text>
-              </View>
-
-              <View style={styles.dutyItem}>
-                <Text style={styles.dutyItemLabel}>Assigned Class Sections</Text>
-                <Text style={styles.dutyItemValue}>
-                  {dashboard?.classes?.length || 0} Sections
-                </Text>
-              </View>
-
-              <View style={styles.dutyItem}>
-                <Text style={styles.dutyItemLabel}>Weekly Scheduled Slots</Text>
-                <Text style={styles.dutyItemValue}>
-                  {dashboard?.classes?.length ? `${dashboard.classes.length * 4} Teaching Periods` : '0 Teaching Periods'}
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {/* PILL 3: LEAVE QUOTA */}
-        {activePill === 'leave' && (
-          <View style={styles.sectionContainer}>
-            {leaveBalance !== undefined ? (
-              <>
-                <View style={styles.leaveBalanceCard}>
-                  <View>
-                    <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
-                    <Text style={styles.leaveBalanceCount}>{leaveBalance} Days Left</Text>
-                  </View>
-                  <Pressable
-                    onPress={() => Alert.alert('Leave Application', 'Opening leave request form...')}
-                    style={styles.applyLeaveBtn}
-                  >
-                    <Text style={styles.applyLeaveBtnText}>Apply Leave</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.infoCard}>
-                  <Text style={styles.infoCardTitle}>Leave Quota Breakdown</Text>
-                  <View style={styles.leaveTypeRow}>
-                    <Text style={styles.leaveTypeName}>Casual Leave (CL)</Text>
-                    <Text style={styles.leaveTypeVal}>{Math.ceil(leaveBalance / 2)} Remaining</Text>
-                  </View>
-                  <View style={styles.leaveTypeRow}>
-                    <Text style={styles.leaveTypeName}>Medical / Sick Leave (ML)</Text>
-                    <Text style={styles.leaveTypeVal}>{Math.floor(leaveBalance / 2)} Remaining</Text>
-                  </View>
-                  <View style={styles.leaveTypeRow}>
-                    <Text style={styles.leaveTypeName}>Academic Duty Leave (OD)</Text>
-                    <Text style={styles.leaveTypeVal}>Available on request</Text>
-                  </View>
-                </View>
-              </>
-            ) : (
-              <View style={styles.emptyContainer}>
-                <CalendarX2 size={36} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>Leave Records Not Configured</Text>
-                <Text style={styles.emptyDesc}>
-                  Institutional leave quotas have not been configured for your staff profile in the database. Contact your HR administrator.
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* PILL 4: SALARY & PAYSLIP */}
-        {activePill === 'salary' && (
-          <View style={styles.sectionContainer}>
-            {salaryNet !== undefined ? (
-              <>
-                <View style={styles.salaryOverviewCard}>
-                  <Text style={styles.salaryMonthLabel}>Latest Billing Cycle</Text>
-                  <Text style={styles.salaryAmount}>₹ {salaryNet.toLocaleString()}</Text>
-                  <Text style={styles.salaryStatus}>Credited via Bank Transfer</Text>
-                  <Pressable
-                    onPress={() => Alert.alert('Downloading', 'Downloading official payslip PDF...')}
-                    style={styles.downloadSlipBtn}
-                  >
-                    <Download size={14} color="#059669" />
-                    <Text style={styles.downloadSlipBtnText}>Download PDF Slip</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.infoCard}>
-                  <Text style={styles.infoCardTitle}>Earnings & Statutory Deductions</Text>
-                  <View style={styles.salaryRow}>
-                    <Text style={styles.salaryRowLabel}>Net Disbursed Salary</Text>
-                    <Text style={styles.salaryRowValue}>₹ {salaryNet.toLocaleString()}</Text>
-                  </View>
-                </View>
-              </>
-            ) : (
-              <View style={styles.emptyContainer}>
-                <Receipt size={36} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>Payroll Records Unavailable</Text>
-                <Text style={styles.emptyDesc}>
-                  Monthly salary slips and payroll ledger have not been published in the database for this billing cycle.
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* PILL 5: SECURITY & PREFERENCES */}
-        {activePill === 'security' && (
-          <View style={styles.sectionContainer}>
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Account & Credentials</Text>
-              <View style={styles.infoRow}>
-                <User size={16} color="#059669" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.infoLabel}>Faculty Username</Text>
-                  <Text style={styles.infoValue}>{email}</Text>
-                </View>
-              </View>
-
+          {/* Profile Pills Container - Accordion Structure */}
+          <View style={styles.pillsContainer}>
+            {/* PILL 1: Faculty Dossier & ID Pass */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'dossier' && styles.pillCardExpanded,
+              ]}
+            >
               <Pressable
-                onPress={() => router.push('/(auth)/change-password')}
-                style={styles.menuItem}
+                onPress={() => togglePill('dossier')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Faculty Dossier & ID Pass"
               >
-                <View style={styles.menuItemLeft}>
-                  <KeyRound size={18} color="#059669" />
-                  <Text style={styles.menuItemText}>Change Password</Text>
+                <View style={styles.iconCircle}>
+                  <User size={22} color="#059669" strokeWidth={2.2} />
                 </View>
-                <ChevronRight size={16} color="#94A3B8" />
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Faculty Dossier & ID Pass</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Institutional credentials, residence & lanyard ID pass
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'dossier' ? (
+                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
               </Pressable>
+
+              {expandedPill === 'dossier' && (
+                <View style={styles.pillBody}>
+                  {/* Hanging Lanyard ID Card with Pendulum Motion */}
+                  <View style={styles.lanyardWrapper}>
+                    <View style={styles.lanyardStrap} />
+                    <View style={styles.lanyardClip} />
+
+                    <Animated.View
+                      style={[
+                        styles.idCardContainer,
+                        {
+                          transform: [{ rotate: rotateInterpolation }],
+                        },
+                      ]}
+                    >
+                      <View style={styles.idCardTopHole} />
+                      <View style={styles.idCardHeader}>
+                        <View style={styles.idCardBrandRow}>
+                          <View style={styles.idCardLogoBox}>
+                            <Text style={styles.idCardLogoText}>α</Text>
+                          </View>
+                          <View>
+                            <Text style={styles.idCardBrandTitle}>alphaeduhub</Text>
+                            <Text style={styles.idCardBrandSub}>FACULTY CONSOLE</Text>
+                          </View>
+                        </View>
+                        <View style={styles.verifiedBadge}>
+                          <ShieldCheck size={12} color="#059669" />
+                          <Text style={styles.verifiedText}>Verified</Text>
+                        </View>
+                      </View>
+
+                      {/* Faculty Main ID Body */}
+                      <View style={styles.idCardBody}>
+                        <Text style={styles.idCardLargeTitle}>Faculty.</Text>
+                        <Text style={styles.idCardSubtitle}>teaching & academic leadership</Text>
+                        <View style={styles.idCardDivider} />
+                        <Text style={styles.idCardName}>{fullName}</Text>
+                        <Text style={styles.idCardRole}>
+                          {designation} • {department}
+                        </Text>
+                        <Text style={styles.idCardEmpCode}>Employee ID: {facultyCode}</Text>
+                      </View>
+
+                      <View style={styles.idCardFooter}>
+                        <View style={styles.campusPill}>
+                          <Text numberOfLines={1} style={styles.campusPillText}>
+                            {campus}
+                          </Text>
+                        </View>
+                        <View style={styles.erpBadge}>
+                          <GraduationCap size={16} color="#FBBF24" />
+                          <Text style={styles.erpBadgeText}>ERP</Text>
+                        </View>
+                      </View>
+                    </Animated.View>
+                  </View>
+
+                  {/* Direct Contact & Residence */}
+                  <Text style={styles.sectionHeader}>Direct Contact & Residence</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Mail size={15} color="#059669" />}
+                      label="Official Institutional Email"
+                      value={email}
+                    />
+                    <InfoRow
+                      icon={<Phone size={15} color="#059669" />}
+                      label="Primary Mobile Phone"
+                      value={phone}
+                    />
+                    <InfoRow
+                      icon={<MapPin size={15} color="#059669" />}
+                      label="Residential Address"
+                      value={address}
+                      isLast
+                    />
+                  </View>
+
+                  {/* Employment Credentials */}
+                  <Text style={styles.sectionHeader}>Employment Credentials</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<User size={15} color="#059669" />}
+                      label="Faculty Legal Name"
+                      value={fullName}
+                    />
+                    <InfoRow
+                      icon={<ShieldCheck size={15} color="#059669" />}
+                      label="Staff Code"
+                      value={facultyCode}
+                    />
+                    <InfoRow
+                      icon={<GraduationCap size={15} color="#059669" />}
+                      label="Academic Qualifications"
+                      value={teacher?.qualifications || 'Not specified in database'}
+                    />
+                    <InfoRow
+                      icon={<CheckCircle2 size={15} color="#059669" />}
+                      label="Account Status"
+                      value="Active Institutional Faculty"
+                      isLast
+                    />
+                  </View>
+                </View>
+              )}
             </View>
 
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Session</Text>
-              <Pressable onPress={logout} style={styles.logoutBtn}>
-                <LogOut size={16} color="#EF4444" />
-                <Text style={styles.logoutBtnText}>Log Out from Faculty Console</Text>
+            {/* PILL 2: Academic Duties & Schedule */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'duties' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('duties')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Academic Duties & Schedule"
+              >
+                <View style={styles.iconCircle}>
+                  <Briefcase size={22} color="#059669" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Academic Duties & Schedule</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Department allocations, homeroom & workload metrics
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'duties' ? (
+                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
               </Pressable>
+
+              {expandedPill === 'duties' && (
+                <View style={styles.pillBody}>
+                  {/* Department & Homeroom Duties */}
+                  <Text style={styles.sectionHeader}>Departmental Role</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Building2 size={15} color="#059669" />}
+                      label="Academic Department"
+                      value={department}
+                    />
+                    <InfoRow
+                      icon={<GraduationCap size={15} color="#059669" />}
+                      label="Assigned Homeroom"
+                      value={dashboard?.assignedHomeroom || 'Not assigned yet'}
+                    />
+                    <InfoRow
+                      icon={<User size={15} color="#059669" />}
+                      label="Employment Type"
+                      value="Institutional Faculty"
+                      isLast
+                    />
+                  </View>
+
+                  {/* Teaching Workload */}
+                  <Text style={styles.sectionHeader}>Teaching Workload Metrics</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<GraduationCap size={15} color="#059669" />}
+                      label="Assigned Class Sections"
+                      value={`${dashboard?.classes?.length || 0} Sections`}
+                    />
+                    <InfoRow
+                      icon={<CalendarCheck size={15} color="#059669" />}
+                      label="Weekly Teaching Slots"
+                      value={
+                        dashboard?.classes?.length
+                          ? `${dashboard.classes.length * 4} Teaching Periods`
+                          : '0 Teaching Periods'
+                      }
+                    />
+                    <InfoRow
+                      icon={<User size={15} color="#059669" />}
+                      label="Students Under Instruction"
+                      value={`${dashboard?.students?.length || 0} Students`}
+                      isLast
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* PILL 3: Leave Quota & Entitlements */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'leave' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('leave')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Leave Quota & Entitlements"
+              >
+                <View style={styles.iconCircle}>
+                  <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Leave Quota & Entitlements</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Annual leave balance, casual/sick quotas & applications
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'leave' ? (
+                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
+
+              {expandedPill === 'leave' && (
+                <View style={styles.pillBody}>
+                  {leaveBalance !== undefined ? (
+                    <>
+                      <View style={styles.leaveBalanceCard}>
+                        <View>
+                          <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
+                          <Text style={styles.leaveBalanceCount}>{leaveBalance} Days Left</Text>
+                        </View>
+                        <Pressable
+                          onPress={() =>
+                            Alert.alert('Leave Application', 'Opening faculty leave request form...')
+                          }
+                          style={styles.applyLeaveBtn}
+                        >
+                          <Text style={styles.applyLeaveBtnText}>Apply Leave</Text>
+                        </Pressable>
+                      </View>
+
+                      <Text style={styles.sectionHeader}>Leave Breakdown</Text>
+                      <View style={styles.infoTable}>
+                        <InfoRow
+                          label="Casual Leave (CL)"
+                          value={`${Math.ceil(leaveBalance / 2)} Remaining`}
+                        />
+                        <InfoRow
+                          label="Medical / Sick Leave (ML)"
+                          value={`${Math.floor(leaveBalance / 2)} Remaining`}
+                        />
+                        <InfoRow
+                          label="Academic Duty Leave (OD)"
+                          value="Available on request"
+                          isLast
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <View style={styles.emptyCardBox}>
+                      <CalendarX2 size={28} color="#94A3B8" />
+                      <Text style={styles.emptyCardTitle}>Leave Records Not Configured</Text>
+                      <Text style={styles.emptyCardText}>
+                        Institutional leave quota records have not been configured in the database for your staff profile. Contact your administration office.
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+
+            {/* PILL 4: Salary & Payslips */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'salary' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('salary')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Salary & Payslips"
+              >
+                <View style={styles.iconCircle}>
+                  <Receipt size={22} color="#059669" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Salary & Payslips</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Monthly payroll disbursements & PDF statement downloads
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'salary' ? (
+                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
+
+              {expandedPill === 'salary' && (
+                <View style={styles.pillBody}>
+                  {salaryNet !== undefined ? (
+                    <>
+                      <View style={styles.salaryOverviewCard}>
+                        <Text style={styles.salaryMonthLabel}>Latest Billing Cycle</Text>
+                        <Text style={styles.salaryAmount}>₹ {salaryNet.toLocaleString()}</Text>
+                        <Text style={styles.salaryStatus}>Credited via Bank Transfer</Text>
+                        <Pressable
+                          onPress={() =>
+                            Alert.alert('Downloading', 'Downloading official payslip PDF...')
+                          }
+                          style={styles.downloadSlipBtn}
+                        >
+                          <Download size={14} color="#059669" />
+                          <Text style={styles.downloadSlipBtnText}>Download PDF Slip</Text>
+                        </Pressable>
+                      </View>
+
+                      <Text style={styles.sectionHeader}>Payroll Statement</Text>
+                      <View style={styles.infoTable}>
+                        <InfoRow
+                          label="Net Disbursed Pay"
+                          value={`₹ ${salaryNet.toLocaleString()}`}
+                          isLast
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <View style={styles.emptyCardBox}>
+                      <Receipt size={28} color="#94A3B8" />
+                      <Text style={styles.emptyCardTitle}>Payroll Records Unavailable</Text>
+                      <Text style={styles.emptyCardText}>
+                        Monthly salary slips and payroll ledger have not been published in the database for this billing cycle.
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+
+            {/* PILL 5: Account & Security */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'security' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('security')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Account & Security"
+              >
+                <View style={styles.iconCircle}>
+                  <ShieldCheck size={22} color="#059669" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Account & Security</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Faculty credentials, password change & session logout
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'security' ? (
+                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
+
+              {expandedPill === 'security' && (
+                <View style={styles.pillBody}>
+                  {/* Login Credentials */}
+                  <Text style={styles.sectionHeader}>Faculty Credentials</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Mail size={15} color="#059669" />}
+                      label="Faculty Login Email"
+                      value={email}
+                    />
+                    <InfoRow
+                      icon={<ShieldCheck size={15} color="#059669" />}
+                      label="Account Role"
+                      value={user?.role || 'TEACHER'}
+                    />
+                    <InfoRow
+                      icon={<CheckCircle2 size={15} color="#059669" />}
+                      label="Session Security"
+                      value="Encrypted via SecureStore"
+                      isLast
+                    />
+                  </View>
+
+                  {/* Change Password Button */}
+                  <Text style={styles.sectionHeader}>Security & Passwords</Text>
+                  <Pressable
+                    onPress={() => router.push('/(auth)/change-password')}
+                    style={styles.changePasswordBtn}
+                  >
+                    <KeyRound size={17} color="#059669" />
+                    <Text style={styles.changePasswordText}>Change Account Password</Text>
+                    <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
+                  </Pressable>
+
+                  {/* App Version Info */}
+                  <View style={styles.versionContainer}>
+                    <Text style={styles.versionText}>Alpha Edu Hub Faculty Console • v1.0.0</Text>
+                    <Text style={styles.versionSubtext}>Active session encrypted via SecureStore</Text>
+                  </View>
+
+                  {/* Log Out Button */}
+                  <Pressable
+                    onPress={logout}
+                    style={styles.logoutButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Sign Out"
+                  >
+                    <LogOut size={18} color="#DC2626" />
+                    <Text style={styles.logoutButtonText}>Sign Out of Faculty Console</Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
-        )}
-
-        {/* Extra clearance for Floating Tab Bar */}
-        <View style={{ height: 110 }} />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function InfoRow({
+  icon,
+  label,
+  value,
+  isLast = false,
+}: {
+  icon?: React.ReactNode;
+  label: string;
+  value: string;
+  isLast?: boolean;
+}) {
+  return (
+    <View style={[styles.infoRow, isLast && styles.infoRowLast]}>
+      <View style={styles.infoRowLeft}>
+        {icon && <View style={styles.infoRowIcon}>{icon}</View>}
+        <Text style={styles.infoRowLabel}>{label}</Text>
+      </View>
+      <Text numberOfLines={2} style={styles.infoRowValue}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safeArea: {
+  container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  headerCard: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+  scrollView: {
+    flex: 1,
   },
-  headerCardTop: {
-    flexDirection: 'row',
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 130, // Clearance for floating bottom tab bar
+  },
+  contentWrapper: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  profileHeaderCard: {
     alignItems: 'center',
-    gap: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#EDF2F7',
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
+    marginBottom: 16,
   },
-  avatarBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 20,
+  avatarCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: '#059669',
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: '#A7F3D0',
   },
-  avatarText: {
-    fontSize: 22,
+  avatarLetter: {
+    fontSize: 26,
     fontWeight: '800',
     color: '#FFFFFF',
   },
-  headerName: {
-    fontSize: 18,
+  profileName: {
+    marginTop: 10,
+    fontSize: 20,
     fontWeight: '800',
     color: '#0F172A',
   },
-  activeBadge: {
+  badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    marginTop: 6,
+    gap: 8,
+  },
+  codeBadge: {
     backgroundColor: '#ECFDF5',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#A7F3D0',
   },
-  activeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#059669',
-  },
-  activeBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
+  codeBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
     color: '#059669',
   },
-  headerCodeText: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  headerMeta: {
-    fontSize: 12,
+  classSubtitle: {
+    fontSize: 12.5,
     fontWeight: '600',
-    color: '#059669',
-    marginTop: 1,
+    color: '#64748B',
   },
-  pillBarContainer: {
+  campusNameText: {
+    marginTop: 4,
+    fontSize: 12,
+    color: '#94A3B8',
+  },
+  pillsContainer: {
+    gap: 12,
+  },
+  pillCard: {
     backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#EDF2F7',
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1.5,
+  },
+  pillCardExpanded: {
+    borderColor: '#A7F3D0',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+  },
+  pillHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+  },
+  iconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillTextColumn: {
+    flex: 1,
+    marginLeft: 14,
+    paddingRight: 8,
+  },
+  pillTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  pillSubtitle: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: '#94A3B8',
+    marginTop: 3,
+  },
+  chevronBox: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillBody: {
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    backgroundColor: '#FAFCFA',
+    paddingHorizontal: 14,
+    paddingBottom: 20,
+    paddingTop: 8,
+  },
+  sectionHeader: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#334155',
+    marginTop: 16,
+    marginBottom: 8,
+    marginLeft: 2,
+  },
+  infoTable: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  pillBarContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
+  infoRowLast: {
+    borderBottomWidth: 0,
   },
-  pill: {
+  infoRowLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#F1F5F9',
+    flex: 1,
+    paddingRight: 8,
   },
-  pillActive: {
-    backgroundColor: '#059669',
+  infoRowIcon: {
+    marginRight: 10,
   },
-  pillText: {
-    fontSize: 12,
-    fontWeight: '700',
+  infoRowLabel: {
+    fontSize: 13,
     color: '#64748B',
   },
-  pillTextActive: {
-    color: '#FFFFFF',
-  },
-  contentScroll: {
-    flex: 1,
-  },
-  contentInner: {
-    padding: 16,
-    maxWidth: 600,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  sectionContainer: {
-    gap: 16,
+  infoRowValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+    textAlign: 'right',
   },
   lanyardWrapper: {
     alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 16,
+    marginTop: 6,
+    marginBottom: 16,
   },
   lanyardStrap: {
     width: 32,
-    height: 48,
+    height: 44,
     backgroundColor: '#1E293B',
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
@@ -589,18 +857,19 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   idCardContainer: {
-    width: 290,
-    borderRadius: 28,
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 26,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
     padding: 20,
     marginTop: -8,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 4,
   },
   idCardTopHole: {
     width: 44,
@@ -728,61 +997,16 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
   },
-  infoCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
-    gap: 12,
-  },
-  infoCardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 4,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 4,
-  },
-  infoLabel: {
-    fontSize: 11,
-    color: '#64748B',
-  },
-  infoValue: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 1,
-  },
-  dutyItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F8FAFC',
-  },
-  dutyItemLabel: {
-    fontSize: 13,
-    color: '#64748B',
-  },
-  dutyItemValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
   leaveBalanceCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: '#ECFDF5',
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#A7F3D0',
-    padding: 18,
+    padding: 16,
+    marginTop: 4,
   },
   leaveBalanceLabel: {
     fontSize: 11.5,
@@ -806,27 +1030,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  leaveTypeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-  },
-  leaveTypeName: {
-    fontSize: 13,
-    color: '#334155',
-  },
-  leaveTypeVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#059669',
-  },
   salaryOverviewCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 18,
+    padding: 16,
     alignItems: 'center',
+    marginTop: 4,
   },
   salaryMonthLabel: {
     fontSize: 12,
@@ -834,7 +1045,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   salaryAmount: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '900',
     color: '#059669',
     marginTop: 4,
@@ -852,7 +1063,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
-    marginTop: 14,
+    marginTop: 12,
     borderWidth: 1,
     borderColor: '#A7F3D0',
   },
@@ -861,76 +1072,77 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#059669',
   },
-  salaryRow: {
+  changePasswordBtn: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 5,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
   },
-  salaryRowLabel: {
-    fontSize: 13,
-    color: '#64748B',
-  },
-  salaryRowValue: {
-    fontSize: 13,
+  changePasswordText: {
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#0F172A',
   },
-  emptyContainer: {
+  versionContainer: {
+    alignItems: 'center',
+    marginTop: 20,
+    marginBottom: 6,
+  },
+  versionText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  versionSubtext: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 16,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    marginTop: 14,
+  },
+  logoutButtonText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  emptyCardBox: {
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     borderStyle: 'dashed',
-    paddingVertical: 36,
-    paddingHorizontal: 20,
-    marginTop: 10,
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    marginTop: 4,
   },
-  emptyTitle: {
-    fontSize: 15,
+  emptyCardTitle: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#475569',
-    marginTop: 10,
+    marginTop: 6,
   },
-  emptyDesc: {
+  emptyCardText: {
     fontSize: 12,
     color: '#94A3B8',
     textAlign: 'center',
     marginTop: 4,
     lineHeight: 17,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    marginTop: 4,
-  },
-  menuItemLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  menuItemText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-  },
-  logoutBtnText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#EF4444',
   },
 });
