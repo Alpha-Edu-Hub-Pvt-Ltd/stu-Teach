@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,7 +19,7 @@ import { z } from 'zod';
 import { ArrowRight, GraduationCap, Lock, User } from 'lucide-react-native';
 import { FormInput } from '@/components/ui/FormInput';
 import { LoginRoleTab, RoleToggle } from '@/components/ui/RoleToggle';
-import { SchoolHeroIllustration } from '@/components/ui/SchoolHeroIllustration';
+import { SuccessToast } from '@/components/ui/Toast';
 import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 import { registerForPushNotificationsAsync } from '@/services/notifications';
@@ -40,6 +41,7 @@ export default function LoginScreen() {
   const { height } = useWindowDimensions();
   const [selectedRole, setSelectedRole] = useState<LoginRoleTab>('STUDENT');
   const [serverError, setServerError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const setSession = useAuthStore((s) => s.setSession);
 
   const {
@@ -54,7 +56,7 @@ export default function LoginScreen() {
     },
   });
 
-  const illustrationHeight = Math.min(Math.max(height * 0.23, 155), 220);
+  const heroHeight = Math.min(Math.max(height * 0.36, 230), 320);
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
@@ -70,19 +72,16 @@ export default function LoginScreen() {
       }
 
       await setSession(response.token, response.user);
-      // Request push notification permission non-blockingly after login
+      // Fire-and-forget push permission check (safe no-op in Expo Go)
       void registerForPushNotificationsAsync();
 
-      if (response.user.mustChangePassword) {
-        router.replace('/(auth)/change-password');
-        return;
-      }
+      setSuccessMessage('Successful! Welcome to Alpha Edu Hub.');
+      const targetRoute =
+        response.user.role === 'TEACHER' ? '/(teacher)/home' : '/(student)/home';
 
-      if (response.user.role === 'TEACHER') {
-        router.replace('/(teacher)/home');
-      } else {
-        router.replace('/(student)/home');
-      }
+      setTimeout(() => {
+        router.replace(targetRoute);
+      }, 750);
     } catch (error) {
       setServerError(
         getApiErrorMessage(error, 'Unable to sign in. Please check your credentials.')
@@ -92,6 +91,11 @@ export default function LoginScreen() {
 
   return (
     <View className="flex-1 bg-white">
+      <SuccessToast
+        visible={Boolean(successMessage)}
+        message={successMessage || ''}
+      />
+
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -103,29 +107,31 @@ export default function LoginScreen() {
           bounces={false}
           showsVerticalScrollIndicator={false}
         >
-          {/* Sky Header + Vector School Illustration */}
-          <LinearGradient
-            colors={['#2594FF', '#58B4FF', '#9DD7FF']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            className="w-full"
-          >
-            <SafeAreaView edges={['top']} className="w-full">
-              <View className="w-full max-w-[460px] self-center px-6 pt-3 pb-2 flex-row items-center">
+          {/* Hero School Image Header */}
+          <View style={{ height: heroHeight }} className="relative w-full overflow-hidden bg-[#2997FF]">
+            <Image
+              source={require('../../assets/school-hero.jpg')}
+              resizeMode="cover"
+              className="h-full w-full"
+            />
+            <LinearGradient
+              colors={['rgba(15, 76, 168, 0.55)', 'rgba(15, 76, 168, 0.0)']}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              className="absolute top-0 left-0 right-0 h-28"
+            />
+            <SafeAreaView edges={['top']} className="absolute top-0 left-0 right-0">
+              <View className="w-full max-w-[460px] self-center px-6 pt-3 flex-row items-center">
                 <GraduationCap size={26} color="#FFFFFF" strokeWidth={2.2} />
                 <Text className="ml-2.5 text-[19px] font-bold tracking-tight text-white">
                   Alpha Edu Hub
                 </Text>
               </View>
             </SafeAreaView>
-
-            <View className="w-full max-w-[520px] self-center">
-              <SchoolHeroIllustration height={illustrationHeight} />
-            </View>
-          </LinearGradient>
+          </View>
 
           {/* Rounded White Card Body */}
-          <View className="flex-1 bg-white rounded-t-[32px] -mt-6 px-6 pt-8 pb-8">
+          <View className="flex-1 bg-white rounded-t-[32px] -mt-7 px-6 pt-8 pb-8">
             <View className="w-full max-w-[440px] self-center flex-1 justify-between">
               <View>
                 {/* Welcome Header */}
@@ -207,11 +213,11 @@ export default function LoginScreen() {
                 {/* Primary Sign In CTA */}
                 <Pressable
                   onPress={() => void handleSubmit(onSubmit)()}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || Boolean(successMessage)}
                   accessibilityRole="button"
                   accessibilityLabel="Sign In"
                   className={`mt-6 h-14 flex-row items-center justify-center rounded-full bg-[#0066FF] shadow-sm ${
-                    isSubmitting ? 'opacity-80' : 'active:bg-[#0052CC]'
+                    isSubmitting || successMessage ? 'opacity-80' : 'active:bg-[#0052CC]'
                   }`}
                 >
                   {isSubmitting ? (

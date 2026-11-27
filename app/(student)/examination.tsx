@@ -17,7 +17,7 @@ export default function StudentExaminationScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-slate-50" edges={['top']}>
-      <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 pb-8">
+      <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 pb-32">
         <View className="w-full max-w-[640px] self-center">
           <View className="flex-row items-center">
             <ClipboardList size={22} color="#0066FF" />

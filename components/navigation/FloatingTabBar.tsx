@@ -1,0 +1,189 @@
+import React from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BookOpen, Calendar, Home, User } from 'lucide-react-native';
+
+export interface FloatingTabBarProps {
+  state: {
+    index: number;
+    routes: {
+      key: string;
+      name: string;
+    }[];
+  };
+  descriptors: Record<
+    string,
+    {
+      options?: {
+        title?: string;
+      };
+    }
+  >;
+  navigateToTab?: (routeKey: string) => void;
+  navigation?: {
+    emit: (event: { type: string; target: string; canPreventDefault: boolean }) => {
+      defaultPrevented: boolean;
+    };
+    navigate: (name: string) => void;
+  };
+}
+
+const TAB_ICONS: Record<string, (color: string) => React.ReactNode> = {
+  home: (color) => <Home size={18} color={color} strokeWidth={2.2} />,
+  academic: (color) => <BookOpen size={18} color={color} strokeWidth={2.2} />,
+  examination: (color) => <Calendar size={18} color={color} strokeWidth={2.2} />,
+  profile: (color) => <User size={18} color={color} strokeWidth={2.2} />,
+};
+
+const TAB_LABELS: Record<string, string> = {
+  home: 'Home',
+  academic: 'Academic',
+  examination: 'Examination',
+  profile: 'Profile',
+};
+
+export function FloatingTabBar({
+  state,
+  descriptors,
+  navigateToTab,
+  navigation,
+}: FloatingTabBarProps) {
+  const insets = useSafeAreaInsets();
+  // Increased bottom margin for true floating Apple-style clearance
+  const bottomMargin = Math.max(insets.bottom + 14, 28);
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.outerContainer,
+        {
+          bottom: bottomMargin,
+        },
+      ]}
+    >
+      <View style={styles.floatingBar}>
+        <BlurView
+          intensity={95}
+          tint="light"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
+
+        {state.routes.map((route, index) => {
+          const descriptor = descriptors[route.key];
+          const isFocused = state.index === index;
+          const routeName = route.name;
+          const label = TAB_LABELS[routeName] ?? descriptor?.options?.title ?? routeName;
+          const renderIcon = TAB_ICONS[routeName] ?? TAB_ICONS.home;
+
+          const onPress = () => {
+            if (isFocused) return;
+            if (navigateToTab) {
+              navigateToTab(route.key);
+            } else if (navigation) {
+              navigation.navigate(route.name);
+            }
+          };
+
+          return (
+            <Pressable
+              key={route.key}
+              onPress={onPress}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={label}
+              style={styles.tabItem}
+            >
+              <View
+                style={[
+                  styles.iconBox,
+                  isFocused ? styles.iconBoxActive : styles.iconBoxInactive,
+                ]}
+              >
+                {renderIcon(isFocused ? '#FFFFFF' : '#64748B')}
+              </View>
+              <Text
+                style={[
+                  styles.tabLabel,
+                  { color: isFocused ? '#0066FF' : '#64748B' },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  outerContainer: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    alignItems: 'center',
+    zIndex: 50,
+  },
+  floatingBar: {
+    width: '100%',
+    maxWidth: 420,
+    height: 66,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderRadius: 33,
+    overflow: 'hidden',
+    backgroundColor:
+      Platform.OS === 'ios'
+        ? 'rgba(255, 255, 255, 0.82)'
+        : 'rgba(255, 255, 255, 0.94)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    paddingHorizontal: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 10,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 2,
+  },
+  iconBox: {
+    width: 48,
+    height: 30,
+    // Modern slight curve squircle (not sharp rectangle, not oval)
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBoxActive: {
+    backgroundColor: '#0066FF',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  iconBoxInactive: {
+    backgroundColor: 'transparent',
+  },
+  tabLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+});

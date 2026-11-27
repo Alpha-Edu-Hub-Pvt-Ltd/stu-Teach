@@ -19,7 +19,7 @@ export default function StudentProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-slate-50" edges={['top']}>
-      <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 pb-8">
+      <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 pb-32">
         <View className="w-full max-w-[640px] self-center">
           <View className="items-center rounded-3xl border border-slate-200 bg-white p-6">
             <View className="h-16 w-16 items-center justify-center rounded-full bg-blue-50">
