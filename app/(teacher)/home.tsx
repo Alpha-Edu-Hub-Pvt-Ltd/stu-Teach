@@ -194,28 +194,28 @@ export default function TeacherHomeScreen() {
     {
       key: 'roll-call',
       label: 'Roll Call',
-      icon: <CalendarCheck size={22} color="#059669" strokeWidth={2} />,
+      icon: <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />,
       target: 'classes',
       op: 'rollcall',
     },
     {
       key: 'new-assignment',
       label: 'New Task',
-      icon: <FilePlus2 size={22} color="#059669" strokeWidth={2} />,
+      icon: <FilePlus2 size={22} color="#059669" strokeWidth={2.2} />,
       target: 'classes',
       op: 'assignments',
     },
     {
       key: 'enter-marks',
       label: 'Enter Marks',
-      icon: <Award size={22} color="#059669" strokeWidth={2} />,
+      icon: <Award size={22} color="#059669" strokeWidth={2.2} />,
       target: 'evaluation',
       op: 'marks',
     },
     {
       key: 'study-materials',
       label: 'Materials',
-      icon: <BookOpen size={22} color="#059669" strokeWidth={2} />,
+      icon: <BookOpen size={22} color="#059669" strokeWidth={2.2} />,
       target: 'classes',
       op: 'materials',
     },
@@ -223,33 +223,33 @@ export default function TeacherHomeScreen() {
       key: 'broadcast',
       label: 'Broadcast',
       badge: notices.length > 0 ? notices.length : undefined,
-      icon: <Megaphone size={22} color="#059669" strokeWidth={2} />,
+      icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
       target: 'classes',
       op: 'classes',
     },
     {
       key: 'students-dir',
       label: 'Students',
-      icon: <Users size={22} color="#059669" strokeWidth={2} />,
+      icon: <Users size={22} color="#059669" strokeWidth={2.2} />,
       target: 'evaluation',
       op: 'directory',
     },
     {
       key: 'leave',
       label: 'Apply Leave',
-      icon: <CalendarX2 size={22} color="#059669" strokeWidth={2} />,
+      icon: <CalendarX2 size={22} color="#059669" strokeWidth={2.2} />,
       target: 'profile',
     },
     {
       key: 'salary',
       label: 'Salary & Slip',
-      icon: <Receipt size={22} color="#059669" strokeWidth={2} />,
+      icon: <Receipt size={22} color="#059669" strokeWidth={2.2} />,
       target: 'profile',
     },
     {
       key: 'timetable',
       label: 'Timetable',
-      icon: <Clock size={22} color="#059669" strokeWidth={2} />,
+      icon: <Clock size={22} color="#059669" strokeWidth={2.2} />,
       target: 'classes',
       op: 'timetable',
     },
@@ -583,32 +583,37 @@ export default function TeacherHomeScreen() {
 
         {/* Quick Actions 3x3 Grid */}
         <View style={styles.cardContainer}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Daily Operations</Text>
-            <Text style={styles.sectionSubtitle}>Classroom & Faculty Tools</Text>
+          <View style={styles.dailyOpsTitleRow}>
+            <View style={styles.dailyOpsTitleCol}>
+              <Text style={styles.dailyOpsHeadline}>Daily Operations</Text>
+              <Text style={styles.dailyOpsSubtitle}>Classroom & faculty quick access</Text>
+            </View>
+            <View style={styles.dailyOpsBadge}>
+              <Text style={styles.dailyOpsBadgeText}>{quickActions.length} Tools</Text>
+            </View>
           </View>
 
           <View style={styles.gridContainer}>
             {quickActions.map((action) => (
-              <Pressable
-                key={action.key}
-                onPress={() => handleQuickAction(action.target, action.op)}
-                style={({ pressed }) => [
-                  styles.gridItem,
-                  pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
-                ]}
-                accessibilityLabel={action.label}
-              >
-                {Boolean(action.badge) && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{action.badge}</Text>
-                  </View>
-                )}
-                <View style={styles.gridIconBox}>{action.icon}</View>
-                <Text style={styles.gridLabel} numberOfLines={1}>
-                  {action.label}
-                </Text>
-              </Pressable>
+              <View key={action.key} style={styles.gridItem}>
+                <Pressable
+                  onPress={() => handleQuickAction(action.target, action.op)}
+                  style={styles.gridPressable}
+                  accessibilityRole="button"
+                  accessibilityLabel={action.label}
+                  android_ripple={{ color: '#F1F5F9' }}
+                >
+                  {Boolean(action.badge) && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{action.badge}</Text>
+                    </View>
+                  )}
+                  <View style={styles.gridIconBox}>{action.icon}</View>
+                  <Text style={styles.gridLabel} numberOfLines={1}>
+                    {action.label}
+                  </Text>
+                </Pressable>
+              </View>
             ))}
           </View>
         </View>
@@ -946,14 +951,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#059669',
   },
   sectionHeaderRow: {
-    marginTop: 18,
+    marginTop: 22,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 16.5,
+    fontWeight: '700',
     color: '#0F172A',
   },
   sectionSubtitle: {
@@ -966,28 +971,66 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#059669',
   },
+  dailyOpsTitleRow: {
+    marginTop: 20,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dailyOpsTitleCol: {
+    flex: 1,
+  },
+  dailyOpsHeadline: {
+    fontSize: 16.5,
+    fontWeight: '600',
+    color: '#1E293B',
+    letterSpacing: -0.2,
+  },
+  dailyOpsSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '400',
+    marginTop: 2,
+  },
+  dailyOpsBadge: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+  },
+  dailyOpsBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
   gridContainer: {
-    marginTop: 12,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 12,
+    rowGap: 10,
   },
   gridItem: {
-    width: '31.5%',
+    width: '31.8%',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#EDF2F7',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.035,
+    shadowRadius: 6,
+    elevation: 1.5,
+    overflow: 'hidden',
+  },
+  gridPressable: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    width: '100%',
   },
   badge: {
     position: 'absolute',
@@ -996,30 +1039,32 @@ const styles = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#EF4444',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
+    zIndex: 2,
   },
   badgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   gridIconBox: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: 14,
     backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   gridLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#0F172A',
     textAlign: 'center',
+    letterSpacing: -0.1,
   },
   classesListContainer: {
     marginTop: 10,
