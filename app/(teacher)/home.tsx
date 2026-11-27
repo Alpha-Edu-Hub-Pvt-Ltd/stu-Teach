@@ -112,6 +112,7 @@ interface QuickActionItem {
   badge?: number;
   icon: React.ReactNode;
   target: 'classes' | 'evaluation' | 'profile';
+  op?: string;
 }
 
 function formatCampusName(name?: string): string {
@@ -195,24 +196,28 @@ export default function TeacherHomeScreen() {
       label: 'Roll Call',
       icon: <CalendarCheck size={22} color="#059669" strokeWidth={2} />,
       target: 'classes',
+      op: 'rollcall',
     },
     {
       key: 'new-assignment',
       label: 'New Task',
       icon: <FilePlus2 size={22} color="#059669" strokeWidth={2} />,
       target: 'classes',
+      op: 'assignments',
     },
     {
       key: 'enter-marks',
       label: 'Enter Marks',
       icon: <Award size={22} color="#059669" strokeWidth={2} />,
       target: 'evaluation',
+      op: 'marks',
     },
     {
       key: 'study-materials',
       label: 'Materials',
       icon: <BookOpen size={22} color="#059669" strokeWidth={2} />,
       target: 'classes',
+      op: 'materials',
     },
     {
       key: 'broadcast',
@@ -220,12 +225,14 @@ export default function TeacherHomeScreen() {
       badge: notices.length > 0 ? notices.length : undefined,
       icon: <Megaphone size={22} color="#059669" strokeWidth={2} />,
       target: 'classes',
+      op: 'classes',
     },
     {
       key: 'students-dir',
       label: 'Students',
       icon: <Users size={22} color="#059669" strokeWidth={2} />,
       target: 'evaluation',
+      op: 'directory',
     },
     {
       key: 'leave',
@@ -244,11 +251,16 @@ export default function TeacherHomeScreen() {
       label: 'Timetable',
       icon: <Clock size={22} color="#059669" strokeWidth={2} />,
       target: 'classes',
+      op: 'timetable',
     },
   ];
 
-  const handleQuickAction = (target: QuickActionItem['target']) => {
-    router.push(`/(teacher)/${target}`);
+  const handleQuickAction = (target: QuickActionItem['target'], op?: string) => {
+    if (op) {
+      router.push({ pathname: `/(teacher)/${target}`, params: { op } } as never);
+    } else {
+      router.push(`/(teacher)/${target}` as never);
+    }
   };
 
   return (
@@ -580,7 +592,7 @@ export default function TeacherHomeScreen() {
             {quickActions.map((action) => (
               <Pressable
                 key={action.key}
-                onPress={() => handleQuickAction(action.target)}
+                onPress={() => handleQuickAction(action.target, action.op)}
                 style={({ pressed }) => [
                   styles.gridItem,
                   pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
