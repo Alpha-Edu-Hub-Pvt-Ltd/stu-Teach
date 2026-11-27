@@ -1,6 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   RefreshControl,
@@ -8,6 +10,7 @@ import {
   StatusBar as RNStatusBar,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,19 +20,76 @@ import { StatusBar } from 'expo-status-bar';
 import { useQuery } from '@tanstack/react-query';
 import Svg, { Path } from 'react-native-svg';
 import {
+  ArrowRight,
+  Award,
   BarChart2,
   Bell,
   Calendar,
   ClipboardCheck,
   DoorOpen,
   FileText,
+  GraduationCap,
   IndianRupee,
   Megaphone,
   Pencil,
+  Sparkles,
   User,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+
+interface AdminBanner {
+  id: string;
+  category: string;
+  title: string;
+  chipsTop: { label: string; target: 'academic' | 'examination' | 'profile' | 'notices' }[];
+  chipBottom: { label: string; target: 'academic' | 'examination' | 'profile' | 'notices' };
+  accentColor: string;
+  bgGradient: [string, string];
+  iconType: 'exam' | 'event' | 'fees';
+}
+
+const ADMIN_BANNERS: AdminBanner[] = [
+  {
+    id: 'banner-1',
+    category: 'EXAMINATION OFFICE',
+    title: 'Mid-Term Exam Dates & Blueprints Out',
+    chipsTop: [
+      { label: 'Check Schedule', target: 'examination' },
+      { label: 'Hall Tickets', target: 'examination' },
+    ],
+    chipBottom: { label: 'View syllabus & blueprints', target: 'examination' },
+    accentColor: '#0066FF',
+    bgGradient: ['#F0F7FF', '#FFFFFF'],
+    iconType: 'exam',
+  },
+  {
+    id: 'banner-2',
+    category: 'CAMPUS EVENT',
+    title: 'Annual Science & Tech Expo 2026',
+    chipsTop: [
+      { label: 'Register Team', target: 'notices' },
+      { label: 'Expo Rules', target: 'notices' },
+    ],
+    chipBottom: { label: 'Campus auditorium • 15 Dec', target: 'notices' },
+    accentColor: '#7C3AED',
+    bgGradient: ['#F5F3FF', '#FFFFFF'],
+    iconType: 'event',
+  },
+  {
+    id: 'banner-3',
+    category: 'ACADEMIC SERVICES',
+    title: 'Term 2 Fee Clearance & Receipts',
+    chipsTop: [
+      { label: 'Pay Balance', target: 'profile' },
+      { label: 'Fee Ledger', target: 'profile' },
+    ],
+    chipBottom: { label: 'Download official receipts', target: 'profile' },
+    accentColor: '#059669',
+    bgGradient: ['#ECFDF5', '#FFFFFF'],
+    iconType: 'fees',
+  },
+];
 
 interface QuickActionItem {
   key: string;
@@ -60,6 +120,18 @@ export default function StudentHomeScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const noticesYRef = useRef<number>(0);
+
+  const [activeBannerIndex, setActiveBannerIndex] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const cardContainerWidth = Math.min(windowWidth - 32, 600 - 32);
+
+  const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const contentOffsetX = e.nativeEvent.contentOffset.x;
+    const index = Math.round(contentOffsetX / cardContainerWidth);
+    if (index !== activeBannerIndex && index >= 0 && index < ADMIN_BANNERS.length) {
+      setActiveBannerIndex(index);
+    }
+  };
 
   // Generous, robust status bar clearance
   const statusBarHeight =
@@ -299,6 +371,188 @@ export default function StudentHomeScreen() {
               <Text style={styles.statLabel}>
                 Fee Status
               </Text>
+            </View>
+          </View>
+
+          {/* Admin Spotlight Banner Carousel */}
+          <View style={styles.bannerCarouselContainer}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={cardContainerWidth}
+              decelerationRate="fast"
+              onScroll={handleBannerScroll}
+              scrollEventThrottle={16}
+              style={{ width: cardContainerWidth }}
+            >
+              {ADMIN_BANNERS.map((banner) => (
+                <View
+                  key={banner.id}
+                  style={[styles.bannerSlide, { width: cardContainerWidth }]}
+                >
+                  <LinearGradient
+                    colors={banner.bgGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.bannerCard}
+                  >
+                    {/* Left Column: Category, Title, Action Chips */}
+                    <View style={styles.bannerLeftCol}>
+                      <Text
+                        style={[
+                          styles.bannerCategory,
+                          { color: banner.accentColor },
+                        ]}
+                      >
+                        {banner.category}
+                      </Text>
+                      <Text numberOfLines={2} style={styles.bannerTitle}>
+                        {banner.title}
+                      </Text>
+
+                      {/* Top Row Action Chips with Arrow */}
+                      <View style={styles.bannerChipRow}>
+                        <Pressable
+                          onPress={() =>
+                            handleQuickAction(banner.chipsTop[0].target)
+                          }
+                          style={styles.bannerChip}
+                          accessibilityLabel={banner.chipsTop[0].label}
+                        >
+                          <Text style={styles.bannerChipText}>
+                            {banner.chipsTop[0].label}
+                          </Text>
+                        </Pressable>
+                        <ArrowRight
+                          size={12}
+                          color="#94A3B8"
+                          style={{ marginHorizontal: 4 }}
+                        />
+                        <Pressable
+                          onPress={() =>
+                            handleQuickAction(banner.chipsTop[1].target)
+                          }
+                          style={styles.bannerChip}
+                          accessibilityLabel={banner.chipsTop[1].label}
+                        >
+                          <Text style={styles.bannerChipText}>
+                            {banner.chipsTop[1].label}
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      {/* Bottom Row Action Chip */}
+                      <Pressable
+                        onPress={() =>
+                          handleQuickAction(banner.chipBottom.target)
+                        }
+                        style={styles.bannerChipBottom}
+                        accessibilityLabel={banner.chipBottom.label}
+                      >
+                        <Text style={styles.bannerChipText}>
+                          {banner.chipBottom.label}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* Right Column: Stylized ERP 3D Graphic */}
+                    <View style={styles.bannerRightVisual}>
+                      <View
+                        style={[
+                          styles.illustrationBubble,
+                          { backgroundColor: `${banner.accentColor}12` },
+                        ]}
+                      >
+                        {banner.iconType === 'exam' && (
+                          <View style={styles.illustrationContent}>
+                            <View
+                              style={[
+                                styles.illustrationIconBox,
+                                { backgroundColor: '#0066FF' },
+                              ]}
+                            >
+                              <GraduationCap size={28} color="#FFFFFF" />
+                            </View>
+                            <View style={styles.illustrationSubBadge}>
+                              <Text style={styles.illustrationBadgeText}>
+                                EXAM
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+                        {banner.iconType === 'event' && (
+                          <View style={styles.illustrationContent}>
+                            <View
+                              style={[
+                                styles.illustrationIconBox,
+                                { backgroundColor: '#7C3AED' },
+                              ]}
+                            >
+                              <Sparkles size={28} color="#FFFFFF" />
+                            </View>
+                            <View
+                              style={[
+                                styles.illustrationSubBadge,
+                                { backgroundColor: '#EDE9FE' },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.illustrationBadgeText,
+                                  { color: '#7C3AED' },
+                                ]}
+                              >
+                                15 DEC
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+                        {banner.iconType === 'fees' && (
+                          <View style={styles.illustrationContent}>
+                            <View
+                              style={[
+                                styles.illustrationIconBox,
+                                { backgroundColor: '#059669' },
+                              ]}
+                            >
+                              <Award size={28} color="#FFFFFF" />
+                            </View>
+                            <View
+                              style={[
+                                styles.illustrationSubBadge,
+                                { backgroundColor: '#D1FAE5' },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.illustrationBadgeText,
+                                  { color: '#059669' },
+                                ]}
+                              >
+                                VERIFIED
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  </LinearGradient>
+                </View>
+              ))}
+            </ScrollView>
+
+            {/* Carousel Pagination Dots */}
+            <View style={styles.bannerPaginationRow}>
+              {ADMIN_BANNERS.map((_, i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.bannerDot,
+                    activeBannerIndex === i && styles.bannerDotActive,
+                  ]}
+                />
+              ))}
             </View>
           </View>
 
@@ -648,5 +902,138 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     color: '#475569',
+  },
+  bannerCarouselContainer: {
+    marginTop: 14,
+    alignItems: 'center',
+  },
+  bannerSlide: {
+    paddingHorizontal: 0,
+  },
+  bannerCard: {
+    flexDirection: 'row',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bannerLeftCol: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  bannerCategory: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  bannerTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    lineHeight: 22,
+    marginBottom: 10,
+  },
+  bannerChipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  bannerChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  bannerChipBottom: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  bannerChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  bannerRightVisual: {
+    width: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  illustrationBubble: {
+    width: 84,
+    height: 84,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  illustrationContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  illustrationIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  illustrationSubBadge: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginTop: -6,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    zIndex: 5,
+  },
+  illustrationBadgeText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#0066FF',
+    letterSpacing: 0.5,
+  },
+  bannerPaginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  bannerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#CBD5E1',
+  },
+  bannerDotActive: {
+    width: 20,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#0066FF',
   },
 });

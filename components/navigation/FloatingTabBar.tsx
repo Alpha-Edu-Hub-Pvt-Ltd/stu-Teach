@@ -56,7 +56,7 @@ export function FloatingTabBar({
   navigation,
 }: FloatingTabBarProps) {
   const insets = useSafeAreaInsets();
-  // Increased bottom margin for true floating Apple-style clearance
+  // Generous bottom margin for floating Apple-style clearance
   const bottomMargin = Math.max(insets.bottom + 14, 28);
 
   return (
@@ -85,11 +85,18 @@ export function FloatingTabBar({
           const renderIcon = TAB_ICONS[routeName] ?? TAB_ICONS.home;
 
           const onPress = () => {
-            if (isFocused) return;
-            if (navigateToTab) {
-              navigateToTab(route.key);
-            } else if (navigation) {
-              navigation.navigate(route.name);
+            const event = navigation?.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+
+            if (!isFocused && !event?.defaultPrevented) {
+              if (navigation) {
+                navigation.navigate(route.name);
+              } else if (navigateToTab) {
+                navigateToTab(route.key);
+              }
             }
           };
 
@@ -97,6 +104,7 @@ export function FloatingTabBar({
             <Pressable
               key={route.key}
               onPress={onPress}
+              android_ripple={{ color: 'transparent' }}
               accessibilityRole="tab"
               accessibilityState={{ selected: isFocused }}
               accessibilityLabel={label}
@@ -163,23 +171,32 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   iconBox: {
-    width: 48,
-    height: 30,
-    // Modern slight curve squircle (not sharp rectangle, not oval)
-    borderRadius: 12,
+    width: 50,
+    height: 32,
+    // Modern smooth curve squircle - perfectly rounded, continuous
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    overflow: 'hidden', // REQUIRED FOR ANDROID: fixes the bug where dynamic focus reverts to square rectangle
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconBoxActive: {
     backgroundColor: '#0066FF',
-    shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0066FF',
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.25,
+          shadowRadius: 4,
+        }
+      : {}), // Avoid Android elevation on small dynamic child views which draws a sharp rectangular outline
   },
   iconBoxInactive: {
     backgroundColor: 'transparent',
+    borderRadius: 16,
   },
   tabLabel: {
     fontSize: 10.5,
