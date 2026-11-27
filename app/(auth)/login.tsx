@@ -57,7 +57,8 @@ export default function LoginScreen() {
     },
   });
 
-  const heroHeight = Math.min(Math.max(height * 0.36, 230), 320);
+  // Balanced hero height so inputs and CTA are visible above the fold on all screen sizes
+  const heroHeight = Math.min(Math.max(height * 0.22, 140), 190);
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
@@ -91,167 +92,156 @@ export default function LoginScreen() {
   };
 
   return (
-    <View className="flex-1 bg-white">
+    <View style={styles.container}>
       <SuccessToast
         visible={Boolean(successMessage)}
         message={successMessage || ''}
       />
 
       <KeyboardAvoidingView
-        className="flex-1"
+        style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          className="flex-1"
-          contentContainerStyle={{ flexGrow: 1 }}
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           bounces={false}
           showsVerticalScrollIndicator={false}
         >
           {/* Hero School Image Header */}
-          <View style={{ height: heroHeight }} className="relative w-full overflow-hidden bg-[#2997FF]">
+          <View style={[styles.heroHeader, { height: heroHeight }]}>
             <Image
               source={require('../../assets/school-hero.jpg')}
               resizeMode="cover"
-              className="h-full w-full"
+              style={styles.heroImage}
             />
             <LinearGradient
-              colors={['rgba(15, 76, 168, 0.55)', 'rgba(15, 76, 168, 0.0)']}
+              colors={['rgba(15, 76, 168, 0.65)', 'rgba(15, 76, 168, 0.1)']}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
-              className="absolute top-0 left-0 right-0 h-28"
+              style={styles.heroGradient}
             />
-            <SafeAreaView edges={['top']} className="absolute top-0 left-0 right-0">
-              <View className="w-full max-w-[460px] self-center px-6 pt-3 flex-row items-center">
-                <GraduationCap size={26} color="#FFFFFF" strokeWidth={2.2} />
-                <Text className="ml-2.5 text-[19px] font-bold tracking-tight text-white">
-                  Alpha Edu Hub
-                </Text>
+            <SafeAreaView edges={['top']} style={styles.heroSafeArea}>
+              <View style={styles.brandRow}>
+                <GraduationCap size={24} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
               </View>
             </SafeAreaView>
           </View>
 
           {/* Rounded White Card Body */}
-          <View className="flex-1 bg-white rounded-t-[32px] -mt-7 px-6 pt-8 pb-8">
-            <View className="w-full max-w-[440px] self-center flex-1 justify-between">
-              <View>
-                {/* Welcome Header */}
-                <Text className="text-[28px] font-extrabold tracking-tight text-slate-900">
-                  Welcome back! 👋
-                </Text>
-                <Text className="mt-1.5 text-[15px] leading-5 text-slate-500">
-                  Sign in to continue your learning journey.
-                </Text>
+          <View style={styles.cardBody}>
+            <View style={styles.cardInner}>
+              {/* Welcome Header */}
+              <Text style={styles.welcomeTitle}>Welcome back! 👋</Text>
+              <Text style={styles.welcomeSubtitle}>
+                Sign in to continue your learning journey.
+              </Text>
 
-                {/* Student / Teacher Segmented Toggle */}
-                <View className="mt-6">
-                  <RoleToggle
-                    value={selectedRole}
-                    onChange={(role) => {
-                      setSelectedRole(role);
-                      setServerError(null);
-                    }}
-                  />
-                </View>
-
-                {/* Server Error Banner */}
-                {serverError ? (
-                  <View className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3">
-                    <Text className="text-sm font-medium text-red-700">
-                      {serverError}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Credential Inputs */}
-                <View className="mt-5 gap-3.5">
-                  <Controller
-                    control={control}
-                    name="email"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <FormInput
-                        leftIcon={<User size={20} color="#334155" />}
-                        placeholder={
-                          selectedRole === 'STUDENT'
-                            ? 'Student ID or Gmail'
-                            : 'Teacher ID or Gmail'
-                        }
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="email-address"
-                        textContentType="username"
-                        returnKeyType="next"
-                        error={errors.email?.message}
-                      />
-                    )}
-                  />
-
-                  <Controller
-                    control={control}
-                    name="password"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <FormInput
-                        leftIcon={<Lock size={20} color="#334155" />}
-                        placeholder="Password"
-                        isPassword
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        textContentType="password"
-                        returnKeyType="done"
-                        onSubmitEditing={() => void handleSubmit(onSubmit)()}
-                        error={errors.password?.message}
-                      />
-                    )}
-                  />
-                </View>
-
-                {/* Primary Sign In CTA */}
-                <Pressable
-                  onPress={() => void handleSubmit(onSubmit)()}
-                  disabled={isSubmitting || Boolean(successMessage)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Sign In"
-                  style={({ pressed }) => [
-                    styles.signInBtn,
-                    (isSubmitting || Boolean(successMessage)) && { opacity: 0.8 },
-                    pressed && { opacity: 0.9 },
-                  ]}
-                >
-                  {isSubmitting ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Text className="mr-2 text-[16px] font-bold text-white">
-                        Sign In
-                      </Text>
-                      <ArrowRight size={20} color="#FFFFFF" strokeWidth={2.3} />
-                    </>
-                  )}
-                </Pressable>
+              {/* Student / Teacher Segmented Toggle */}
+              <View style={styles.toggleWrapper}>
+                <RoleToggle
+                  value={selectedRole}
+                  onChange={(role) => {
+                    setSelectedRole(role);
+                    setServerError(null);
+                  }}
+                />
               </View>
 
+              {/* Server Error Banner */}
+              {serverError ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorBannerText}>{serverError}</Text>
+                </View>
+              ) : null}
+
+              {/* Credential Inputs */}
+              <View style={styles.inputsWrapper}>
+                <Controller
+                  control={control}
+                  name="email"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <FormInput
+                      leftIcon={<User size={20} color="#334155" />}
+                      placeholder={
+                        selectedRole === 'STUDENT'
+                          ? 'Student ID or Gmail'
+                          : 'Teacher ID or Gmail'
+                      }
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="email-address"
+                      textContentType="username"
+                      returnKeyType="next"
+                      error={errors.email?.message}
+                    />
+                  )}
+                />
+
+                <Controller
+                  control={control}
+                  name="password"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <FormInput
+                      leftIcon={<Lock size={20} color="#334155" />}
+                      placeholder="Password"
+                      isPassword
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      textContentType="password"
+                      returnKeyType="done"
+                      onSubmitEditing={() => void handleSubmit(onSubmit)()}
+                      error={errors.password?.message}
+                    />
+                  )}
+                />
+              </View>
+
+              {/* Primary Sign In CTA Button */}
+              <Pressable
+                onPress={() => void handleSubmit(onSubmit)()}
+                disabled={isSubmitting || Boolean(successMessage)}
+                accessibilityRole="button"
+                accessibilityLabel="Sign In"
+                style={({ pressed }) => [
+                  styles.signInBtn,
+                  (isSubmitting || Boolean(successMessage)) && styles.signInBtnDisabled,
+                  pressed && styles.signInBtnPressed,
+                ]}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <View style={styles.signInBtnInner}>
+                    <Text style={styles.signInBtnText}>Sign In</Text>
+                    <ArrowRight size={20} color="#FFFFFF" strokeWidth={2.4} />
+                  </View>
+                )}
+              </Pressable>
+
               {/* Forgot Password Link */}
-              <View className="mt-5 items-center">
+              <View style={styles.forgotPassWrapper}>
                 <Link href="/(auth)/forgot-password" asChild>
-                  <Pressable hitSlop={10} className="py-1 px-2">
-                    <Text className="text-[15px] font-semibold text-[#0066FF]">
-                      Forgot password?
-                    </Text>
+                  <Pressable hitSlop={10} style={styles.forgotPassBtn}>
+                    <Text style={styles.forgotPassText}>Forgot password?</Text>
                   </Pressable>
                 </Link>
               </View>
 
-              <SafeAreaView edges={['bottom']} className="pt-4">
-                <Text className="text-center text-xs text-slate-400">
+              {/* Institutional Note */}
+              <View style={styles.footerNoteWrapper}>
+                <Text style={styles.footerNoteText}>
                   Use the credentials sent to your registered Gmail or institutional ID
                 </Text>
-              </SafeAreaView>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -261,18 +251,161 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  heroHeader: {
+    width: '100%',
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: '#2997FF',
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+  },
+  heroGradient: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 100,
+  },
+  heroSafeArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  brandRow: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  brandTitle: {
+    marginLeft: 10,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  cardBody: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: -20,
+    paddingHorizontal: 22,
+    paddingTop: 24,
+    paddingBottom: 28,
+  },
+  cardInner: {
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+  },
+  welcomeTitle: {
+    fontSize: 25,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.4,
+  },
+  welcomeSubtitle: {
+    marginTop: 4,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#64748B',
+  },
+  toggleWrapper: {
+    marginTop: 18,
+  },
+  errorBanner: {
+    marginTop: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  errorBannerText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#B91C1C',
+  },
+  inputsWrapper: {
+    marginTop: 16,
+    gap: 12,
+  },
   signInBtn: {
-    marginTop: 24,
-    height: 56,
+    marginTop: 22,
+    height: 52,
+    borderRadius: 9999,
+    backgroundColor: '#0066FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  signInBtnDisabled: {
+    opacity: 0.75,
+  },
+  signInBtnPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.99 }],
+  },
+  signInBtnInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 9999,
-    backgroundColor: '#0066FF',
-    shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+  },
+  signInBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginRight: 8,
+    letterSpacing: -0.2,
+  },
+  forgotPassWrapper: {
+    marginTop: 14,
+    alignItems: 'center',
+  },
+  forgotPassBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  forgotPassText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0066FF',
+  },
+  footerNoteWrapper: {
+    marginTop: 16,
+    paddingTop: 10,
+    paddingHorizontal: 10,
+  },
+  footerNoteText: {
+    textAlign: 'center',
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: '#94A3B8',
   },
 });
