@@ -8,6 +8,7 @@ import {
   NoticeItem,
   StudentProfile,
   SubmitMarksRequest,
+  TeacherAssignmentItem,
   TeacherDashboardResponse,
   TimetableResponse,
 } from '@/types/api';
@@ -68,11 +69,14 @@ export const teacherService = {
     return res.data;
   },
 
-  async getAssignments(teacherId: string): Promise<unknown> {
-    const res = await apiClient.get(
-      `/api/teacher/assignments?teacher_id=${encodeURIComponent(teacherId)}`
-    );
-    return res.data;
+  async getAssignments(teacherId: string): Promise<TeacherAssignmentItem[]> {
+    const res = await apiClient.get<
+      { success?: boolean; assignments?: TeacherAssignmentItem[] } | TeacherAssignmentItem[]
+    >(`/api/teacher/assignments?teacher_id=${encodeURIComponent(teacherId)}`);
+    if (Array.isArray(res.data)) {
+      return res.data;
+    }
+    return res.data?.assignments ?? [];
   },
 
   async createAssignment(payload: CreateAssignmentRequest): Promise<unknown> {

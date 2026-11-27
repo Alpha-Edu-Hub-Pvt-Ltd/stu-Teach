@@ -181,8 +181,8 @@ export default function TeacherHomeScreen() {
   const initialLetter = teacherName.charAt(0).toUpperCase() || 'F';
 
   const designationAndDept = dashboard?.teacher?.designation
-    ? `${dashboard.teacher.designation} • ${dashboard.teacher.department || 'Academic Faculty'}`
-    : 'Senior Faculty • Department of Academics';
+    ? `${dashboard.teacher.designation}${dashboard.teacher.department ? ` • ${dashboard.teacher.department}` : ''}`
+    : 'Faculty Member • Not assigned yet';
 
   const classesCount = dashboard?.stats?.assignedClassesCount ?? dashboard?.classes?.length ?? 0;
   const studentsCount = dashboard?.stats?.totalStudentsCount ?? dashboard?.students?.length ?? 0;

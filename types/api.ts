@@ -87,10 +87,29 @@ export interface TeacherProfile {
   designation: string;
   department: string;
   institution_name?: string;
+  address?: string;
+  qualifications?: string;
+  leave_balance?: number;
+  salary_net?: number;
   academic_duties?: {
     homeroomClass?: string;
     subjectsTaught?: string[];
   };
+}
+
+export interface TeacherAssignmentItem {
+  id: string;
+  title: string;
+  description: string;
+  class_grade?: string;
+  classGrade?: string;
+  section?: string;
+  due_date?: string;
+  dueDate?: string;
+  total_marks?: number;
+  totalMarks?: number;
+  submissions_count?: number;
+  status?: string;
 }
 
 export interface TimetableSlot {

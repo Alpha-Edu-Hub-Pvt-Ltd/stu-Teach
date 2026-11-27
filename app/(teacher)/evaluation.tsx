@@ -30,7 +30,7 @@ type EvalPill = 'marks' | 'exams' | 'pending' | 'directory';
 export default function TeacherEvaluationScreen() {
   const user = useAuthStore((s) => s.user);
   const [activePill, setActivePill] = useState<EvalPill>('marks');
-  const selectedExam = 'Mid-Term Examination 2026';
+  const selectedExam = 'Mid-Term Examination';
   const [searchQuery, setSearchQuery] = useState('');
   const [scores, setScores] = useState<Record<string, string>>({});
 
@@ -54,22 +54,32 @@ export default function TeacherEvaluationScreen() {
   const students = dashboard?.students ?? [];
 
   const handleScoreChange = (studentId: string, value: string) => {
+    // Only allow numeric values
+    const cleaned = value.replace(/[^0-9]/g, '');
+    if (Number(cleaned) > 100) return;
     setScores((prev) => ({
       ...prev,
-      [studentId]: value,
+      [studentId]: cleaned,
     }));
   };
 
   const handleSaveMarks = () => {
-    const marksPayload = students.map((s) => ({
-      studentId: s.id,
-      score: Number(scores[s.id] || 85),
-      maxScore: 100,
-    }));
+    const marksPayload = students
+      .filter((s) => scores[s.id] !== undefined && scores[s.id].trim() !== '')
+      .map((s) => ({
+        studentId: s.id,
+        score: Number(scores[s.id]),
+        maxScore: 100,
+      }));
+
+    if (marksPayload.length === 0) {
+      Alert.alert('Score Required', 'Please enter scores for at least one student before submitting.');
+      return;
+    }
 
     submitMarksMutation.mutate({
-      examId: 'mid-term-2026',
-      subject: dashboard?.classes?.[0]?.subject || 'Physical Education',
+      examId: 'mid-term-exam',
+      subject: dashboard?.classes?.[0]?.subject || 'Academics',
       classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || 'Class 10',
       section: 'A',
       marks: marksPayload,
@@ -165,7 +175,7 @@ export default function TeacherEvaluationScreen() {
               <Text style={styles.examSelectionLabel}>Selected Examination</Text>
               <Text style={styles.examSelectionTitle}>{selectedExam}</Text>
               <Text style={styles.examSelectionMeta}>
-                Subject: {dashboard?.classes?.[0]?.subject || 'Physical Education'} • Class 10 - Section A
+                Subject: {dashboard?.classes?.[0]?.subject || 'Academics'} • {dashboard?.classes?.[0]?.name || 'Assigned Section'}
               </Text>
             </View>
 
@@ -200,10 +210,11 @@ export default function TeacherEvaluationScreen() {
                       <TextInput
                         style={styles.scoreInput}
                         keyboardType="numeric"
-                        placeholder="85"
-                        value={scores[student.id] ?? '85'}
+                        placeholder="--"
+                        value={scores[student.id] ?? ''}
                         onChangeText={(val) => handleScoreChange(student.id, val)}
                         maxLength={3}
+                        placeholderTextColor="#94A3B8"
                       />
                       <Text style={styles.scoreMaxText}>/ 100</Text>
                     </View>
@@ -227,35 +238,15 @@ export default function TeacherEvaluationScreen() {
           <View style={styles.cardSection}>
             <View style={styles.sectionTitleRow}>
               <Text style={styles.sectionTitle}>Invigilation & Duties</Text>
-              <Text style={styles.sectionMeta}>Term 2 Schedule</Text>
+              <Text style={styles.sectionMeta}>0 Assigned Duties</Text>
             </View>
 
-            <View style={styles.dutyCard}>
-              <View style={styles.dutyCardTop}>
-                <View style={styles.dutyBadge}>
-                  <Text style={styles.dutyBadgeText}>INVIGILATOR</Text>
-                </View>
-                <Text style={styles.dutyDate}>10 Dec 2026 • 09:30 AM</Text>
-              </View>
-              <Text style={styles.dutyExamTitle}>Mathematics Mid-Term Paper</Text>
-              <Text style={styles.dutyMeta}>Room 204 • Block B • Hall 2 (45 Students)</Text>
-              <View style={styles.dutyFooter}>
-                <Text style={styles.dutyFooterStatus}>Chief Invigilator: Dr. Ramanujan</Text>
-              </View>
-            </View>
-
-            <View style={styles.dutyCard}>
-              <View style={styles.dutyCardTop}>
-                <View style={[styles.dutyBadge, { backgroundColor: '#EDE9FE' }]}>
-                  <Text style={[styles.dutyBadgeText, { color: '#7C3AED' }]}>PRACTICAL EXAM</Text>
-                </View>
-                <Text style={styles.dutyDate}>14 Dec 2026 • 01:00 PM</Text>
-              </View>
-              <Text style={styles.dutyExamTitle}>Physical Fitness & Sports Science Practical</Text>
-              <Text style={styles.dutyMeta}>Sports Complex & Track • Class 10 (All Sections)</Text>
-              <View style={styles.dutyFooter}>
-                <Text style={styles.dutyFooterStatus}>Lead Examiner: Anupam Yadav</Text>
-              </View>
+            <View style={styles.emptyContainer}>
+              <Calendar size={36} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Examination Duties Assigned</Text>
+              <Text style={styles.emptyDesc}>
+                You have no scheduled invigilation, practical examination, or paper evaluation duties in the institutional roster.
+              </Text>
             </View>
           </View>
         )}
@@ -524,56 +515,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#94A3B8',
     fontWeight: '600',
-  },
-  dutyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
-  },
-  dutyCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  dutyBadge: {
-    backgroundColor: '#D1FAE5',
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-  },
-  dutyBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#059669',
-  },
-  dutyDate: {
-    fontSize: 11.5,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  dutyExamTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginTop: 8,
-  },
-  dutyMeta: {
-    fontSize: 12,
-    color: '#475569',
-    marginTop: 4,
-  },
-  dutyFooter: {
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  dutyFooterStatus: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#64748B',
   },
   searchBarContainer: {
     flexDirection: 'row',

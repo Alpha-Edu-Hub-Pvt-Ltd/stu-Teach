@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
   CalendarCheck,
@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { studentService, teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { TimetableSlot } from '@/types/api';
 
 type TabPill = 'classes' | 'timetable' | 'rollcall' | 'assignments' | 'materials';
 
@@ -40,7 +41,7 @@ export default function TeacherClassesScreen() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
-  const [newDueDate, setNewDueDate] = useState('2026-12-10');
+  const [newDueDate, setNewDueDate] = useState('');
   const [newTotalMarks, setNewTotalMarks] = useState('50');
 
   const dashboardQuery = useQuery({
@@ -68,6 +69,7 @@ export default function TeacherClassesScreen() {
       setIsCreateModalOpen(false);
       setNewTitle('');
       setNewDescription('');
+      setNewDueDate('');
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
     },
     onError: () => {
@@ -77,8 +79,30 @@ export default function TeacherClassesScreen() {
   });
 
   const dashboard = dashboardQuery.data;
+  const teacher = dashboard?.teacher;
   const classes = dashboard?.classes ?? [];
   const students = dashboard?.students ?? [];
+  const assignments = assignmentsQuery.data ?? [];
+
+  // Dynamically extract matching slots for selected day from master timetable
+  const daySlots = useMemo(() => {
+    const slotsList: (TimetableSlot & { className: string })[] = [];
+    const daySchedule = timetableQuery.data?.schedule?.[selectedDay];
+    if (daySchedule) {
+      Object.entries(daySchedule).forEach(([className, slots]) => {
+        slots.forEach((slot) => {
+          const teacherMatches =
+            teacher?.full_name &&
+            slot.teacher &&
+            slot.teacher.toLowerCase().includes(teacher.full_name.toLowerCase());
+          if (teacherMatches || !teacher?.full_name) {
+            slotsList.push({ ...slot, className });
+          }
+        });
+      });
+    }
+    return slotsList.sort((a, b) => a.period - b.period);
+  }, [timetableQuery.data?.schedule, selectedDay, teacher]);
 
   const handleToggleAttendance = (studentId: string, status: 'present' | 'absent' | 'late') => {
     setAttendanceRecords((prev) => ({
@@ -104,7 +128,7 @@ export default function TeacherClassesScreen() {
       description: newDescription.trim() || 'Complete the exercises and submit before due date.',
       classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || 'Class 10',
       section: 'A',
-      dueDate: newDueDate,
+      dueDate: newDueDate.trim() || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       totalMarks: Number(newTotalMarks) || 50,
     });
   };
@@ -270,43 +294,37 @@ export default function TeacherClassesScreen() {
               ))}
             </View>
 
-            <View style={styles.timetableList}>
-              <View style={styles.timetableSlotCard}>
-                <View style={styles.slotTimeColumn}>
-                  <Text style={styles.slotPeriodText}>Period 1</Text>
-                  <Text style={styles.slotTimeRange}>09:00 - 09:45</Text>
-                </View>
-                <View style={styles.slotDivider} />
-                <View style={styles.slotDetailsColumn}>
-                  <Text style={styles.slotSubjectText}>Physical Education / Science</Text>
-                  <Text style={styles.slotMetaText}>Class 10 - Section A • Main Ground / Room 204</Text>
-                </View>
+            {timetableQuery.isLoading ? (
+              <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color="#059669" />
               </View>
-
-              <View style={styles.timetableSlotCard}>
-                <View style={styles.slotTimeColumn}>
-                  <Text style={styles.slotPeriodText}>Period 3</Text>
-                  <Text style={styles.slotTimeRange}>10:45 - 11:30</Text>
-                </View>
-                <View style={styles.slotDivider} />
-                <View style={styles.slotDetailsColumn}>
-                  <Text style={styles.slotSubjectText}>Sports Practical & Conditioning</Text>
-                  <Text style={styles.slotMetaText}>Class 9 - Section B • Gymnasium Hall</Text>
-                </View>
+            ) : daySlots.length > 0 ? (
+              <View style={styles.timetableList}>
+                {daySlots.map((slot, idx) => (
+                  <View key={`${slot.period}-${slot.className}-${idx}`} style={styles.timetableSlotCard}>
+                    <View style={styles.slotTimeColumn}>
+                      <Text style={styles.slotPeriodText}>Period {slot.period}</Text>
+                      <Text style={styles.slotTimeRange}>{slot.time}</Text>
+                    </View>
+                    <View style={styles.slotDivider} />
+                    <View style={styles.slotDetailsColumn}>
+                      <Text style={styles.slotSubjectText}>{slot.subject}</Text>
+                      <Text style={styles.slotMetaText}>
+                        {slot.className} {slot.room ? `• Room ${slot.room}` : ''}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
               </View>
-
-              <View style={styles.timetableSlotCard}>
-                <View style={styles.slotTimeColumn}>
-                  <Text style={styles.slotPeriodText}>Period 6</Text>
-                  <Text style={styles.slotTimeRange}>01:15 - 02:00</Text>
-                </View>
-                <View style={styles.slotDivider} />
-                <View style={styles.slotDetailsColumn}>
-                  <Text style={styles.slotSubjectText}>Health Education & Yoga</Text>
-                  <Text style={styles.slotMetaText}>Class 10 - Section B • Activity Room 1</Text>
-                </View>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Clock size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Classes Scheduled for {selectedDay}</Text>
+                <Text style={styles.emptyDesc}>
+                  No timetable periods have been assigned to your faculty schedule for this day in the institutional database.
+                </Text>
               </View>
-            </View>
+            )}
           </View>
         )}
 
@@ -413,41 +431,64 @@ export default function TeacherClassesScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.assignmentList}>
-              <View style={styles.assignmentCard}>
-                <View style={styles.assignmentCardTop}>
-                  <View style={styles.assignmentBadge}>
-                    <Text style={styles.assignmentBadgeText}>ACTIVE</Text>
-                  </View>
-                  <Text style={styles.assignmentDueText}>Due: 15 Dec 2026</Text>
-                </View>
-                <Text style={styles.assignmentTitle}>Health & Athletic Conditioning Diary</Text>
-                <Text style={styles.assignmentDesc}>
-                  Document weekly stamina exercises, heart-rate recovery timings, and diet compliance log.
-                </Text>
-                <View style={styles.assignmentFooter}>
-                  <Text style={styles.assignmentFooterText}>Target: Class 10 - A • Max Marks: 50</Text>
-                  <Text style={styles.assignmentSubmissionsCount}>2 / 2 Submitted</Text>
-                </View>
+            {assignmentsQuery.isLoading ? (
+              <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color="#059669" />
               </View>
-
-              <View style={styles.assignmentCard}>
-                <View style={styles.assignmentCardTop}>
-                  <View style={[styles.assignmentBadge, { backgroundColor: '#FEF3C7' }]}>
-                    <Text style={[styles.assignmentBadgeText, { color: '#D97706' }]}>EVALUATED</Text>
+            ) : assignments.length > 0 ? (
+              <View style={styles.assignmentList}>
+                {assignments.map((item) => (
+                  <View key={item.id} style={styles.assignmentCard}>
+                    <View style={styles.assignmentCardTop}>
+                      <View
+                        style={[
+                          styles.assignmentBadge,
+                          item.status === 'EVALUATED' && { backgroundColor: '#FEF3C7' },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.assignmentBadgeText,
+                            item.status === 'EVALUATED' && { color: '#D97706' },
+                          ]}
+                        >
+                          {item.status || 'ACTIVE'}
+                        </Text>
+                      </View>
+                      <Text style={styles.assignmentDueText}>
+                        {item.due_date || item.dueDate
+                          ? `Due: ${item.due_date || item.dueDate}`
+                          : 'Open task'}
+                      </Text>
+                    </View>
+                    <Text style={styles.assignmentTitle}>{item.title}</Text>
+                    {Boolean(item.description) && (
+                      <Text style={styles.assignmentDesc}>{item.description}</Text>
+                    )}
+                    <View style={styles.assignmentFooter}>
+                      <Text style={styles.assignmentFooterText}>
+                        Target: {item.class_grade || item.classGrade || 'Class Section'}{' '}
+                        {item.section ? `- ${item.section}` : ''} • Max:{' '}
+                        {item.total_marks || item.totalMarks || 50} Marks
+                      </Text>
+                      <Text style={styles.assignmentSubmissionsCount}>
+                        {item.submissions_count
+                          ? `${item.submissions_count} Submissions`
+                          : '0 Submitted'}
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={styles.assignmentDueText}>Completed 20 Nov</Text>
-                </View>
-                <Text style={styles.assignmentTitle}>Sports Science & Biomechanics Report</Text>
-                <Text style={styles.assignmentDesc}>
-                  Analysis of sprint biomechanics and injury prevention protocols in high-intensity athletics.
-                </Text>
-                <View style={styles.assignmentFooter}>
-                  <Text style={styles.assignmentFooterText}>Target: Class 10 - All Sections</Text>
-                  <Text style={styles.assignmentSubmissionsCount}>Graded</Text>
-                </View>
+                ))}
               </View>
-            </View>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <FilePlus2 size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Assignments Published Yet</Text>
+                <Text style={styles.emptyDesc}>
+                  You have not created any homework or classroom tasks yet. Tap &quot;Create Task&quot; above to publish one.
+                </Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -456,29 +497,15 @@ export default function TeacherClassesScreen() {
           <View style={styles.cardSection}>
             <View style={styles.sectionTitleRow}>
               <Text style={styles.sectionTitle}>Courseware & Files</Text>
-              <Text style={styles.sectionMeta}>3 Shared Files</Text>
+              <Text style={styles.sectionMeta}>0 Shared Files</Text>
             </View>
 
-            <View style={styles.materialsList}>
-              <View style={styles.materialCard}>
-                <View style={styles.materialIconBox}>
-                  <BookOpen size={20} color="#059669" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.materialTitle}>Term 2 Athletic Conditioning Syllabus.pdf</Text>
-                  <Text style={styles.materialMeta}>Official Curriculum • 2.4 MB • Updated yesterday</Text>
-                </View>
-              </View>
-
-              <View style={styles.materialCard}>
-                <View style={styles.materialIconBox}>
-                  <BookOpen size={20} color="#059669" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.materialTitle}>Rules & Regulations - Science Expo 2026.pdf</Text>
-                  <Text style={styles.materialMeta}>Inter-school Competition Guide • 1.1 MB</Text>
-                </View>
-              </View>
+            <View style={styles.emptyContainer}>
+              <BookOpen size={36} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Course Materials in Repository</Text>
+              <Text style={styles.emptyDesc}>
+                Digital study materials, lecture slides, and curriculum PDFs will appear here once uploaded to the institutional library.
+              </Text>
             </View>
           </View>
         )}
@@ -521,6 +548,7 @@ export default function TeacherClassesScreen() {
                   <Text style={styles.inputLabel}>Due Date</Text>
                   <TextInput
                     style={styles.textInput}
+                    placeholder="YYYY-MM-DD"
                     value={newDueDate}
                     onChangeText={setNewDueDate}
                   />
@@ -530,6 +558,7 @@ export default function TeacherClassesScreen() {
                   <TextInput
                     style={styles.textInput}
                     keyboardType="numeric"
+                    placeholder="50"
                     value={newTotalMarks}
                     onChangeText={setNewTotalMarks}
                   />
@@ -958,37 +987,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#059669',
-  },
-  materialsList: {
-    gap: 10,
-  },
-  materialCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 14,
-  },
-  materialIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#ECFDF5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  materialTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  materialMeta: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
   },
   modalOverlay: {
     flex: 1,

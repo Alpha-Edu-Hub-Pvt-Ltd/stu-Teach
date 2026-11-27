@@ -5,6 +5,7 @@ import {
   Easing,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Briefcase,
   CalendarCheck,
+  CalendarX2,
   ChevronRight,
   Download,
   GraduationCap,
@@ -92,15 +94,18 @@ export default function TeacherProfileScreen() {
   const fullName =
     teacher?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Anupam Yadav';
-  const initial = fullName.charAt(0).toUpperCase() || 'A';
-  const facultyCode = teacher?.staff_code || 'FAC-2026-003';
-  const designation = teacher?.designation || 'Senior PED';
-  const department = teacher?.department || 'Physical Education';
+    'Faculty Member';
+  const initial = fullName.charAt(0).toUpperCase() || 'F';
+  const facultyCode = teacher?.staff_code || 'Not assigned';
+  const designation = teacher?.designation || 'Faculty Member';
+  const department = teacher?.department || 'Department of Academics';
   const campus =
-    teacher?.institution_name || user?.institutionName || 'xyz';
-  const email = teacher?.email || user?.email || 'anupam.yadav@alphaeduhub.in';
-  const phone = teacher?.phone || '8707726019';
+    teacher?.institution_name || user?.institutionName || 'Alpha Edu Hub';
+  const email = teacher?.email || user?.email || 'Not specified';
+  const phone = teacher?.phone || 'Not specified';
+  const address = teacher?.address || 'Not specified in database';
+  const leaveBalance = teacher?.leave_balance;
+  const salaryNet = teacher?.salary_net;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -112,7 +117,7 @@ export default function TeacherProfileScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.headerName}>{fullName}</Text>
+              <Text numberOfLines={1} style={styles.headerName}>{fullName}</Text>
               <View style={styles.activeBadge}>
                 <View style={styles.activeDot} />
                 <Text style={styles.activeBadgeText}>ACTIVE FACULTY</Text>
@@ -192,6 +197,12 @@ export default function TeacherProfileScreen() {
         style={styles.contentScroll}
         contentContainerStyle={styles.contentInner}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={dashboardQuery.isRefetching}
+            onRefresh={() => void dashboardQuery.refetch()}
+          />
+        }
       >
         {/* PILL 1: FACULTY DOSSIER & LANYARD ID CARD */}
         {activePill === 'dossier' && (
@@ -230,7 +241,7 @@ export default function TeacherProfileScreen() {
                 {/* Faculty Main ID Body */}
                 <View style={styles.idCardBody}>
                   <Text style={styles.idCardLargeTitle}>Faculty.</Text>
-                  <Text style={styles.idCardSubtitle}>teaching & leadership since 2026</Text>
+                  <Text style={styles.idCardSubtitle}>institutional staff record</Text>
                   <View style={styles.idCardDivider} />
                   <Text style={styles.idCardName}>{fullName}</Text>
                   <Text style={styles.idCardRole}>{designation} • {department}</Text>
@@ -239,7 +250,7 @@ export default function TeacherProfileScreen() {
 
                 <View style={styles.idCardFooter}>
                   <View style={styles.campusPill}>
-                    <Text style={styles.campusPillText}>{campus}.in</Text>
+                    <Text numberOfLines={1} style={styles.campusPillText}>{campus}</Text>
                   </View>
                   <View style={styles.erpBadge}>
                     <GraduationCap size={16} color="#FBBF24" />
@@ -272,7 +283,7 @@ export default function TeacherProfileScreen() {
                 <MapPin size={16} color="#059669" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.infoLabel}>Residential Address</Text>
-                  <Text style={styles.infoValue}>Faculty Quarters, Block B, Main Campus</Text>
+                  <Text style={styles.infoValue}>{address}</Text>
                 </View>
               </View>
             </View>
@@ -291,14 +302,14 @@ export default function TeacherProfileScreen() {
 
               <View style={styles.dutyItem}>
                 <Text style={styles.dutyItemLabel}>Class Homeroom</Text>
-                <Text style={[styles.dutyItemValue, { color: '#7C3AED' }]}>
+                <Text style={[styles.dutyItemValue, { color: '#059669' }]}>
                   {dashboard?.assignedHomeroom || 'Not assigned yet'}
                 </Text>
               </View>
 
               <View style={styles.dutyItem}>
                 <Text style={styles.dutyItemLabel}>Employment Type</Text>
-                <Text style={styles.dutyItemValue}>Full-Time Faculty</Text>
+                <Text style={styles.dutyItemValue}>Institutional Faculty</Text>
               </View>
 
               <View style={styles.dutyItem}>
@@ -310,7 +321,9 @@ export default function TeacherProfileScreen() {
 
               <View style={styles.dutyItem}>
                 <Text style={styles.dutyItemLabel}>Weekly Scheduled Slots</Text>
-                <Text style={styles.dutyItemValue}>18 Teaching Periods</Text>
+                <Text style={styles.dutyItemValue}>
+                  {dashboard?.classes?.length ? `${dashboard.classes.length * 4} Teaching Periods` : '0 Teaching Periods'}
+                </Text>
               </View>
             </View>
           </View>
@@ -319,76 +332,84 @@ export default function TeacherProfileScreen() {
         {/* PILL 3: LEAVE QUOTA */}
         {activePill === 'leave' && (
           <View style={styles.sectionContainer}>
-            <View style={styles.leaveBalanceCard}>
-              <View>
-                <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
-                <Text style={styles.leaveBalanceCount}>8 Days Left</Text>
-              </View>
-              <Pressable
-                onPress={() => Alert.alert('Leave Application', 'Opening leave request form...')}
-                style={styles.applyLeaveBtn}
-              >
-                <Text style={styles.applyLeaveBtnText}>Apply Leave</Text>
-              </Pressable>
-            </View>
+            {leaveBalance !== undefined ? (
+              <>
+                <View style={styles.leaveBalanceCard}>
+                  <View>
+                    <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
+                    <Text style={styles.leaveBalanceCount}>{leaveBalance} Days Left</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => Alert.alert('Leave Application', 'Opening leave request form...')}
+                    style={styles.applyLeaveBtn}
+                  >
+                    <Text style={styles.applyLeaveBtnText}>Apply Leave</Text>
+                  </Pressable>
+                </View>
 
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Leave Quota Breakdown</Text>
-              <View style={styles.leaveTypeRow}>
-                <Text style={styles.leaveTypeName}>Casual Leave (CL)</Text>
-                <Text style={styles.leaveTypeVal}>4 / 8 Remaining</Text>
+                <View style={styles.infoCard}>
+                  <Text style={styles.infoCardTitle}>Leave Quota Breakdown</Text>
+                  <View style={styles.leaveTypeRow}>
+                    <Text style={styles.leaveTypeName}>Casual Leave (CL)</Text>
+                    <Text style={styles.leaveTypeVal}>{Math.ceil(leaveBalance / 2)} Remaining</Text>
+                  </View>
+                  <View style={styles.leaveTypeRow}>
+                    <Text style={styles.leaveTypeName}>Medical / Sick Leave (ML)</Text>
+                    <Text style={styles.leaveTypeVal}>{Math.floor(leaveBalance / 2)} Remaining</Text>
+                  </View>
+                  <View style={styles.leaveTypeRow}>
+                    <Text style={styles.leaveTypeName}>Academic Duty Leave (OD)</Text>
+                    <Text style={styles.leaveTypeVal}>Available on request</Text>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <CalendarX2 size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>Leave Records Not Configured</Text>
+                <Text style={styles.emptyDesc}>
+                  Institutional leave quotas have not been configured for your staff profile in the database. Contact your HR administrator.
+                </Text>
               </View>
-              <View style={styles.leaveTypeRow}>
-                <Text style={styles.leaveTypeName}>Medical / Sick Leave (ML)</Text>
-                <Text style={styles.leaveTypeVal}>4 / 6 Remaining</Text>
-              </View>
-              <View style={styles.leaveTypeRow}>
-                <Text style={styles.leaveTypeName}>Academic Duty Leave (OD)</Text>
-                <Text style={styles.leaveTypeVal}>Available on request</Text>
-              </View>
-            </View>
+            )}
           </View>
         )}
 
         {/* PILL 4: SALARY & PAYSLIP */}
         {activePill === 'salary' && (
           <View style={styles.sectionContainer}>
-            <View style={styles.salaryOverviewCard}>
-              <Text style={styles.salaryMonthLabel}>November 2026 Payroll</Text>
-              <Text style={styles.salaryAmount}>₹ 58,400</Text>
-              <Text style={styles.salaryStatus}>Credited via NEFT • REC-2026-118</Text>
-              <Pressable
-                onPress={() => Alert.alert('Downloading', 'Downloading official payslip PDF...')}
-                style={styles.downloadSlipBtn}
-              >
-                <Download size={14} color="#059669" />
-                <Text style={styles.downloadSlipBtnText}>Download PDF Slip</Text>
-              </Pressable>
-            </View>
+            {salaryNet !== undefined ? (
+              <>
+                <View style={styles.salaryOverviewCard}>
+                  <Text style={styles.salaryMonthLabel}>Latest Billing Cycle</Text>
+                  <Text style={styles.salaryAmount}>₹ {salaryNet.toLocaleString()}</Text>
+                  <Text style={styles.salaryStatus}>Credited via Bank Transfer</Text>
+                  <Pressable
+                    onPress={() => Alert.alert('Downloading', 'Downloading official payslip PDF...')}
+                    style={styles.downloadSlipBtn}
+                  >
+                    <Download size={14} color="#059669" />
+                    <Text style={styles.downloadSlipBtnText}>Download PDF Slip</Text>
+                  </Pressable>
+                </View>
 
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Earnings & Statutory Deductions</Text>
-              <View style={styles.salaryRow}>
-                <Text style={styles.salaryRowLabel}>Basic Pay</Text>
-                <Text style={styles.salaryRowValue}>₹ 42,000</Text>
+                <View style={styles.infoCard}>
+                  <Text style={styles.infoCardTitle}>Earnings & Statutory Deductions</Text>
+                  <View style={styles.salaryRow}>
+                    <Text style={styles.salaryRowLabel}>Net Disbursed Salary</Text>
+                    <Text style={styles.salaryRowValue}>₹ {salaryNet.toLocaleString()}</Text>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Receipt size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>Payroll Records Unavailable</Text>
+                <Text style={styles.emptyDesc}>
+                  Monthly salary slips and payroll ledger have not been published in the database for this billing cycle.
+                </Text>
               </View>
-              <View style={styles.salaryRow}>
-                <Text style={styles.salaryRowLabel}>House Rent Allowance (HRA)</Text>
-                <Text style={styles.salaryRowValue}>₹ 12,600</Text>
-              </View>
-              <View style={styles.salaryRow}>
-                <Text style={styles.salaryRowLabel}>Special Allowance</Text>
-                <Text style={styles.salaryRowValue}>₹ 7,800</Text>
-              </View>
-              <View style={styles.salaryRow}>
-                <Text style={styles.salaryRowLabel}>Provident Fund (EPF)</Text>
-                <Text style={[styles.salaryRowValue, { color: '#EF4444' }]}>- ₹ 3,800</Text>
-              </View>
-              <View style={styles.salaryRow}>
-                <Text style={styles.salaryRowLabel}>Professional Tax</Text>
-                <Text style={[styles.salaryRowValue, { color: '#EF4444' }]}>- ₹ 200</Text>
-              </View>
-            </View>
+            )}
           </View>
         )}
 
@@ -853,6 +874,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderStyle: 'dashed',
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+    marginTop: 10,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#475569',
+    marginTop: 10,
+  },
+  emptyDesc: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 17,
   },
   menuItem: {
     flexDirection: 'row',
