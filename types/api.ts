@@ -9,6 +9,7 @@ export interface UserSession {
   lastName: string;
   avatarUrl: string | null;
   mustChangePassword: boolean;
+  institutionName?: string;
 }
 
 export interface LoginRequest {
@@ -85,6 +86,7 @@ export interface TeacherProfile {
   phone: string;
   designation: string;
   department: string;
+  institution_name?: string;
   academic_duties?: {
     homeroomClass?: string;
     subjectsTaught?: string[];

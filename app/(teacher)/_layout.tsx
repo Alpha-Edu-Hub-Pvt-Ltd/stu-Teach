@@ -1,45 +1,37 @@
+import React from 'react';
 import { Tabs } from 'expo-router';
-import { Award, CalendarCheck, Home } from 'lucide-react-native';
+import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
 
 export default function TeacherLayout() {
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar activeColor="#059669" {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#0066FF',
-        tabBarInactiveTintColor: '#64748B',
-        tabBarStyle: {
-          borderTopColor: '#E2E8F0',
-          backgroundColor: '#FFFFFF',
-          height: 62,
-          paddingBottom: 8,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-        },
       }}
     >
       <Tabs.Screen
         name="home"
         options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
+          title: 'Home',
         }}
       />
       <Tabs.Screen
-        name="attendance"
+        name="classes"
         options={{
-          title: 'Attendance',
-          tabBarIcon: ({ color, size }) => <CalendarCheck size={size} color={color} />,
+          title: 'Classes',
         }}
       />
       <Tabs.Screen
-        name="marks"
+        name="evaluation"
         options={{
-          title: 'Marks',
-          tabBarIcon: ({ color, size }) => <Award size={size} color={color} />,
+          title: 'Evaluation',
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
         }}
       />
     </Tabs>

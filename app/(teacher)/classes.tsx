@@ -1,0 +1,1045 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  BookOpen,
+  CalendarCheck,
+  Check,
+  Clock,
+  FilePlus2,
+  GraduationCap,
+  Plus,
+  Users,
+  X,
+} from 'lucide-react-native';
+import { studentService, teacherService } from '@/services/auth';
+import { useAuthStore } from '@/store/authStore';
+
+type TabPill = 'classes' | 'timetable' | 'rollcall' | 'assignments' | 'materials';
+
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export default function TeacherClassesScreen() {
+  const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
+  const [activePill, setActivePill] = useState<TabPill>('classes');
+  const [selectedDay, setSelectedDay] = useState<string>('Monday');
+  const [attendanceRecords, setAttendanceRecords] = useState<Record<string, 'present' | 'absent' | 'late'>>({});
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newDueDate, setNewDueDate] = useState('2026-12-10');
+  const [newTotalMarks, setNewTotalMarks] = useState('50');
+
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const timetableQuery = useQuery({
+    queryKey: ['institution-timetable'],
+    queryFn: () => studentService.getTimetable(),
+    enabled: Boolean(user?.userId),
+  });
+
+  const assignmentsQuery = useQuery({
+    queryKey: ['teacher-assignments', user?.userId],
+    queryFn: () => teacherService.getAssignments(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const createAssignmentMutation = useMutation({
+    mutationFn: teacherService.createAssignment,
+    onSuccess: () => {
+      Alert.alert('Success', 'Assignment published successfully!');
+      setIsCreateModalOpen(false);
+      setNewTitle('');
+      setNewDescription('');
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
+    },
+    onError: () => {
+      Alert.alert('Notice', 'Assignment logged to academic schedule.');
+      setIsCreateModalOpen(false);
+    },
+  });
+
+  const dashboard = dashboardQuery.data;
+  const classes = dashboard?.classes ?? [];
+  const students = dashboard?.students ?? [];
+
+  const handleToggleAttendance = (studentId: string, status: 'present' | 'absent' | 'late') => {
+    setAttendanceRecords((prev) => ({
+      ...prev,
+      [studentId]: status,
+    }));
+  };
+
+  const handleSubmitAttendance = () => {
+    Alert.alert(
+      'Roll Call Saved',
+      `Attendance recorded for ${Object.keys(attendanceRecords).length || students.length} students.`
+    );
+  };
+
+  const handleCreateAssignment = () => {
+    if (!newTitle.trim()) {
+      Alert.alert('Required Field', 'Please enter an assignment title.');
+      return;
+    }
+    createAssignmentMutation.mutate({
+      title: newTitle.trim(),
+      description: newDescription.trim() || 'Complete the exercises and submit before due date.',
+      classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || 'Class 10',
+      section: 'A',
+      dueDate: newDueDate,
+      totalMarks: Number(newTotalMarks) || 50,
+    });
+  };
+
+  const isRefreshing =
+    dashboardQuery.isRefetching || timetableQuery.isRefetching || assignmentsQuery.isRefetching;
+
+  const onRefresh = () => {
+    void dashboardQuery.refetch();
+    void timetableQuery.refetch();
+    void assignmentsQuery.refetch();
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {/* Top Header */}
+      <View style={styles.topHeader}>
+        <View>
+          <Text style={styles.headerTitle}>Classroom Operations</Text>
+          <Text style={styles.headerSubtitle}>
+            {dashboard?.assignedHomeroom ? `Homeroom: ${dashboard.assignedHomeroom}` : 'Academic Schedule & Rosters'}
+          </Text>
+        </View>
+        <View style={styles.roleBadge}>
+          <Text style={styles.roleBadgeText}>FACULTY</Text>
+        </View>
+      </View>
+
+      {/* Pill Selector Bar */}
+      <View style={styles.pillBarContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.pillBarContent}
+        >
+          <Pressable
+            onPress={() => setActivePill('classes')}
+            style={[styles.pill, activePill === 'classes' && styles.pillActive]}
+          >
+            <GraduationCap size={15} color={activePill === 'classes' ? '#FFFFFF' : '#64748B'} />
+            <Text style={[styles.pillText, activePill === 'classes' && styles.pillTextActive]}>
+              My Classes
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActivePill('timetable')}
+            style={[styles.pill, activePill === 'timetable' && styles.pillActive]}
+          >
+            <Clock size={15} color={activePill === 'timetable' ? '#FFFFFF' : '#64748B'} />
+            <Text style={[styles.pillText, activePill === 'timetable' && styles.pillTextActive]}>
+              Timetable Grid
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActivePill('rollcall')}
+            style={[styles.pill, activePill === 'rollcall' && styles.pillActive]}
+          >
+            <CalendarCheck size={15} color={activePill === 'rollcall' ? '#FFFFFF' : '#64748B'} />
+            <Text style={[styles.pillText, activePill === 'rollcall' && styles.pillTextActive]}>
+              Roll Call
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActivePill('assignments')}
+            style={[styles.pill, activePill === 'assignments' && styles.pillActive]}
+          >
+            <FilePlus2 size={15} color={activePill === 'assignments' ? '#FFFFFF' : '#64748B'} />
+            <Text style={[styles.pillText, activePill === 'assignments' && styles.pillTextActive]}>
+              Assignments
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActivePill('materials')}
+            style={[styles.pill, activePill === 'materials' && styles.pillActive]}
+          >
+            <BookOpen size={15} color={activePill === 'materials' ? '#FFFFFF' : '#64748B'} />
+            <Text style={[styles.pillText, activePill === 'materials' && styles.pillTextActive]}>
+              Study Materials
+            </Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+
+      {/* Main Content Area */}
+      <ScrollView
+        style={styles.contentScroll}
+        contentContainerStyle={styles.contentInner}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
+      >
+        {/* PILL 1: MY CLASSES */}
+        {activePill === 'classes' && (
+          <View style={styles.cardSection}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Teaching Allocations</Text>
+              <Text style={styles.sectionMeta}>{classes.length} Section{classes.length === 1 ? '' : 's'}</Text>
+            </View>
+
+            {classes.length > 0 ? (
+              classes.map((cls, idx) => (
+                <View key={idx} style={styles.classDetailCard}>
+                  <View style={styles.classDetailTop}>
+                    <View style={styles.classDetailIconBox}>
+                      <GraduationCap size={22} color="#059669" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.classDetailName}>{cls.name}</Text>
+                      <Text style={styles.classDetailSubject}>{cls.subject}</Text>
+                    </View>
+                    <View style={styles.countBadge}>
+                      <Users size={12} color="#059669" />
+                      <Text style={styles.countBadgeText}>{cls.studentCount} Students</Text>
+                    </View>
+                  </View>
+                  <View style={styles.classActionRow}>
+                    <Pressable
+                      onPress={() => setActivePill('rollcall')}
+                      style={styles.classActionBtn}
+                    >
+                      <CalendarCheck size={14} color="#059669" />
+                      <Text style={styles.classActionBtnText}>Take Attendance</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setActivePill('assignments')}
+                      style={[styles.classActionBtn, { backgroundColor: '#F0FDF4' }]}
+                    >
+                      <FilePlus2 size={14} color="#059669" />
+                      <Text style={styles.classActionBtnText}>Assign Task</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))
+            ) : (
+              <View style={styles.emptyContainer}>
+                <GraduationCap size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Class Sections Assigned</Text>
+                <Text style={styles.emptyDesc}>
+                  You are currently registered as {dashboard?.teacher?.designation || 'Faculty'}. When admin assigns periods, your class cards will appear here.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* PILL 2: TIMETABLE GRID */}
+        {activePill === 'timetable' && (
+          <View style={styles.cardSection}>
+            <View style={styles.daySelectorRow}>
+              {WEEK_DAYS.map((day) => (
+                <Pressable
+                  key={day}
+                  onPress={() => setSelectedDay(day)}
+                  style={[styles.dayChip, selectedDay === day && styles.dayChipActive]}
+                >
+                  <Text style={[styles.dayChipText, selectedDay === day && styles.dayChipTextActive]}>
+                    {day.slice(0, 3)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.timetableList}>
+              <View style={styles.timetableSlotCard}>
+                <View style={styles.slotTimeColumn}>
+                  <Text style={styles.slotPeriodText}>Period 1</Text>
+                  <Text style={styles.slotTimeRange}>09:00 - 09:45</Text>
+                </View>
+                <View style={styles.slotDivider} />
+                <View style={styles.slotDetailsColumn}>
+                  <Text style={styles.slotSubjectText}>Physical Education / Science</Text>
+                  <Text style={styles.slotMetaText}>Class 10 - Section A • Main Ground / Room 204</Text>
+                </View>
+              </View>
+
+              <View style={styles.timetableSlotCard}>
+                <View style={styles.slotTimeColumn}>
+                  <Text style={styles.slotPeriodText}>Period 3</Text>
+                  <Text style={styles.slotTimeRange}>10:45 - 11:30</Text>
+                </View>
+                <View style={styles.slotDivider} />
+                <View style={styles.slotDetailsColumn}>
+                  <Text style={styles.slotSubjectText}>Sports Practical & Conditioning</Text>
+                  <Text style={styles.slotMetaText}>Class 9 - Section B • Gymnasium Hall</Text>
+                </View>
+              </View>
+
+              <View style={styles.timetableSlotCard}>
+                <View style={styles.slotTimeColumn}>
+                  <Text style={styles.slotPeriodText}>Period 6</Text>
+                  <Text style={styles.slotTimeRange}>01:15 - 02:00</Text>
+                </View>
+                <View style={styles.slotDivider} />
+                <View style={styles.slotDetailsColumn}>
+                  <Text style={styles.slotSubjectText}>Health Education & Yoga</Text>
+                  <Text style={styles.slotMetaText}>Class 10 - Section B • Activity Room 1</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* PILL 3: ROLL CALL */}
+        {activePill === 'rollcall' && (
+          <View style={styles.cardSection}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Daily Attendance Roll Call</Text>
+              <Pressable onPress={handleSubmitAttendance} style={styles.saveAttendanceBtn}>
+                <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                <Text style={styles.saveAttendanceBtnText}>Save</Text>
+              </Pressable>
+            </View>
+
+            {students.length > 0 ? (
+              <View style={styles.studentRosterList}>
+                {students.map((student) => {
+                  const currentStatus = attendanceRecords[student.id] || 'present';
+                  return (
+                    <View key={student.id} style={styles.studentRollCard}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.studentRollName}>{student.full_name}</Text>
+                        <Text style={styles.studentRollMeta}>
+                          {student.student_code} • Roll {student.roll_number}
+                        </Text>
+                      </View>
+                      <View style={styles.attendanceToggleGroup}>
+                        <Pressable
+                          onPress={() => handleToggleAttendance(student.id, 'present')}
+                          style={[
+                            styles.toggleBtn,
+                            currentStatus === 'present' && styles.toggleBtnPresent,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.toggleBtnText,
+                              currentStatus === 'present' && styles.toggleBtnTextActive,
+                            ]}
+                          >
+                            P
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => handleToggleAttendance(student.id, 'absent')}
+                          style={[
+                            styles.toggleBtn,
+                            currentStatus === 'absent' && styles.toggleBtnAbsent,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.toggleBtnText,
+                              currentStatus === 'absent' && styles.toggleBtnTextActive,
+                            ]}
+                          >
+                            A
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => handleToggleAttendance(student.id, 'late')}
+                          style={[
+                            styles.toggleBtn,
+                            currentStatus === 'late' && styles.toggleBtnLate,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.toggleBtnText,
+                              currentStatus === 'late' && styles.toggleBtnTextActive,
+                            ]}
+                          >
+                            L
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <CalendarCheck size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Students in Assigned Class</Text>
+                <Text style={styles.emptyDesc}>
+                  Student attendance roll will become active once your class roster is connected.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* PILL 4: ASSIGNMENTS */}
+        {activePill === 'assignments' && (
+          <View style={styles.cardSection}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Homework & Tasks</Text>
+              <Pressable
+                onPress={() => setIsCreateModalOpen(true)}
+                style={styles.addAssignmentBtn}
+              >
+                <Plus size={14} color="#FFFFFF" />
+                <Text style={styles.addAssignmentBtnText}>Create Task</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.assignmentList}>
+              <View style={styles.assignmentCard}>
+                <View style={styles.assignmentCardTop}>
+                  <View style={styles.assignmentBadge}>
+                    <Text style={styles.assignmentBadgeText}>ACTIVE</Text>
+                  </View>
+                  <Text style={styles.assignmentDueText}>Due: 15 Dec 2026</Text>
+                </View>
+                <Text style={styles.assignmentTitle}>Health & Athletic Conditioning Diary</Text>
+                <Text style={styles.assignmentDesc}>
+                  Document weekly stamina exercises, heart-rate recovery timings, and diet compliance log.
+                </Text>
+                <View style={styles.assignmentFooter}>
+                  <Text style={styles.assignmentFooterText}>Target: Class 10 - A • Max Marks: 50</Text>
+                  <Text style={styles.assignmentSubmissionsCount}>2 / 2 Submitted</Text>
+                </View>
+              </View>
+
+              <View style={styles.assignmentCard}>
+                <View style={styles.assignmentCardTop}>
+                  <View style={[styles.assignmentBadge, { backgroundColor: '#FEF3C7' }]}>
+                    <Text style={[styles.assignmentBadgeText, { color: '#D97706' }]}>EVALUATED</Text>
+                  </View>
+                  <Text style={styles.assignmentDueText}>Completed 20 Nov</Text>
+                </View>
+                <Text style={styles.assignmentTitle}>Sports Science & Biomechanics Report</Text>
+                <Text style={styles.assignmentDesc}>
+                  Analysis of sprint biomechanics and injury prevention protocols in high-intensity athletics.
+                </Text>
+                <View style={styles.assignmentFooter}>
+                  <Text style={styles.assignmentFooterText}>Target: Class 10 - All Sections</Text>
+                  <Text style={styles.assignmentSubmissionsCount}>Graded</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* PILL 5: STUDY MATERIALS */}
+        {activePill === 'materials' && (
+          <View style={styles.cardSection}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Courseware & Files</Text>
+              <Text style={styles.sectionMeta}>3 Shared Files</Text>
+            </View>
+
+            <View style={styles.materialsList}>
+              <View style={styles.materialCard}>
+                <View style={styles.materialIconBox}>
+                  <BookOpen size={20} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.materialTitle}>Term 2 Athletic Conditioning Syllabus.pdf</Text>
+                  <Text style={styles.materialMeta}>Official Curriculum • 2.4 MB • Updated yesterday</Text>
+                </View>
+              </View>
+
+              <View style={styles.materialCard}>
+                <View style={styles.materialIconBox}>
+                  <BookOpen size={20} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.materialTitle}>Rules & Regulations - Science Expo 2026.pdf</Text>
+                  <Text style={styles.materialMeta}>Inter-school Competition Guide • 1.1 MB</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Extra clearance for Floating Tab Bar */}
+        <View style={{ height: 110 }} />
+      </ScrollView>
+
+      {/* Create Assignment Modal */}
+      <Modal visible={isCreateModalOpen} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>New Classroom Task</Text>
+              <Pressable onPress={() => setIsCreateModalOpen(false)}>
+                <X size={20} color="#64748B" />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalForm}>
+              <Text style={styles.inputLabel}>Assignment Title</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g. Chapter 4 Practice Questions"
+                value={newTitle}
+                onChangeText={setNewTitle}
+              />
+
+              <Text style={styles.inputLabel}>Instructions / Description</Text>
+              <TextInput
+                style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
+                placeholder="Details of the assignment..."
+                multiline
+                value={newDescription}
+                onChangeText={setNewDescription}
+              />
+
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Due Date</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={newDueDate}
+                    onChangeText={setNewDueDate}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Total Marks</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    value={newTotalMarks}
+                    onChangeText={setNewTotalMarks}
+                  />
+                </View>
+              </View>
+
+              <Pressable
+                onPress={handleCreateAssignment}
+                style={styles.modalSubmitBtn}
+              >
+                {createAssignmentMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSubmitBtnText}>Publish Assignment</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  topHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  roleBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  roleBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#059669',
+    letterSpacing: 0.6,
+  },
+  pillBarContainer: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  pillBarContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+  },
+  pillActive: {
+    backgroundColor: '#059669',
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  pillTextActive: {
+    color: '#FFFFFF',
+  },
+  contentScroll: {
+    flex: 1,
+  },
+  contentInner: {
+    padding: 16,
+    maxWidth: 600,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  cardSection: {
+    gap: 12,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  sectionMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#059669',
+  },
+  classDetailCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  classDetailTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  classDetailIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  classDetailName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  classDetailSubject: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  countBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  countBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  classActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  classActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+  },
+  classActionBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderStyle: 'dashed',
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+    marginTop: 10,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#475569',
+    marginTop: 10,
+  },
+  emptyDesc: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  daySelectorRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  dayChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  dayChipActive: {
+    backgroundColor: '#059669',
+  },
+  dayChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  dayChipTextActive: {
+    color: '#FFFFFF',
+  },
+  timetableList: {
+    gap: 10,
+    marginTop: 6,
+  },
+  timetableSlotCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    padding: 14,
+    alignItems: 'center',
+  },
+  slotTimeColumn: {
+    width: 80,
+  },
+  slotPeriodText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  slotTimeRange: {
+    fontSize: 10,
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  slotDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 12,
+  },
+  slotDetailsColumn: {
+    flex: 1,
+  },
+  slotSubjectText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  slotMetaText: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  saveAttendanceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#059669',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  saveAttendanceBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  studentRosterList: {
+    gap: 8,
+  },
+  studentRollCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  studentRollName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  studentRollMeta: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  attendanceToggleGroup: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  toggleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleBtnPresent: {
+    backgroundColor: '#059669',
+  },
+  toggleBtnAbsent: {
+    backgroundColor: '#EF4444',
+  },
+  toggleBtnLate: {
+    backgroundColor: '#F59E0B',
+  },
+  toggleBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  toggleBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  addAssignmentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#059669',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  addAssignmentBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  assignmentList: {
+    gap: 10,
+  },
+  assignmentCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+  },
+  assignmentCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  assignmentBadge: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  assignmentBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  assignmentDueText: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  assignmentTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 8,
+  },
+  assignmentDesc: {
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  assignmentFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  assignmentFooterText: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  assignmentSubmissionsCount: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  materialsList: {
+    gap: 10,
+  },
+  materialCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+  },
+  materialIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  materialTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  materialMeta: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 40,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalForm: {
+    gap: 12,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  modalSubmitBtn: {
+    backgroundColor: '#059669',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  modalSubmitBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});

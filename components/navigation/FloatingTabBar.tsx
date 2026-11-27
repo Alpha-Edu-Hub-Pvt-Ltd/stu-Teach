@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookOpen, Calendar, Home, User } from 'lucide-react-native';
+import { Award, BookOpen, Calendar, GraduationCap, Home, User } from 'lucide-react-native';
 
 export interface FloatingTabBarProps {
   state: {
@@ -26,6 +26,7 @@ export interface FloatingTabBarProps {
       };
     }
   >;
+  activeColor?: string;
   navigateToTab?: (routeKey: string) => void;
   navigation?: {
     emit: (event: { type: string; target: string; canPreventDefault: boolean }) => {
@@ -39,6 +40,8 @@ const TAB_ICONS: Record<string, (color: string) => React.ReactNode> = {
   home: (color) => <Home size={18} color={color} strokeWidth={2.2} />,
   academic: (color) => <BookOpen size={18} color={color} strokeWidth={2.2} />,
   examination: (color) => <Calendar size={18} color={color} strokeWidth={2.2} />,
+  classes: (color) => <GraduationCap size={18} color={color} strokeWidth={2.2} />,
+  evaluation: (color) => <Award size={18} color={color} strokeWidth={2.2} />,
   profile: (color) => <User size={18} color={color} strokeWidth={2.2} />,
 };
 
@@ -46,12 +49,15 @@ const TAB_LABELS: Record<string, string> = {
   home: 'Home',
   academic: 'Academic',
   examination: 'Examination',
+  classes: 'Classes',
+  evaluation: 'Evaluation',
   profile: 'Profile',
 };
 
 export function FloatingTabBar({
   state,
   descriptors,
+  activeColor = '#0066FF',
   navigateToTab,
   navigation,
 }: FloatingTabBarProps) {
@@ -113,7 +119,9 @@ export function FloatingTabBar({
               <View
                 style={[
                   styles.iconBox,
-                  isFocused ? styles.iconBoxActive : styles.iconBoxInactive,
+                  isFocused
+                    ? [styles.iconBoxActive, { backgroundColor: activeColor }]
+                    : styles.iconBoxInactive,
                 ]}
               >
                 {renderIcon(isFocused ? '#FFFFFF' : '#64748B')}
@@ -121,7 +129,7 @@ export function FloatingTabBar({
               <Text
                 style={[
                   styles.tabLabel,
-                  { color: isFocused ? '#0066FF' : '#64748B' },
+                  { color: isFocused ? activeColor : '#64748B' },
                 ]}
               >
                 {label}

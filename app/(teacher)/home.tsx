@@ -1,23 +1,152 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  StatusBar as RNStatusBar,
+  StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, LogOut } from 'lucide-react-native';
-import { StatCard } from '@/components/cards/StatCard';
-import { useLogout } from '@/hooks/useLogout';
-import { teacherService } from '@/services/auth';
+import {
+  ArrowRight,
+  Award,
+  Bell,
+  BookOpen,
+  CalendarCheck,
+  CalendarX2,
+  ChevronRight,
+  Clock,
+  FilePlus2,
+  GraduationCap,
+  Megaphone,
+  Receipt,
+  Sparkles,
+  Users,
+} from 'lucide-react-native';
+import { studentService, teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+
+interface AdminBanner {
+  id: string;
+  category: string;
+  title: string;
+  chipsTop: [
+    { label: string; target: 'classes' | 'evaluation' | 'profile' },
+    { label: string; target: 'classes' | 'evaluation' | 'profile' },
+  ];
+  chipBottom: { label: string; target: 'classes' | 'evaluation' | 'profile' };
+  accentColor: string;
+  badgeBg: string;
+  badgeBorder: string;
+  badgeText: string;
+  bgGradient: [string, string];
+  iconType: 'marks' | 'event' | 'payroll';
+}
+
+const TEACHER_BANNERS: AdminBanner[] = [
+  {
+    id: 'tbanner-1',
+    category: 'EVALUATION & GRADING',
+    title: 'Term 2 Marks Entry & Blueprints Active',
+    chipsTop: [
+      { label: 'Enter Scores', target: 'evaluation' },
+      { label: 'Gradebook', target: 'evaluation' },
+    ],
+    chipBottom: { label: 'Submit by 15 Dec 2026', target: 'evaluation' },
+    accentColor: '#059669',
+    badgeBg: '#D1FAE5',
+    badgeBorder: '#A7F3D0',
+    badgeText: 'GRADING',
+    bgGradient: ['#ECFDF5', '#FFFFFF'],
+    iconType: 'marks',
+  },
+  {
+    id: 'tbanner-2',
+    category: 'CAMPUS EVENT',
+    title: 'Annual Science & Tech Expo 2026',
+    chipsTop: [
+      { label: 'Mentorship', target: 'classes' },
+      { label: 'Judging Rules', target: 'evaluation' },
+    ],
+    chipBottom: { label: 'Campus auditorium • 15 Dec', target: 'classes' },
+    accentColor: '#7C3AED',
+    badgeBg: '#EDE9FE',
+    badgeBorder: '#DDD6FE',
+    badgeText: '15 DEC',
+    bgGradient: ['#F5F3FF', '#FFFFFF'],
+    iconType: 'event',
+  },
+  {
+    id: 'tbanner-3',
+    category: 'FACULTY OPERATIONS',
+    title: 'Monthly Salary Slip & Tax Proofs Live',
+    chipsTop: [
+      { label: 'View Payslip', target: 'profile' },
+      { label: 'Tax Proofs', target: 'profile' },
+    ],
+    chipBottom: { label: 'Download official statement', target: 'profile' },
+    accentColor: '#D97706',
+    badgeBg: '#FEF3C7',
+    badgeBorder: '#FDE68A',
+    badgeText: 'PAYROLL',
+    bgGradient: ['#FFFBEB', '#FFFFFF'],
+    iconType: 'payroll',
+  },
+];
+
+interface QuickActionItem {
+  key: string;
+  label: string;
+  badge?: number;
+  icon: React.ReactNode;
+  target: 'classes' | 'evaluation' | 'profile';
+}
+
+function formatCampusName(name?: string): string {
+  if (!name || name.trim() === '') return 'Alpha Edu Hub';
+  if (name === name.toLowerCase()) {
+    return name
+      .split(' ')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+  return name;
+}
 
 export default function TeacherHomeScreen() {
   const user = useAuthStore((s) => s.user);
-  const logout = useLogout();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  const [activeBannerIndex, setActiveBannerIndex] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const cardContainerWidth = Math.min(windowWidth - 32, 600 - 32);
+
+  const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const contentOffsetX = e.nativeEvent.contentOffset.x;
+    const index = Math.round(contentOffsetX / cardContainerWidth);
+    if (index !== activeBannerIndex && index >= 0 && index < TEACHER_BANNERS.length) {
+      setActiveBannerIndex(index);
+    }
+  };
+
+  // Generous, robust status bar clearance (same 8% reduced proportion)
+  const statusBarHeight =
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
+  const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -25,95 +154,935 @@ export default function TeacherHomeScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const noticesQuery = useQuery({
+    queryKey: ['campus-notices'],
+    queryFn: () => studentService.getNotices(),
+    enabled: Boolean(user?.userId),
+  });
+
+  const isRefreshing = dashboardQuery.isRefetching || noticesQuery.isRefetching;
+
+  const onRefresh = () => {
+    void dashboardQuery.refetch();
+    void noticesQuery.refetch();
+  };
+
   const dashboard = dashboardQuery.data;
+  const notices = noticesQuery.data ?? [];
+
+  const rawCampusName =
+    dashboard?.teacher?.institution_name || user?.institutionName || 'Alpha Edu Hub';
+  const campusName = formatCampusName(rawCampusName);
+
+  const teacherName =
+    dashboard?.teacher?.full_name ||
+    `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+    'Faculty Member';
+  const initialLetter = teacherName.charAt(0).toUpperCase() || 'F';
+
+  const designationAndDept = dashboard?.teacher?.designation
+    ? `${dashboard.teacher.designation} • ${dashboard.teacher.department || 'Academic Faculty'}`
+    : 'Senior Faculty • Department of Academics';
+
+  const classesCount = dashboard?.stats?.assignedClassesCount ?? dashboard?.classes?.length ?? 0;
+  const studentsCount = dashboard?.stats?.totalStudentsCount ?? dashboard?.students?.length ?? 0;
+  const attendanceRate = dashboard?.stats?.attendanceRate || 'Yet to mark';
+  const pendingCount = dashboard?.stats?.pendingEvaluationsCount ?? 0;
+
+  const quickActions: QuickActionItem[] = [
+    {
+      key: 'roll-call',
+      label: 'Roll Call',
+      icon: <CalendarCheck size={22} color="#059669" strokeWidth={2} />,
+      target: 'classes',
+    },
+    {
+      key: 'new-assignment',
+      label: 'New Task',
+      icon: <FilePlus2 size={22} color="#059669" strokeWidth={2} />,
+      target: 'classes',
+    },
+    {
+      key: 'enter-marks',
+      label: 'Enter Marks',
+      icon: <Award size={22} color="#059669" strokeWidth={2} />,
+      target: 'evaluation',
+    },
+    {
+      key: 'study-materials',
+      label: 'Materials',
+      icon: <BookOpen size={22} color="#059669" strokeWidth={2} />,
+      target: 'classes',
+    },
+    {
+      key: 'broadcast',
+      label: 'Broadcast',
+      badge: notices.length > 0 ? notices.length : undefined,
+      icon: <Megaphone size={22} color="#059669" strokeWidth={2} />,
+      target: 'classes',
+    },
+    {
+      key: 'students-dir',
+      label: 'Students',
+      icon: <Users size={22} color="#059669" strokeWidth={2} />,
+      target: 'evaluation',
+    },
+    {
+      key: 'leave',
+      label: 'Apply Leave',
+      icon: <CalendarX2 size={22} color="#059669" strokeWidth={2} />,
+      target: 'profile',
+    },
+    {
+      key: 'salary',
+      label: 'Salary & Slip',
+      icon: <Receipt size={22} color="#059669" strokeWidth={2} />,
+      target: 'profile',
+    },
+    {
+      key: 'timetable',
+      label: 'Timetable',
+      icon: <Clock size={22} color="#059669" strokeWidth={2} />,
+      target: 'classes',
+    },
+  ];
+
+  const handleQuickAction = (target: QuickActionItem['target']) => {
+    router.push(`/(teacher)/${target}`);
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50" edges={['top']}>
+    <View style={styles.container}>
+      <StatusBar style="light" />
       <ScrollView
-        className="flex-1"
-        contentContainerClassName="px-5 pt-4 pb-8"
+        ref={scrollRef}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
-            onRefresh={() => void dashboardQuery.refetch()}
-          />
+          <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
         }
       >
-        <View className="w-full max-w-[640px] self-center">
-          <View className="flex-row items-center justify-between">
-            <View>
-              <Text className="text-sm font-medium text-slate-500">
-                {dashboard?.teacher?.department || 'Faculty Portal'}
-              </Text>
-              <Text className="text-2xl font-extrabold text-slate-900">
-                {dashboard?.teacher?.full_name || `Welcome, ${user?.firstName || 'Teacher'}`}
-              </Text>
+        {/* Full-bleed Lush Emerald Green Header (matching UniMall design) */}
+        <LinearGradient
+          colors={['#145A32', '#1B6A4C', '#0D7A53']}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
+          style={[
+            styles.headerGradient,
+            {
+              paddingTop: headerTopPadding,
+            },
+          ]}
+        >
+          <View style={styles.headerInner}>
+            {/* Top Row: Campus Name & Action Icons */}
+            <View style={styles.topRow}>
+              <View style={styles.titleColumn}>
+                <Text numberOfLines={1} style={styles.campusTitle}>
+                  {campusName}
+                </Text>
+                <Text style={styles.campusSubtitle}>
+                  FACULTY WORKSPACE
+                </Text>
+              </View>
+
+              <View style={styles.actionButtonsRow}>
+                <Pressable
+                  onPress={() => handleQuickAction('classes')}
+                  style={styles.bellButton}
+                  accessibilityLabel="View notices"
+                >
+                  <Bell size={19} color="#FFFFFF" strokeWidth={2.2} />
+                </Pressable>
+
+                <Pressable
+                  onPress={() => handleQuickAction('profile')}
+                  style={styles.avatarButton}
+                  accessibilityLabel="Open profile"
+                >
+                  <Text style={styles.avatarText}>
+                    {initialLetter}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
-            <Pressable
-              onPress={logout}
-              className="h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white"
-              accessibilityLabel="Sign out"
+
+            {/* Teacher Name & Designation with Yellow Underline Curve */}
+            <View style={styles.taglineSection}>
+              <Text numberOfLines={1} style={styles.taglineText}>
+                {teacherName}
+              </Text>
+              <View style={styles.taglineSecondLine}>
+                <Text numberOfLines={1} style={styles.taglineText}>
+                  {designationAndDept}
+                </Text>
+                {/* Yellow hand-drawn curve underline */}
+                <Svg width={96} height={10} viewBox="0 0 96 10" style={styles.yellowCurve}>
+                  <Path
+                    d="M 2 2 Q 48 8 94 3"
+                    stroke="#FBBF24"
+                    strokeWidth={2.8}
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </Svg>
+              </View>
+            </View>
+          </View>
+        </LinearGradient>
+
+        {/* Floating White Stats Capsule (Sitting Half on Header, Half on Body) */}
+        <View style={styles.cardContainer}>
+          <View style={styles.statsCard}>
+            <View style={styles.statColumn}>
+              {dashboardQuery.isLoading ? (
+                <ActivityIndicator size="small" color="#059669" />
+              ) : (
+                <Text style={styles.statValue}>{classesCount}</Text>
+              )}
+              <Text style={styles.statLabel}>Assigned</Text>
+            </View>
+
+            <View style={styles.statDivider} />
+
+            <View style={styles.statColumn}>
+              {dashboardQuery.isLoading ? (
+                <ActivityIndicator size="small" color="#059669" />
+              ) : (
+                <Text style={styles.statValue}>{studentsCount}</Text>
+              )}
+              <Text style={styles.statLabel}>Students</Text>
+            </View>
+
+            <View style={styles.statDivider} />
+
+            <View style={styles.statColumn}>
+              <Text
+                style={[
+                  styles.statValue,
+                  attendanceRate === 'Yet to mark' ? styles.statValuePending : styles.statValuePaid,
+                ]}
+              >
+                {attendanceRate}
+              </Text>
+              <Text style={styles.statLabel}>Attendance</Text>
+            </View>
+
+            <View style={styles.statDivider} />
+
+            <View style={styles.statColumn}>
+              <Text style={styles.statValue}>{pendingCount}</Text>
+              <Text style={styles.statLabel}>Pending</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Spotlight Announcements Carousel (Exact 162px Height Standard) */}
+        <View style={styles.bannerCarouselContainer}>
+          <View style={{ width: cardContainerWidth }}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={handleBannerScroll}
+              decelerationRate="fast"
+              snapToInterval={cardContainerWidth}
+              snapToAlignment="center"
+              contentContainerStyle={{ alignItems: 'center' }}
             >
-              <LogOut size={18} color="#334155" />
+              {TEACHER_BANNERS.map((banner) => (
+                <View
+                  key={banner.id}
+                  style={[styles.bannerSlide, { width: cardContainerWidth }]}
+                >
+                  <LinearGradient
+                    colors={banner.bgGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.bannerCard}
+                  >
+                    {/* Left Column: Information & Actions */}
+                    <View style={styles.bannerLeftCol}>
+                      <Text
+                        style={[
+                          styles.bannerCategory,
+                          { color: banner.accentColor },
+                        ]}
+                      >
+                        {banner.category}
+                      </Text>
+                      <Text numberOfLines={2} style={styles.bannerTitle}>
+                        {banner.title}
+                      </Text>
+
+                      {/* Top Row Action Chips with Arrow */}
+                      <View style={styles.bannerChipRow}>
+                        <Pressable
+                          onPress={() =>
+                            handleQuickAction(banner.chipsTop[0].target)
+                          }
+                          style={[
+                            styles.bannerChip,
+                            { borderColor: banner.badgeBorder },
+                          ]}
+                          accessibilityLabel={banner.chipsTop[0].label}
+                        >
+                          <Text
+                            style={[
+                              styles.bannerChipText,
+                              { color: banner.accentColor },
+                            ]}
+                          >
+                            {banner.chipsTop[0].label}
+                          </Text>
+                        </Pressable>
+                        <ArrowRight
+                          size={12}
+                          color="#94A3B8"
+                          style={{ marginHorizontal: 4 }}
+                        />
+                        <Pressable
+                          onPress={() =>
+                            handleQuickAction(banner.chipsTop[1].target)
+                          }
+                          style={[
+                            styles.bannerChip,
+                            { borderColor: banner.badgeBorder },
+                          ]}
+                          accessibilityLabel={banner.chipsTop[1].label}
+                        >
+                          <Text
+                            style={[
+                              styles.bannerChipText,
+                              { color: banner.accentColor },
+                            ]}
+                          >
+                            {banner.chipsTop[1].label}
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      {/* Bottom Row Action Chip */}
+                      <Pressable
+                        onPress={() =>
+                          handleQuickAction(banner.chipBottom.target)
+                        }
+                        style={[
+                          styles.bannerChipBottom,
+                          { borderColor: banner.badgeBorder },
+                        ]}
+                        accessibilityLabel={banner.chipBottom.label}
+                      >
+                        <Text
+                          style={[
+                            styles.bannerChipText,
+                            { color: banner.accentColor },
+                          ]}
+                        >
+                          {banner.chipBottom.label}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* Right Column: Stylized 3D Graphic */}
+                    <View style={styles.bannerRightVisual}>
+                      <View
+                        style={[
+                          styles.illustrationBubble,
+                          {
+                            backgroundColor: `${banner.accentColor}12`,
+                            borderColor: `${banner.accentColor}25`,
+                          },
+                        ]}
+                      >
+                        <View style={styles.illustrationContent}>
+                          <View
+                            style={[
+                              styles.illustrationIconBox,
+                              { backgroundColor: banner.accentColor },
+                            ]}
+                          >
+                            {banner.iconType === 'marks' && (
+                              <Award
+                                size={26}
+                                color="#FFFFFF"
+                                strokeWidth={2.2}
+                              />
+                            )}
+                            {banner.iconType === 'event' && (
+                              <Sparkles
+                                size={26}
+                                color="#FFFFFF"
+                                strokeWidth={2.2}
+                              />
+                            )}
+                            {banner.iconType === 'payroll' && (
+                              <Receipt
+                                size={26}
+                                color="#FFFFFF"
+                                strokeWidth={2.2}
+                              />
+                            )}
+                          </View>
+                          <View
+                            style={[
+                              styles.illustrationSubBadge,
+                              {
+                                backgroundColor: banner.badgeBg,
+                                borderColor: banner.badgeBorder,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.illustrationBadgeText,
+                                { color: banner.accentColor },
+                              ]}
+                            >
+                              {banner.badgeText}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+                  </LinearGradient>
+                </View>
+              ))}
+            </ScrollView>
+
+            {/* Carousel Pagination Dots */}
+            <View style={styles.bannerPaginationRow}>
+              {TEACHER_BANNERS.map((banner, i) => (
+                <View
+                  key={banner.id}
+                  style={[
+                    styles.bannerDot,
+                    activeBannerIndex === i && [
+                      styles.bannerDotActive,
+                      { backgroundColor: banner.accentColor },
+                    ],
+                  ]}
+                />
+              ))}
+            </View>
+          </View>
+        </View>
+
+        {/* Quick Actions 3x3 Grid */}
+        <View style={styles.cardContainer}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Daily Operations</Text>
+            <Text style={styles.sectionSubtitle}>Classroom & Faculty Tools</Text>
+          </View>
+
+          <View style={styles.gridContainer}>
+            {quickActions.map((action) => (
+              <Pressable
+                key={action.key}
+                onPress={() => handleQuickAction(action.target)}
+                style={({ pressed }) => [
+                  styles.gridItem,
+                  pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
+                ]}
+                accessibilityLabel={action.label}
+              >
+                {Boolean(action.badge) && (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{action.badge}</Text>
+                  </View>
+                )}
+                <View style={styles.gridIconBox}>{action.icon}</View>
+                <Text style={styles.gridLabel} numberOfLines={1}>
+                  {action.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {/* Assigned Classes Roster Overview */}
+        <View style={styles.cardContainer}>
+          <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
+            <Text style={styles.sectionTitle}>Assigned Classes</Text>
+            <Pressable onPress={() => router.push('/(teacher)/classes')}>
+              <Text style={styles.sectionLink}>View All ({classesCount})</Text>
             </Pressable>
           </View>
 
-          {dashboardQuery.isLoading ? (
-            <ActivityIndicator color="#0066FF" className="my-10" />
-          ) : (
-            <>
-              <View className="mt-5 flex-row gap-3">
-                <StatCard
-                  label="Classes"
-                  value={String(dashboard?.stats?.assignedClassesCount ?? 0)}
-                  accent="text-[#0066FF]"
-                />
-                <StatCard
-                  label="Students"
-                  value={String(dashboard?.stats?.totalStudentsCount ?? 0)}
-                />
-                <StatCard
-                  label="Attendance"
-                  value={dashboard?.stats?.attendanceRate || '--'}
-                  accent="text-emerald-600"
-                />
-              </View>
-
-              <View className="mt-7">
-                <View className="flex-row items-center mb-3">
-                  <BookOpen size={18} color="#0066FF" />
-                  <Text className="ml-2 text-lg font-bold text-slate-900">
-                    Assigned Classes
-                  </Text>
-                </View>
-
-                <View className="gap-3">
-                  {(dashboard?.classes ?? []).map((cls) => (
-                    <View
-                      key={`${cls.name}-${cls.subject}`}
-                      className="flex-row items-center justify-between rounded-2xl border border-slate-200 bg-white p-4"
-                    >
-                      <View>
-                        <Text className="text-base font-bold text-slate-900">
-                          {cls.name}
-                        </Text>
-                        <Text className="text-sm text-slate-500">
-                          {cls.subject}
-                        </Text>
-                      </View>
-                      <View className="rounded-full bg-blue-50 px-3 py-1">
-                        <Text className="text-xs font-bold text-[#0066FF]">
-                          {cls.studentCount} Students
-                        </Text>
-                      </View>
+          <View style={styles.classesListContainer}>
+            {(dashboard?.classes && dashboard.classes.length > 0) ? (
+              dashboard.classes.map((cls) => (
+                <Pressable
+                  key={`${cls.name}-${cls.subject}`}
+                  onPress={() => router.push('/(teacher)/classes')}
+                  style={styles.classCard}
+                >
+                  <View style={styles.classCardLeft}>
+                    <View style={styles.classIconBadge}>
+                      <GraduationCap size={20} color="#059669" />
                     </View>
-                  ))}
-                </View>
+                    <View>
+                      <Text style={styles.classNameText}>{cls.name}</Text>
+                      <Text style={styles.classSubjectText}>{cls.subject}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.classCardRight}>
+                    <Text style={styles.classStudentCount}>
+                      {cls.studentCount} Students
+                    </Text>
+                    <ChevronRight size={16} color="#94A3B8" />
+                  </View>
+                </Pressable>
+              ))
+            ) : (
+              <View style={styles.emptyCard}>
+                <BookOpen size={28} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Classes Assigned Yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Institutional admin will assign your academic sections and periods.
+                </Text>
               </View>
-            </>
-          )}
+            )}
+          </View>
         </View>
+
+        {/* Extra Bottom Clearance for Floating Tab Bar */}
+        <View style={{ height: 110 }} />
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 20,
+  },
+  headerGradient: {
+    width: '100%',
+    borderBottomLeftRadius: 36,
+    borderBottomRightRadius: 36,
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  titleColumn: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  campusTitle: {
+    fontSize: 23,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  campusSubtitle: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    color: 'rgba(255, 255, 255, 0.82)',
+    textTransform: 'uppercase',
+    marginTop: 2,
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bellButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0D7A53',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  taglineSection: {
+    marginTop: 14,
+  },
+  taglineText: {
+    fontSize: 17,
+    fontWeight: '600',
+    fontStyle: 'italic',
+    color: '#FFFFFF',
+  },
+  taglineSecondLine: {
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
+  yellowCurve: {
+    marginTop: 2,
+  },
+  cardContainer: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+  },
+  statsCard: {
+    marginTop: -22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  statColumn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  statValuePaid: {
+    color: '#059669',
+  },
+  statValuePending: {
+    color: '#D97706',
+    fontSize: 13,
+  },
+  statLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 2,
+  },
+  statDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: '#E2E8F0',
+  },
+  bannerCarouselContainer: {
+    marginTop: 14,
+    alignItems: 'center',
+  },
+  bannerSlide: {
+    paddingHorizontal: 0,
+  },
+  bannerCard: {
+    height: 162,
+    flexDirection: 'row',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bannerLeftCol: {
+    flex: 1,
+    paddingRight: 10,
+    justifyContent: 'center',
+  },
+  bannerCategory: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  bannerTitle: {
+    fontSize: 16.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    lineHeight: 21,
+    height: 42,
+    marginBottom: 8,
+  },
+  bannerChipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  bannerChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  bannerChipBottom: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  bannerChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  bannerRightVisual: {
+    width: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  illustrationBubble: {
+    width: 84,
+    height: 84,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  illustrationContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  illustrationIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  illustrationSubBadge: {
+    backgroundColor: '#D1FAE5',
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginTop: -6,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    zIndex: 5,
+  },
+  illustrationBadgeText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#059669',
+    letterSpacing: 0.5,
+  },
+  bannerPaginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  bannerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#CBD5E1',
+  },
+  bannerDotActive: {
+    width: 20,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#059669',
+  },
+  sectionHeaderRow: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  sectionLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  gridContainer: {
+    marginTop: 12,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+  gridItem: {
+    width: '31.5%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#F59E0B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  badgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  gridIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  gridLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E293B',
+    textAlign: 'center',
+  },
+  classesListContainer: {
+    marginTop: 10,
+    gap: 10,
+  },
+  classCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    padding: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  classCardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  classIconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  classNameText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  classSubjectText: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  classCardRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  classStudentCount: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#059669',
+  },
+  emptyCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderStyle: 'dashed',
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#475569',
+    marginTop: 8,
+  },
+  emptySubtitle: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 17,
+  },
+});
