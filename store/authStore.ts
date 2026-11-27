@@ -1,0 +1,78 @@
+import { create } from 'zustand';
+import { setApiCredentials } from '@/services/api';
+import { UserSession } from '@/types/api';
+import { secureStorage } from '@/utils/storage';
+
+const STORAGE_KEYS = {
+  TOKEN: 'alpha_edu_token',
+  TENANT_ID: 'alpha_edu_tenant_id',
+  USER: 'alpha_edu_user',
+} as const;
+
+interface AuthState {
+  token: string | null;
+  user: UserSession | null;
+  isHydrated: boolean;
+  setSession: (token: string, user: UserSession) => Promise<void>;
+  hydrateSession: () => Promise<void>;
+  clearSession: () => Promise<void>;
+  markPasswordChanged: () => Promise<void>;
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
+  token: null,
+  user: null,
+  isHydrated: false,
+
+  setSession: async (token, user) => {
+    setApiCredentials(token, user.tenantId);
+    set({ token, user });
+    await Promise.all([
+      secureStorage.setItem(STORAGE_KEYS.TOKEN, token),
+      secureStorage.setItem(STORAGE_KEYS.TENANT_ID, user.tenantId),
+      secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user)),
+    ]);
+  },
+
+  hydrateSession: async () => {
+    try {
+      const [token, userJson] = await Promise.all([
+        secureStorage.getItem(STORAGE_KEYS.TOKEN),
+        secureStorage.getItem(STORAGE_KEYS.USER),
+      ]);
+
+      if (token && userJson) {
+        const user = JSON.parse(userJson) as UserSession;
+        setApiCredentials(token, user.tenantId);
+        set({ token, user, isHydrated: true });
+        return;
+      }
+    } catch {
+      // Fall through to clean unauthenticated state on corrupt storage
+    }
+
+    setApiCredentials(null, null);
+    set({ token: null, user: null, isHydrated: true });
+  },
+
+  clearSession: async () => {
+    setApiCredentials(null, null);
+    set({ token: null, user: null });
+    await Promise.all([
+      secureStorage.removeItem(STORAGE_KEYS.TOKEN),
+      secureStorage.removeItem(STORAGE_KEYS.TENANT_ID),
+      secureStorage.removeItem(STORAGE_KEYS.USER),
+    ]);
+  },
+
+  markPasswordChanged: async () => {
+    const currentUser = get().user;
+    if (!currentUser) return;
+    const updatedUser: UserSession = {
+      ...currentUser,
+      mustChangePassword: false,
+    };
+    set({ user: updatedUser });
+    await secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser));
+  },
+}));
