@@ -45,6 +45,9 @@ interface AdminBanner {
   chipsTop: { label: string; target: 'academic' | 'examination' | 'profile' | 'notices' }[];
   chipBottom: { label: string; target: 'academic' | 'examination' | 'profile' | 'notices' };
   accentColor: string;
+  badgeBg: string;
+  badgeBorder: string;
+  badgeText: string;
   bgGradient: [string, string];
   iconType: 'exam' | 'event' | 'fees';
 }
@@ -60,6 +63,9 @@ const ADMIN_BANNERS: AdminBanner[] = [
     ],
     chipBottom: { label: 'View syllabus & blueprints', target: 'examination' },
     accentColor: '#0066FF',
+    badgeBg: '#EFF6FF',
+    badgeBorder: '#DBEAFE',
+    badgeText: 'EXAMS',
     bgGradient: ['#F0F7FF', '#FFFFFF'],
     iconType: 'exam',
   },
@@ -73,19 +79,25 @@ const ADMIN_BANNERS: AdminBanner[] = [
     ],
     chipBottom: { label: 'Campus auditorium • 15 Dec', target: 'notices' },
     accentColor: '#7C3AED',
+    badgeBg: '#EDE9FE',
+    badgeBorder: '#DDD6FE',
+    badgeText: '15 DEC',
     bgGradient: ['#F5F3FF', '#FFFFFF'],
     iconType: 'event',
   },
   {
     id: 'banner-3',
     category: 'ACADEMIC SERVICES',
-    title: 'Term 2 Fee Clearance & Receipts',
+    title: 'Term 2 Fee Clearance & Receipts Live',
     chipsTop: [
       { label: 'Pay Balance', target: 'profile' },
       { label: 'Fee Ledger', target: 'profile' },
     ],
     chipBottom: { label: 'Download official receipts', target: 'profile' },
     accentColor: '#059669',
+    badgeBg: '#D1FAE5',
+    badgeBorder: '#A7F3D0',
+    badgeText: 'RECEIPTS',
     bgGradient: ['#ECFDF5', '#FFFFFF'],
     iconType: 'fees',
   },
@@ -136,7 +148,7 @@ export default function StudentHomeScreen() {
   // Generous, robust status bar clearance
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
-  const headerTopPadding = Math.max(statusBarHeight, insets.top) + 16;
+  const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
   const handleQuickAction = (target: QuickActionItem['target']) => {
     if (target === 'notices') {
@@ -417,10 +429,18 @@ export default function StudentHomeScreen() {
                           onPress={() =>
                             handleQuickAction(banner.chipsTop[0].target)
                           }
-                          style={styles.bannerChip}
+                          style={[
+                            styles.bannerChip,
+                            { borderColor: banner.badgeBorder },
+                          ]}
                           accessibilityLabel={banner.chipsTop[0].label}
                         >
-                          <Text style={styles.bannerChipText}>
+                          <Text
+                            style={[
+                              styles.bannerChipText,
+                              { color: banner.accentColor },
+                            ]}
+                          >
                             {banner.chipsTop[0].label}
                           </Text>
                         </Pressable>
@@ -433,10 +453,18 @@ export default function StudentHomeScreen() {
                           onPress={() =>
                             handleQuickAction(banner.chipsTop[1].target)
                           }
-                          style={styles.bannerChip}
+                          style={[
+                            styles.bannerChip,
+                            { borderColor: banner.badgeBorder },
+                          ]}
                           accessibilityLabel={banner.chipsTop[1].label}
                         >
-                          <Text style={styles.bannerChipText}>
+                          <Text
+                            style={[
+                              styles.bannerChipText,
+                              { color: banner.accentColor },
+                            ]}
+                          >
                             {banner.chipsTop[1].label}
                           </Text>
                         </Pressable>
@@ -447,10 +475,18 @@ export default function StudentHomeScreen() {
                         onPress={() =>
                           handleQuickAction(banner.chipBottom.target)
                         }
-                        style={styles.bannerChipBottom}
+                        style={[
+                          styles.bannerChipBottom,
+                          { borderColor: banner.badgeBorder },
+                        ]}
                         accessibilityLabel={banner.chipBottom.label}
                       >
-                        <Text style={styles.bannerChipText}>
+                        <Text
+                          style={[
+                            styles.bannerChipText,
+                            { color: banner.accentColor },
+                          ]}
+                        >
                           {banner.chipBottom.label}
                         </Text>
                       </Pressable>
@@ -461,80 +497,60 @@ export default function StudentHomeScreen() {
                       <View
                         style={[
                           styles.illustrationBubble,
-                          { backgroundColor: `${banner.accentColor}12` },
+                          {
+                            backgroundColor: `${banner.accentColor}12`,
+                            borderColor: `${banner.accentColor}25`,
+                          },
                         ]}
                       >
-                        {banner.iconType === 'exam' && (
-                          <View style={styles.illustrationContent}>
-                            <View
-                              style={[
-                                styles.illustrationIconBox,
-                                { backgroundColor: '#0066FF' },
-                              ]}
-                            >
-                              <GraduationCap size={28} color="#FFFFFF" />
-                            </View>
-                            <View style={styles.illustrationSubBadge}>
-                              <Text style={styles.illustrationBadgeText}>
-                                EXAM
-                              </Text>
-                            </View>
+                        <View style={styles.illustrationContent}>
+                          <View
+                            style={[
+                              styles.illustrationIconBox,
+                              { backgroundColor: banner.accentColor },
+                            ]}
+                          >
+                            {banner.iconType === 'exam' && (
+                              <GraduationCap
+                                size={26}
+                                color="#FFFFFF"
+                                strokeWidth={2.2}
+                              />
+                            )}
+                            {banner.iconType === 'event' && (
+                              <Sparkles
+                                size={26}
+                                color="#FFFFFF"
+                                strokeWidth={2.2}
+                              />
+                            )}
+                            {banner.iconType === 'fees' && (
+                              <Award
+                                size={26}
+                                color="#FFFFFF"
+                                strokeWidth={2.2}
+                              />
+                            )}
                           </View>
-                        )}
-                        {banner.iconType === 'event' && (
-                          <View style={styles.illustrationContent}>
-                            <View
+                          <View
+                            style={[
+                              styles.illustrationSubBadge,
+                              {
+                                backgroundColor: banner.badgeBg,
+                                borderColor: banner.badgeBorder,
+                              },
+                            ]}
+                          >
+                            <Text
                               style={[
-                                styles.illustrationIconBox,
-                                { backgroundColor: '#7C3AED' },
+                                styles.illustrationBadgeText,
+                                { color: banner.accentColor },
                               ]}
                             >
-                              <Sparkles size={28} color="#FFFFFF" />
-                            </View>
-                            <View
-                              style={[
-                                styles.illustrationSubBadge,
-                                { backgroundColor: '#EDE9FE' },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.illustrationBadgeText,
-                                  { color: '#7C3AED' },
-                                ]}
-                              >
-                                15 DEC
-                              </Text>
-                            </View>
+                              {banner.badgeText}
+                            </Text>
                           </View>
-                        )}
-                        {banner.iconType === 'fees' && (
-                          <View style={styles.illustrationContent}>
-                            <View
-                              style={[
-                                styles.illustrationIconBox,
-                                { backgroundColor: '#059669' },
-                              ]}
-                            >
-                              <Award size={28} color="#FFFFFF" />
-                            </View>
-                            <View
-                              style={[
-                                styles.illustrationSubBadge,
-                                { backgroundColor: '#D1FAE5' },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.illustrationBadgeText,
-                                  { color: '#059669' },
-                                ]}
-                              >
-                                VERIFIED
-                              </Text>
-                            </View>
-                          </View>
-                        )}
+                        </View>
                       </View>
                     </View>
                   </LinearGradient>
@@ -544,12 +560,15 @@ export default function StudentHomeScreen() {
 
             {/* Carousel Pagination Dots */}
             <View style={styles.bannerPaginationRow}>
-              {ADMIN_BANNERS.map((_, i) => (
+              {ADMIN_BANNERS.map((banner, i) => (
                 <View
-                  key={i}
+                  key={banner.id}
                   style={[
                     styles.bannerDot,
-                    activeBannerIndex === i && styles.bannerDotActive,
+                    activeBannerIndex === i && [
+                      styles.bannerDotActive,
+                      { backgroundColor: banner.accentColor },
+                    ],
                   ]}
                 />
               ))}
@@ -653,7 +672,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 36,
     borderBottomRightRadius: 36,
     paddingHorizontal: 20,
-    paddingBottom: 48,
+    paddingBottom: 40,
   },
   headerInner: {
     width: '100%',
@@ -714,7 +733,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   taglineSection: {
-    marginTop: 18,
+    marginTop: 14,
   },
   taglineText: {
     fontSize: 17,
@@ -736,7 +755,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   statsCard: {
-    marginTop: -26,
+    marginTop: -22,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -911,6 +930,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   bannerCard: {
+    height: 162,
     flexDirection: 'row',
     borderRadius: 22,
     borderWidth: 1,
@@ -928,6 +948,7 @@ const styles = StyleSheet.create({
   bannerLeftCol: {
     flex: 1,
     paddingRight: 10,
+    justifyContent: 'center',
   },
   bannerCategory: {
     fontSize: 10.5,
@@ -937,11 +958,12 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   bannerTitle: {
-    fontSize: 17,
+    fontSize: 16.5,
     fontWeight: '800',
     color: '#0F172A',
-    lineHeight: 22,
-    marginBottom: 10,
+    lineHeight: 21,
+    height: 42,
+    marginBottom: 8,
   },
   bannerChipRow: {
     flexDirection: 'row',

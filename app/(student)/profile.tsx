@@ -20,7 +20,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
-  ArrowLeft,
   Building2,
   Calendar,
   CheckCircle2,
@@ -64,8 +63,7 @@ export default function StudentProfileScreen() {
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
 
-  // State: 'bio' | 'faculty' | 'fee' | 'security' | null
-  // When set, only that specific pill is displayed at the top, others are hidden.
+  // Expanded pill: 'bio' | 'faculty' | 'campus' | 'fee' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>(null);
 
   // Notification preference toggles
@@ -89,29 +87,70 @@ export default function StudentProfileScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const { data: timetable } = useQuery({
+    queryKey: ['student-timetable'],
+    queryFn: () => studentService.getTimetable(),
+    enabled: Boolean(user?.userId),
+  });
+
   const togglePill = (key: string) => {
-    // Smooth layout animation when a pill is clicked
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedPill((prev) => (prev === key ? null : key));
-  };
-
-  const handleBackToAll = () => {
-    // Smooth layout animation returning to all 4 pills
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setExpandedPill(null);
   };
 
   const displayName =
     student?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Ansh';
-  const initialLetter = displayName.charAt(0).toUpperCase() || 'A';
+    'Student';
+  const initialLetter = displayName.charAt(0).toUpperCase() || 'S';
 
-  const studentCode = student?.student_code || 'STU-2026-101';
-  const classGrade = student?.class_grade || 'Class 10';
-  const section = student?.section || 'A';
-  const rollNo = student?.roll_number || '101';
-  const campusName = student?.institution_name || 'Alpha Edu Hub • North Campus';
+  const studentCode = student?.student_code || 'Not assigned yet';
+  const classGrade = student?.class_grade || '';
+  const section = student?.section || '';
+  const rollNo = student?.roll_number || 'Not assigned yet';
+  const campusName =
+    student?.institution_name || user?.tenantId || 'Not assigned yet';
+  const academicYear = timetable?.academicYear ? `AY ${timetable.academicYear}` : 'AY 2026–27';
+
+  // Extract unique subject faculty from the backend timetable
+  const subjectFacultyList: { subject: string; teacher: string }[] = [];
+  if (timetable?.schedule) {
+    const seenSubjects = new Set<string>();
+    Object.values(timetable.schedule).forEach((daySchedule) => {
+      Object.values(daySchedule).forEach((slotList) => {
+        slotList.forEach((slot) => {
+          if (slot.subject && !seenSubjects.has(slot.subject)) {
+            seenSubjects.add(slot.subject);
+            subjectFacultyList.push({
+              subject: slot.subject,
+              teacher: slot.teacher?.trim() || 'Not assigned yet',
+            });
+          }
+        });
+      });
+    });
+  }
+
+  // Derive homeroom teacher from backend timetable or fallback to 'Not assigned yet'
+  const homeroomTeacher =
+    subjectFacultyList.length > 0 &&
+    subjectFacultyList[0].teacher !== 'Not assigned yet'
+      ? subjectFacultyList[0].teacher
+      : 'Not assigned yet';
+
+  // Fee calculation from backend values
+  const totalTermFee =
+    (student?.fee_amount_paid ?? 0) + (student?.fee_amount_due ?? 0);
+  const totalFeeDisplay =
+    totalTermFee > 0 ? `₹${totalTermFee.toLocaleString()}` : 'Not assigned yet';
+  const feePaidDisplay =
+    student?.fee_amount_paid !== undefined
+      ? `₹${student.fee_amount_paid.toLocaleString()}`
+      : '₹0';
+  const feeDueDisplay =
+    student?.fee_amount_due !== undefined
+      ? `₹${student.fee_amount_due.toLocaleString()}`
+      : '₹0';
 
   const handleChangePasswordSubmit = async () => {
     setPasswordError(null);
@@ -164,9 +203,6 @@ export default function StudentProfileScreen() {
     );
   };
 
-  // Determine which pills are currently visible
-  const isIndividualMode = expandedPill !== null;
-
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
@@ -186,391 +222,386 @@ export default function StudentProfileScreen() {
                 <Text style={styles.codeBadgeText}>{studentCode}</Text>
               </View>
               <Text style={styles.classSubtitle}>
-                {classGrade} - {section} • Roll No. {rollNo}
+                {classGrade && section
+                  ? `${classGrade} - ${section} • Roll No. ${rollNo}`
+                  : classGrade || 'Student Profile'}
               </Text>
             </View>
             <Text style={styles.campusNameText}>{campusName}</Text>
           </View>
 
-          {/* Smooth Navigation Banner when a pill is selected in individual mode */}
-          {isIndividualMode && (
-            <View style={styles.individualNavHeader}>
-              <Pressable
-                onPress={handleBackToAll}
-                style={styles.backButton}
-                accessibilityRole="button"
-                accessibilityLabel="Back to all profile options"
-              >
-                <View style={styles.backIconCircle}>
-                  <ArrowLeft size={15} color="#0066FF" strokeWidth={2.5} />
-                </View>
-                <Text style={styles.backButtonText}>Back to all options</Text>
-              </Pressable>
-
-              <Text style={styles.individualSectionTag}>
-                {expandedPill === 'bio' && 'Identity & Dossier'}
-                {expandedPill === 'faculty' && 'Faculty Directory'}
-                {expandedPill === 'fee' && 'Fee Ledger'}
-                {expandedPill === 'security' && 'Security & Preferences'}
-              </Text>
-            </View>
-          )}
-
           {/* Profile Pills Container */}
           <View style={styles.pillsContainer}>
             {/* PILL 1: Student ID & Bio */}
-            {(!isIndividualMode || expandedPill === 'bio') && (
-              <View
-                style={[
-                  styles.pillCard,
-                  expandedPill === 'bio' && styles.pillCardExpanded,
-                ]}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'bio' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('bio')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Student ID & Bio"
               >
-                <Pressable
-                  onPress={() => togglePill('bio')}
-                  style={styles.pillHeader}
-                  accessibilityRole="button"
-                  accessibilityLabel="Student ID & Bio"
-                >
-                  <View style={styles.iconCircle}>
-                    <User size={22} color="#0066FF" strokeWidth={2.2} />
-                  </View>
-                  <View style={styles.pillTextColumn}>
-                    <Text style={styles.pillTitle}>Student ID & Bio</Text>
-                    <Text style={styles.pillSubtitle}>
-                      Personal, family & enrollment records
-                    </Text>
-                  </View>
-                  <View style={styles.chevronBox}>
-                    {expandedPill === 'bio' ? (
-                      <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
-                    ) : (
-                      <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                    )}
-                  </View>
-                </Pressable>
+                <View style={styles.iconCircle}>
+                  <User size={22} color="#0066FF" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Student ID & Bio</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Personal records, parent contacts & ID pass
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'bio' ? (
+                    <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
 
-                {expandedPill === 'bio' && (
-                  <View style={styles.pillBody}>
-                    {/* Hanging ID Card with Slow Pendulum Swinging Motion */}
-                    <LanyardIdCard
-                      student={student}
-                      campusName={campusName}
-                      studentCode={studentCode}
-                      classGrade={classGrade}
-                      section={section}
-                      rollNo={rollNo}
-                      displayName={displayName}
-                      initialLetter={initialLetter}
+              {expandedPill === 'bio' && (
+                <View style={styles.pillBody}>
+                  {/* Hanging ID Card with Slow Pendulum Motion */}
+                  <LanyardIdCard
+                    student={student}
+                    campusName={campusName}
+                    studentCode={studentCode}
+                    classGrade={classGrade}
+                    section={section}
+                    rollNo={rollNo}
+                    displayName={displayName}
+                    initialLetter={initialLetter}
+                    academicYear={academicYear}
+                  />
+
+                  {/* Personal Records Table */}
+                  <Text style={styles.sectionHeader}>Personal Records</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Calendar size={15} color="#64748B" />}
+                      label="Date of Birth"
+                      value={student?.dob || 'Not specified'}
                     />
-
-                    {/* Personal Records Table */}
-                    <Text style={styles.sectionHeader}>Personal Records</Text>
-                    <View style={styles.infoTable}>
-                      <InfoRow
-                        icon={<Calendar size={15} color="#64748B" />}
-                        label="Date of Birth"
-                        value={student?.dob || '14 May 2010'}
-                      />
-                      <InfoRow
-                        icon={<User size={15} color="#64748B" />}
-                        label="Gender"
-                        value={student?.gender || 'Male'}
-                      />
-                      <InfoRow
-                        icon={<AlertCircle size={15} color="#64748B" />}
-                        label="Blood Group"
-                        value={student?.blood_group || 'B+'}
-                      />
-                      <InfoRow
-                        icon={<MapPin size={15} color="#64748B" />}
-                        label="Residential Address"
-                        value={
-                          student?.address || '42 Civil Lines, North Campus, Delhi'
-                        }
-                        isLast
-                      />
-                    </View>
-
-                    {/* Parent & Guardian Records */}
-                    <Text style={styles.sectionHeader}>Parent / Guardian Details</Text>
-                    <View style={styles.infoTable}>
-                      <InfoRow
-                        icon={<Users size={15} color="#64748B" />}
-                        label="Parent / Guardian"
-                        value={student?.parent_name || 'Rajesh Yadav'}
-                      />
-                      <InfoRow
-                        icon={<Phone size={15} color="#64748B" />}
-                        label="Primary Phone"
-                        value={student?.parent_phone || '+91 98765 43210'}
-                      />
-                      <InfoRow
-                        icon={<Mail size={15} color="#64748B" />}
-                        label="Parent Email"
-                        value={student?.parent_email || 'parent.rajesh@gmail.com'}
-                      />
-                      <InfoRow
-                        icon={<Phone size={15} color="#64748B" />}
-                        label="Emergency Contact"
-                        value={student?.emergency_contact || '+91 98765 43210'}
-                        isLast
-                      />
-                    </View>
-
-                    {/* Academic Placement */}
-                    <Text style={styles.sectionHeader}>Academic Placement</Text>
-                    <View style={styles.infoTable}>
-                      <InfoRow
-                        icon={<GraduationCap size={15} color="#64748B" />}
-                        label="Academic Year"
-                        value="AY 2026–27"
-                      />
-                      <InfoRow
-                        icon={<FileText size={15} color="#64748B" />}
-                        label="Admission Number"
-                        value={`ADM-2026-${rollNo}`}
-                      />
-                      <InfoRow
-                        icon={<Calendar size={15} color="#64748B" />}
-                        label="Enrollment Date"
-                        value="01 Jun 2024"
-                      />
-                      <InfoRow
-                        icon={<CheckCircle2 size={15} color="#16A34A" />}
-                        label="Enrollment Status"
-                        value="Active Enrolled"
-                        isLast
-                      />
-                    </View>
+                    <InfoRow
+                      icon={<User size={15} color="#64748B" />}
+                      label="Gender"
+                      value={student?.gender || 'Not specified'}
+                    />
+                    <InfoRow
+                      icon={<AlertCircle size={15} color="#64748B" />}
+                      label="Blood Group"
+                      value={student?.blood_group || 'Not specified'}
+                    />
+                    <InfoRow
+                      icon={<MapPin size={15} color="#64748B" />}
+                      label="Residential Address"
+                      value={student?.address || 'Not specified'}
+                      isLast
+                    />
                   </View>
-                )}
-              </View>
-            )}
 
-            {/* PILL 2: Campus & Faculty Directory */}
-            {(!isIndividualMode || expandedPill === 'faculty') && (
-              <View
-                style={[
-                  styles.pillCard,
-                  expandedPill === 'faculty' && styles.pillCardExpanded,
-                ]}
+                  {/* Parent & Guardian Records */}
+                  <Text style={styles.sectionHeader}>Parent / Guardian Details</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Users size={15} color="#64748B" />}
+                      label="Parent / Guardian"
+                      value={student?.parent_name || 'Not specified'}
+                    />
+                    <InfoRow
+                      icon={<Phone size={15} color="#64748B" />}
+                      label="Primary Phone"
+                      value={student?.parent_phone || 'Not specified'}
+                    />
+                    <InfoRow
+                      icon={<Mail size={15} color="#64748B" />}
+                      label="Parent Email"
+                      value={student?.parent_email || 'Not specified'}
+                    />
+                    <InfoRow
+                      icon={<Phone size={15} color="#64748B" />}
+                      label="Emergency Contact"
+                      value={student?.emergency_contact || 'Not specified'}
+                      isLast
+                    />
+                  </View>
+
+                  {/* Academic Placement */}
+                  <Text style={styles.sectionHeader}>Academic Placement</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<GraduationCap size={15} color="#64748B" />}
+                      label="Academic Year"
+                      value={academicYear}
+                    />
+                    <InfoRow
+                      icon={<FileText size={15} color="#64748B" />}
+                      label="Admission Number"
+                      value={
+                        student?.student_code
+                          ? `ADM-${student.student_code}`
+                          : 'Not assigned yet'
+                      }
+                    />
+                    <InfoRow
+                      icon={<CheckCircle2 size={15} color="#16A34A" />}
+                      label="Enrollment Status"
+                      value={
+                        student?.status
+                          ? `${student.status} Enrolled`
+                          : 'Active Enrolled'
+                      }
+                      isLast
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* PILL 2: Faculty Directory (Separated from Campus Details) */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'faculty' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('faculty')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Faculty Directory"
               >
-                <Pressable
-                  onPress={() => togglePill('faculty')}
-                  style={styles.pillHeader}
-                  accessibilityRole="button"
-                  accessibilityLabel="Campus & Faculty"
-                >
-                  <View style={styles.iconCircle}>
-                    <Building2 size={22} color="#0066FF" strokeWidth={2.2} />
-                  </View>
-                  <View style={styles.pillTextColumn}>
-                    <Text style={styles.pillTitle}>Campus & Faculty</Text>
-                    <Text style={styles.pillSubtitle}>
-                      Class teacher, subject roster & school info
-                    </Text>
-                  </View>
-                  <View style={styles.chevronBox}>
-                    {expandedPill === 'faculty' ? (
-                      <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
-                    ) : (
-                      <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                    )}
-                  </View>
-                </Pressable>
+                <View style={styles.iconCircle}>
+                  <Users size={22} color="#0066FF" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Faculty Directory</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Class teacher & subject teachers roster
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'faculty' ? (
+                    <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
 
-                {expandedPill === 'faculty' && (
-                  <View style={styles.pillBody}>
-                    {/* Homeroom Teacher Spotlight */}
-                    <Text style={styles.sectionHeader}>Homeroom / Class Teacher</Text>
-                    <View style={styles.teacherSpotlightCard}>
-                      <View style={styles.teacherAvatar}>
-                        <Text style={styles.teacherAvatarText}>AR</Text>
-                      </View>
-                      <View style={{ flex: 1, marginLeft: 12 }}>
-                        <Text style={styles.teacherName}>Dr. Anand Ramanujan</Text>
-                        <Text style={styles.teacherDept}>Senior Faculty • Mathematics</Text>
-                        <Text style={styles.teacherEmail}>
-                          anand.ramanujan@alphaeduhub.in
-                        </Text>
-                        <Text style={styles.teacherNote}>
-                          Available for academic doubts & leave notices
-                        </Text>
-                      </View>
+              {expandedPill === 'faculty' && (
+                <View style={styles.pillBody}>
+                  {/* Homeroom Teacher Spotlight */}
+                  <Text style={styles.sectionHeader}>Homeroom / Class Teacher</Text>
+                  <View style={styles.teacherSpotlightCard}>
+                    <View style={styles.teacherAvatar}>
+                      <Text style={styles.teacherAvatarText}>
+                        {homeroomTeacher !== 'Not assigned yet'
+                          ? homeroomTeacher.charAt(0).toUpperCase()
+                          : 'T'}
+                      </Text>
                     </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={styles.teacherName}>{homeroomTeacher}</Text>
+                      <Text style={styles.teacherDept}>
+                        {classGrade
+                          ? `${classGrade}${section ? ` - ${section}` : ''} Class Teacher`
+                          : 'Class Teacher'}
+                      </Text>
+                      <Text style={styles.teacherNote}>
+                        {homeroomTeacher !== 'Not assigned yet'
+                          ? 'Available for academic coordination & student leaves'
+                          : 'Homeroom faculty assignment for this section is in progress.'}
+                      </Text>
+                    </View>
+                  </View>
 
-                    {/* Subject Teachers Roster */}
-                    <Text style={styles.sectionHeader}>Subject Teachers Roster</Text>
+                  {/* Subject Teachers Roster */}
+                  <Text style={styles.sectionHeader}>Subject Teachers Roster</Text>
+                  {subjectFacultyList.length > 0 ? (
                     <View style={styles.infoTable}>
-                      <InfoRow
-                        icon={<FileText size={15} color="#0066FF" />}
-                        label="Mathematics"
-                        value="Dr. Anand Ramanujan"
-                      />
-                      <InfoRow
-                        icon={<FileText size={15} color="#0066FF" />}
-                        label="Physics"
-                        value="Pooja Venkatesh"
-                      />
-                      <InfoRow
-                        icon={<FileText size={15} color="#0066FF" />}
-                        label="Chemistry"
-                        value="Dr. Rajesh Mehta"
-                      />
-                      <InfoRow
-                        icon={<FileText size={15} color="#0066FF" />}
-                        label="English"
-                        value="Sarah D'Souza"
-                      />
-                      <InfoRow
-                        icon={<FileText size={15} color="#0066FF" />}
-                        label="Computer Science"
-                        value="Kavita Sen"
-                        isLast
-                      />
+                      {subjectFacultyList.map((item, index) => (
+                        <InfoRow
+                          key={`${item.subject}-${index}`}
+                          icon={<FileText size={15} color="#0066FF" />}
+                          label={item.subject}
+                          value={item.teacher}
+                          isLast={index === subjectFacultyList.length - 1}
+                        />
+                      ))}
                     </View>
-
-                    {/* Campus Details & Administration */}
-                    <Text style={styles.sectionHeader}>Campus Administration</Text>
-                    <View style={styles.infoTable}>
-                      <InfoRow
-                        icon={<Building2 size={15} color="#64748B" />}
-                        label="Campus Name"
-                        value={campusName}
-                      />
-                      <InfoRow
-                        icon={<ShieldCheck size={15} color="#64748B" />}
-                        label="Affiliation / Board"
-                        value="CBSE Senior Secondary (Affiliation #213084)"
-                      />
-                      <InfoRow
-                        icon={<MapPin size={15} color="#64748B" />}
-                        label="Campus Address"
-                        value="North Campus, Institutional Area, Sector 5"
-                      />
-                      <InfoRow
-                        icon={<Phone size={15} color="#64748B" />}
-                        label="Support Desk"
-                        value="+91 11 2345 6789"
-                        isLast
-                      />
+                  ) : (
+                    <View style={styles.emptyCardBox}>
+                      <Text style={styles.emptyCardText}>
+                        No subject faculty assignments recorded in timetable yet.
+                      </Text>
                     </View>
-                  </View>
-                )}
-              </View>
-            )}
+                  )}
+                </View>
+              )}
+            </View>
 
-            {/* PILL 3: Fee Receipts & Ledger */}
-            {(!isIndividualMode || expandedPill === 'fee') && (
-              <View
-                style={[
-                  styles.pillCard,
-                  expandedPill === 'fee' && styles.pillCardExpanded,
-                ]}
+            {/* PILL 3: Campus Details (Separated from Faculty Directory) */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'campus' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('campus')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Campus Details"
               >
-                <Pressable
-                  onPress={() => togglePill('fee')}
-                  style={styles.pillHeader}
-                  accessibilityRole="button"
-                  accessibilityLabel="Fee & Invoices"
-                >
-                  <View style={styles.iconCircle}>
-                    <CreditCard size={22} color="#0066FF" strokeWidth={2.2} />
-                  </View>
-                  <View style={styles.pillTextColumn}>
-                    <Text style={styles.pillTitle}>Fee & Invoices</Text>
-                    <Text style={styles.pillSubtitle}>
-                      Paid status, term ledger & receipts
-                    </Text>
-                  </View>
-                  <View style={styles.chevronBox}>
-                    {expandedPill === 'fee' ? (
-                      <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
-                    ) : (
-                      <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                    )}
-                  </View>
-                </Pressable>
+                <View style={styles.iconCircle}>
+                  <Building2 size={22} color="#0066FF" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Campus Details</Text>
+                  <Text style={styles.pillSubtitle}>
+                    School branch, board affiliation & address
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'campus' ? (
+                    <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
 
-                {expandedPill === 'fee' && (
-                  <View style={styles.pillBody}>
-                    {/* Fee Summary Cards */}
-                    <View style={styles.feeSummaryBox}>
-                      <View style={styles.feeSummaryRow}>
-                        <Text style={styles.feeSummaryTitle}>Academic Fee Status</Text>
-                        <View
+              {expandedPill === 'campus' && (
+                <View style={styles.pillBody}>
+                  <Text style={styles.sectionHeader}>Campus Administration</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Building2 size={15} color="#64748B" />}
+                      label="Institution Name"
+                      value={campusName}
+                    />
+                    <InfoRow
+                      icon={<ShieldCheck size={15} color="#64748B" />}
+                      label="Affiliation / Board"
+                      value={
+                        student?.institution_name
+                          ? 'CBSE Senior Secondary Affiliated'
+                          : 'Not specified'
+                      }
+                    />
+                    <InfoRow
+                      icon={<MapPin size={15} color="#64748B" />}
+                      label="Campus Address"
+                      value={student?.address || 'Main Campus Branch'}
+                    />
+                    <InfoRow
+                      icon={<Phone size={15} color="#64748B" />}
+                      label="Support Desk"
+                      value="support@alphaeduhub.in"
+                      isLast
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* PILL 4: Fee & Invoices */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'fee' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('fee')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Fee & Invoices"
+              >
+                <View style={styles.iconCircle}>
+                  <CreditCard size={22} color="#0066FF" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Fee & Invoices</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Paid status, term ledger & receipts
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'fee' ? (
+                    <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
+
+              {expandedPill === 'fee' && (
+                <View style={styles.pillBody}>
+                  {/* Fee Summary Cards */}
+                  <View style={styles.feeSummaryBox}>
+                    <View style={styles.feeSummaryRow}>
+                      <Text style={styles.feeSummaryTitle}>Academic Fee Status</Text>
+                      <View
+                        style={[
+                          styles.statusTag,
+                          student?.fee_status === 'Paid'
+                            ? styles.statusPaid
+                            : styles.statusDue,
+                        ]}
+                      >
+                        <Text
                           style={[
-                            styles.statusTag,
+                            styles.statusTagText,
                             student?.fee_status === 'Paid'
-                              ? styles.statusPaid
-                              : styles.statusDue,
+                              ? styles.statusPaidText
+                              : styles.statusDueText,
                           ]}
                         >
-                          <Text
-                            style={[
-                              styles.statusTagText,
-                              student?.fee_status === 'Paid'
-                                ? styles.statusPaidText
-                                : styles.statusDueText,
-                            ]}
-                          >
-                            {student?.fee_status || 'Paid'}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.feeMetricsRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.miniLabel}>TOTAL TERM FEE</Text>
-                          <Text style={styles.metricVal}>₹45,000</Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.miniLabel}>AMOUNT PAID</Text>
-                          <Text style={[styles.metricVal, { color: '#059669' }]}>
-                            ₹{student?.fee_amount_paid?.toLocaleString() || '45,000'}
-                          </Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.miniLabel}>BALANCE DUE</Text>
-                          <Text
-                            style={[
-                              styles.metricVal,
-                              {
-                                color:
-                                  (student?.fee_amount_due ?? 0) > 0
-                                    ? '#DC2626'
-                                    : '#64748B',
-                              },
-                            ]}
-                          >
-                            ₹{student?.fee_amount_due?.toLocaleString() || '0'}
-                          </Text>
-                        </View>
+                          {student?.fee_status || 'Pending'}
+                        </Text>
                       </View>
                     </View>
+                    <View style={styles.feeMetricsRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.miniLabel}>TOTAL TERM FEE</Text>
+                        <Text style={styles.metricVal}>{totalFeeDisplay}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.miniLabel}>AMOUNT PAID</Text>
+                        <Text style={[styles.metricVal, { color: '#059669' }]}>
+                          {feePaidDisplay}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.miniLabel}>BALANCE DUE</Text>
+                        <Text
+                          style={[
+                            styles.metricVal,
+                            {
+                              color:
+                                (student?.fee_amount_due ?? 0) > 0
+                                  ? '#DC2626'
+                                  : '#64748B',
+                            },
+                          ]}
+                        >
+                          {feeDueDisplay}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
 
-                    {/* Payment History & Downloadable Receipts */}
-                    <Text style={styles.sectionHeader}>Payment History & Receipts</Text>
+                  {/* Payment History & Downloadable Receipts from Backend */}
+                  <Text style={styles.sectionHeader}>Payment History & Receipts</Text>
+                  {student?.fee_history && student.fee_history.length > 0 ? (
                     <View style={styles.receiptsList}>
-                      {(student?.fee_history?.length
-                        ? student.fee_history
-                        : [
-                            {
-                              receiptNo: 'REC-2026-904',
-                              date: '2026-04-10',
-                              amount: 45000,
-                              term: 'Term 1 Tuition & Library Fee',
-                              status: 'Paid',
-                            },
-                            {
-                              receiptNo: 'REC-2025-442',
-                              date: '2025-11-15',
-                              amount: 15000,
-                              term: 'Term 2 Annual Sports & Lab Fee',
-                              status: 'Paid',
-                            },
-                          ]
-                      ).map((receipt) => (
+                      {student.fee_history.map((receipt) => (
                         <View key={receipt.receiptNo} style={styles.receiptItem}>
                           <View style={styles.receiptIcon}>
                             <Receipt size={18} color="#0066FF" />
@@ -592,153 +623,158 @@ export default function StudentProfileScreen() {
                         </View>
                       ))}
                     </View>
-                  </View>
-                )}
-              </View>
-            )}
+                  ) : (
+                    <View style={styles.emptyCardBox}>
+                      <Receipt size={22} color="#94A3B8" />
+                      <Text style={[styles.emptyCardText, { marginTop: 6 }]}>
+                        No fee transaction receipts recorded in system yet.
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
 
-            {/* PILL 4: Account & Security */}
-            {(!isIndividualMode || expandedPill === 'security') && (
-              <View
-                style={[
-                  styles.pillCard,
-                  expandedPill === 'security' && styles.pillCardExpanded,
-                ]}
+            {/* PILL 5: Account & Security */}
+            <View
+              style={[
+                styles.pillCard,
+                expandedPill === 'security' && styles.pillCardExpanded,
+              ]}
+            >
+              <Pressable
+                onPress={() => togglePill('security')}
+                style={styles.pillHeader}
+                accessibilityRole="button"
+                accessibilityLabel="Account & Security"
               >
-                <Pressable
-                  onPress={() => togglePill('security')}
-                  style={styles.pillHeader}
-                  accessibilityRole="button"
-                  accessibilityLabel="Account & Security"
-                >
-                  <View style={styles.iconCircle}>
-                    <Settings size={22} color="#0066FF" strokeWidth={2.2} />
+                <View style={styles.iconCircle}>
+                  <Settings size={22} color="#0066FF" strokeWidth={2.2} />
+                </View>
+                <View style={styles.pillTextColumn}>
+                  <Text style={styles.pillTitle}>Account & Security</Text>
+                  <Text style={styles.pillSubtitle}>
+                    Password change, notifications & logout
+                  </Text>
+                </View>
+                <View style={styles.chevronBox}>
+                  {expandedPill === 'security' ? (
+                    <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
+                  ) : (
+                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
+                  )}
+                </View>
+              </Pressable>
+
+              {expandedPill === 'security' && (
+                <View style={styles.pillBody}>
+                  {/* Institutional Login ID */}
+                  <Text style={styles.sectionHeader}>Login Credentials</Text>
+                  <View style={styles.infoTable}>
+                    <InfoRow
+                      icon={<Mail size={15} color="#64748B" />}
+                      label="Student Login Email"
+                      value={
+                        student?.student_email ||
+                        user?.email ||
+                        'Not specified'
+                      }
+                    />
+                    <InfoRow
+                      icon={<ShieldCheck size={15} color="#64748B" />}
+                      label="Account Role"
+                      value={user?.role || 'STUDENT'}
+                    />
+                    <InfoRow
+                      icon={<CheckCircle2 size={15} color="#16A34A" />}
+                      label="Session Security"
+                      value="Encrypted via SecureStore"
+                      isLast
+                    />
                   </View>
-                  <View style={styles.pillTextColumn}>
-                    <Text style={styles.pillTitle}>Account & Security</Text>
-                    <Text style={styles.pillSubtitle}>
-                      Password change, notifications & logout
+
+                  {/* Change Password Trigger */}
+                  <Text style={styles.sectionHeader}>Security & Passwords</Text>
+                  <Pressable
+                    onPress={() => setPasswordModalVisible(true)}
+                    style={styles.changePasswordBtn}
+                  >
+                    <KeyRound size={17} color="#0066FF" />
+                    <Text style={styles.changePasswordText}>
+                      Change Account Password
+                    </Text>
+                    <ChevronRight
+                      size={16}
+                      color="#94A3B8"
+                      style={{ marginLeft: 'auto' }}
+                    />
+                  </Pressable>
+
+                  {/* Notification Preferences */}
+                  <Text style={styles.sectionHeader}>
+                    Push Notification Preferences
+                  </Text>
+                  <View style={styles.infoTable}>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>
+                        Examination & Results Alerts
+                      </Text>
+                      <Switch
+                        value={examAlerts}
+                        onValueChange={setExamAlerts}
+                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                        thumbColor={examAlerts ? '#0066FF' : '#F1F5F9'}
+                      />
+                    </View>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>
+                        Homework & Assignment Alerts
+                      </Text>
+                      <Switch
+                        value={hwReminders}
+                        onValueChange={setHwReminders}
+                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                        thumbColor={hwReminders ? '#0066FF' : '#F1F5F9'}
+                      />
+                    </View>
+                    <View style={[styles.switchRow, { borderBottomWidth: 0 }]}>
+                      <Text style={styles.switchLabel}>
+                        Campus Notices & Circulars
+                      </Text>
+                      <Switch
+                        value={circularAnnouncements}
+                        onValueChange={setCircularAnnouncements}
+                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                        thumbColor={circularAnnouncements ? '#0066FF' : '#F1F5F9'}
+                      />
+                    </View>
+                  </View>
+
+                  {/* App Version Info */}
+                  <View style={styles.versionContainer}>
+                    <Text style={styles.versionText}>
+                      Alpha Edu Hub Campus Mobile • v1.0.0
+                    </Text>
+                    <Text style={styles.versionSubtext}>
+                      Active session encrypted via SecureStore
                     </Text>
                   </View>
-                  <View style={styles.chevronBox}>
-                    {expandedPill === 'security' ? (
-                      <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
-                    ) : (
-                      <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                    )}
-                  </View>
-                </Pressable>
 
-                {expandedPill === 'security' && (
-                  <View style={styles.pillBody}>
-                    {/* Institutional Login ID */}
-                    <Text style={styles.sectionHeader}>Login Credentials</Text>
-                    <View style={styles.infoTable}>
-                      <InfoRow
-                        icon={<Mail size={15} color="#64748B" />}
-                        label="Student Login Email"
-                        value={
-                          student?.student_email ||
-                          user?.email ||
-                          'stu-2026-101@alphaeduhub.in'
-                        }
-                      />
-                      <InfoRow
-                        icon={<ShieldCheck size={15} color="#64748B" />}
-                        label="Account Role"
-                        value={user?.role || 'STUDENT'}
-                      />
-                      <InfoRow
-                        icon={<CheckCircle2 size={15} color="#16A34A" />}
-                        label="Session Security"
-                        value="Encrypted via SecureStore"
-                        isLast
-                      />
-                    </View>
-
-                    {/* Change Password Trigger */}
-                    <Text style={styles.sectionHeader}>Security & Passwords</Text>
-                    <Pressable
-                      onPress={() => setPasswordModalVisible(true)}
-                      style={styles.changePasswordBtn}
-                    >
-                      <KeyRound size={17} color="#0066FF" />
-                      <Text style={styles.changePasswordText}>
-                        Change Account Password
-                      </Text>
-                      <ChevronRight
-                        size={16}
-                        color="#94A3B8"
-                        style={{ marginLeft: 'auto' }}
-                      />
-                    </Pressable>
-
-                    {/* Notification Preferences */}
-                    <Text style={styles.sectionHeader}>
-                      Push Notification Preferences
+                  {/* Log Out Button */}
+                  <Pressable
+                    onPress={logout}
+                    style={styles.logoutButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Sign Out"
+                  >
+                    <LogOut size={18} color="#DC2626" />
+                    <Text style={styles.logoutButtonText}>
+                      Sign Out of Alpha Edu Hub
                     </Text>
-                    <View style={styles.infoTable}>
-                      <View style={styles.switchRow}>
-                        <Text style={styles.switchLabel}>
-                          Examination & Results Alerts
-                        </Text>
-                        <Switch
-                          value={examAlerts}
-                          onValueChange={setExamAlerts}
-                          trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                          thumbColor={examAlerts ? '#0066FF' : '#F1F5F9'}
-                        />
-                      </View>
-                      <View style={styles.switchRow}>
-                        <Text style={styles.switchLabel}>
-                          Homework & Assignment Alerts
-                        </Text>
-                        <Switch
-                          value={hwReminders}
-                          onValueChange={setHwReminders}
-                          trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                          thumbColor={hwReminders ? '#0066FF' : '#F1F5F9'}
-                        />
-                      </View>
-                      <View style={[styles.switchRow, { borderBottomWidth: 0 }]}>
-                        <Text style={styles.switchLabel}>
-                          Campus Notices & Circulars
-                        </Text>
-                        <Switch
-                          value={circularAnnouncements}
-                          onValueChange={setCircularAnnouncements}
-                          trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                          thumbColor={circularAnnouncements ? '#0066FF' : '#F1F5F9'}
-                        />
-                      </View>
-                    </View>
-
-                    {/* App Version Info */}
-                    <View style={styles.versionContainer}>
-                      <Text style={styles.versionText}>
-                        Alpha Edu Hub Campus Mobile • v1.0.0
-                      </Text>
-                      <Text style={styles.versionSubtext}>
-                        Active session encrypted via SecureStore
-                      </Text>
-                    </View>
-
-                    {/* Log Out Button */}
-                    <Pressable
-                      onPress={logout}
-                      style={styles.logoutButton}
-                      accessibilityRole="button"
-                      accessibilityLabel="Sign Out"
-                    >
-                      <LogOut size={18} color="#DC2626" />
-                      <Text style={styles.logoutButtonText}>
-                        Sign Out of Alpha Edu Hub
-                      </Text>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            )}
+                  </Pressable>
+                </View>
+              )}
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -855,7 +891,7 @@ export default function StudentProfileScreen() {
 }
 
 /**
- * Hanging Lanyard ID Card with continuous slow pendulum swing
+ * Hanging Lanyard ID Card with continuous slow pendulum swing and live backend values
  */
 function LanyardIdCard({
   student,
@@ -866,6 +902,7 @@ function LanyardIdCard({
   rollNo,
   displayName,
   initialLetter,
+  academicYear,
 }: {
   student: any;
   campusName: string;
@@ -875,6 +912,7 @@ function LanyardIdCard({
   rollNo: string;
   displayName: string;
   initialLetter: string;
+  academicYear: string;
 }) {
   const [swingAnim] = useState(() => new Animated.Value(0));
 
@@ -899,13 +937,11 @@ function LanyardIdCard({
     return () => swingLoop.stop();
   }, [swingAnim]);
 
-  // Smooth realistic pendulum rotation
   const rotate = swingAnim.interpolate({
     inputRange: [-1, 0, 1],
     outputRange: ['-3deg', '0deg', '3deg'],
   });
 
-  // Natural subtle horizontal sway
   const translateX = swingAnim.interpolate({
     inputRange: [-1, 0, 1],
     outputRange: [-6, 0, 6],
@@ -957,7 +993,7 @@ function LanyardIdCard({
           </View>
         </View>
 
-        {/* Big Hero Identity Section (matching image reference) */}
+        {/* Big Hero Identity Section */}
         <View style={styles.cardHeroSection}>
           <View style={styles.idAvatarRing}>
             <View style={styles.idAvatar}>
@@ -980,7 +1016,9 @@ function LanyardIdCard({
           <View style={styles.cardDetailItem}>
             <Text style={styles.cardDetailLabel}>CLASS & SEC</Text>
             <Text style={styles.cardDetailVal}>
-              {classGrade} - {section}
+              {classGrade && section
+                ? `${classGrade} - ${section}`
+                : classGrade || 'Not assigned'}
             </Text>
           </View>
           <View style={styles.cardDetailItem}>
@@ -992,17 +1030,19 @@ function LanyardIdCard({
         <View style={[styles.cardDetailsGrid, { marginTop: 8 }]}>
           <View style={styles.cardDetailItem}>
             <Text style={styles.cardDetailLabel}>BLOOD GROUP</Text>
-            <Text style={styles.cardDetailVal}>{student?.blood_group || 'B+'}</Text>
+            <Text style={styles.cardDetailVal}>
+              {student?.blood_group || 'Not specified'}
+            </Text>
           </View>
           <View style={styles.cardDetailItem}>
             <Text style={styles.cardDetailLabel}>DATE OF BIRTH</Text>
             <Text style={styles.cardDetailVal}>
-              {student?.dob || '14 May 2010'}
+              {student?.dob || 'Not specified'}
             </Text>
           </View>
           <View style={styles.cardDetailItem}>
             <Text style={styles.cardDetailLabel}>ACADEMIC YEAR</Text>
-            <Text style={styles.cardDetailVal}>AY 2026–27</Text>
+            <Text style={styles.cardDetailVal}>{academicYear}</Text>
           </View>
         </View>
 
@@ -1079,42 +1119,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 600,
     alignSelf: 'center',
-  },
-  individualNavHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-    paddingHorizontal: 4,
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#EFF6FF',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#DBEAFE',
-  },
-  backIconCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0066FF',
-  },
-  individualSectionTag: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#94A3B8',
   },
   profileHeaderCard: {
     alignItems: 'center',
@@ -1579,15 +1583,24 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 1,
   },
-  teacherEmail: {
-    fontSize: 11.5,
-    color: '#0066FF',
-    marginTop: 2,
-  },
   teacherNote: {
     fontSize: 11,
     color: '#94A3B8',
     marginTop: 3,
+  },
+  emptyCardBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCardText: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
   },
   feeSummaryBox: {
     backgroundColor: '#FFFFFF',
