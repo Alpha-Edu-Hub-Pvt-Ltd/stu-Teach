@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 export type LoginRoleTab = 'STUDENT' | 'TEACHER';
 
@@ -15,10 +15,7 @@ const TABS: { label: string; value: LoginRoleTab }[] = [
 
 export function RoleToggle({ value, onChange }: RoleToggleProps) {
   return (
-    <View
-      className="flex-row rounded-full bg-slate-100 p-1.5"
-      accessibilityRole="tablist"
-    >
+    <View style={styles.container} accessibilityRole="tablist">
       {TABS.map((tab) => {
         const isActive = value === tab.value;
         return (
@@ -27,15 +24,9 @@ export function RoleToggle({ value, onChange }: RoleToggleProps) {
             onPress={() => onChange(tab.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            className={`flex-1 items-center justify-center rounded-full py-3.5 ${
-              isActive ? 'bg-[#0066FF] shadow-sm' : 'bg-transparent'
-            }`}
+            style={[styles.tab, isActive && styles.tabActive]}
           >
-            <Text
-              className={`text-[15px] font-bold ${
-                isActive ? 'text-white' : 'text-slate-800'
-              }`}
-            >
+            <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
               {tab.label}
             </Text>
           </Pressable>
@@ -44,3 +35,36 @@ export function RoleToggle({ value, onChange }: RoleToggleProps) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    borderRadius: 9999,
+    backgroundColor: '#F1F5F9',
+    padding: 5,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9999,
+    paddingVertical: 12,
+    backgroundColor: 'transparent',
+  },
+  tabActive: {
+    backgroundColor: '#0066FF',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  tabTextActive: {
+    color: '#FFFFFF',
+  },
+});

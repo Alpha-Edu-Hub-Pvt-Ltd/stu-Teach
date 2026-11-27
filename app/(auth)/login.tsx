@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
   useWindowDimensions,
@@ -216,9 +217,11 @@ export default function LoginScreen() {
                   disabled={isSubmitting || Boolean(successMessage)}
                   accessibilityRole="button"
                   accessibilityLabel="Sign In"
-                  className={`mt-6 h-14 flex-row items-center justify-center rounded-full bg-[#0066FF] shadow-sm ${
-                    isSubmitting || successMessage ? 'opacity-80' : 'active:bg-[#0052CC]'
-                  }`}
+                  style={({ pressed }) => [
+                    styles.signInBtn,
+                    (isSubmitting || Boolean(successMessage)) && { opacity: 0.8 },
+                    pressed && { opacity: 0.9 },
+                  ]}
                 >
                   {isSubmitting ? (
                     <ActivityIndicator color="#FFFFFF" />
@@ -231,17 +234,17 @@ export default function LoginScreen() {
                     </>
                   )}
                 </Pressable>
+              </View>
 
-                {/* Forgot Password Link */}
-                <View className="mt-5 items-center">
-                  <Link href="/(auth)/forgot-password" asChild>
-                    <Pressable hitSlop={10} className="py-1 px-2">
-                      <Text className="text-[15px] font-semibold text-[#0066FF]">
-                        Forgot password?
-                      </Text>
-                    </Pressable>
-                  </Link>
-                </View>
+              {/* Forgot Password Link */}
+              <View className="mt-5 items-center">
+                <Link href="/(auth)/forgot-password" asChild>
+                  <Pressable hitSlop={10} className="py-1 px-2">
+                    <Text className="text-[15px] font-semibold text-[#0066FF]">
+                      Forgot password?
+                    </Text>
+                  </Pressable>
+                </Link>
               </View>
 
               <SafeAreaView edges={['bottom']} className="pt-4">
@@ -256,3 +259,20 @@ export default function LoginScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  signInBtn: {
+    marginTop: 24,
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9999,
+    backgroundColor: '#0066FF',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+});
