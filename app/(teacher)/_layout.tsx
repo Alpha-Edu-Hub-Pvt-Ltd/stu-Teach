@@ -1,50 +1,24 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
-import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
+import { Stack } from 'expo-router';
 
 export default function TeacherLayout() {
   return (
-    <Tabs
-      tabBar={(props) => <FloatingTabBar activeColor="#059669" {...props} />}
+    <Stack
       screenOptions={{
         headerShown: false,
+        animation: 'slide_from_right',
       }}
     >
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: 'Home',
-        }}
-      />
-      <Tabs.Screen
-        name="academic"
-        options={{
-          title: 'Academic',
-        }}
-      />
-      <Tabs.Screen
-        name="evaluation"
-        options={{
-          title: 'Evaluation',
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-        }}
-      />
-
-      {/* Dedicated Functional Screens (Hidden from Floating Tab Bar) */}
-      <Tabs.Screen name="assigned-classes" options={{ href: null }} />
-      <Tabs.Screen name="home-class" options={{ href: null }} />
-      <Tabs.Screen name="timetable" options={{ href: null }} />
-      <Tabs.Screen name="assignments" options={{ href: null }} />
-      <Tabs.Screen name="materials" options={{ href: null }} />
-      <Tabs.Screen name="students" options={{ href: null }} />
-      <Tabs.Screen name="leave" options={{ href: null }} />
-      <Tabs.Screen name="salary" options={{ href: null }} />
-      <Tabs.Screen name="enter-marks" options={{ href: null }} />
-    </Tabs>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="assigned-classes" />
+      <Stack.Screen name="home-class" />
+      <Stack.Screen name="timetable" />
+      <Stack.Screen name="assignments" />
+      <Stack.Screen name="materials" />
+      <Stack.Screen name="students" />
+      <Stack.Screen name="leave" />
+      <Stack.Screen name="salary" />
+      <Stack.Screen name="enter-marks" />
+    </Stack>
   );
 }

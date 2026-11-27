@@ -69,7 +69,7 @@ export default function ChangePasswordScreen() {
 
       await markPasswordChanged();
       if (user.role === 'TEACHER') {
-        router.replace('/(teacher)/home');
+        router.replace('/(teacher)/(tabs)/home');
       } else {
         router.replace('/(student)/home');
       }

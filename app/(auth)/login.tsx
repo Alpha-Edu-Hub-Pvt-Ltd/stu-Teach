@@ -78,7 +78,7 @@ export default function LoginScreen() {
 
       setSuccessMessage('Successful! Welcome to Alpha Edu Hub.');
       const targetRoute =
-        response.user.role === 'TEACHER' ? '/(teacher)/home' : '/(student)/home';
+        response.user.role === 'TEACHER' ? '/(teacher)/(tabs)/home' : '/(student)/home';
 
       setTimeout(() => {
         router.replace(targetRoute);

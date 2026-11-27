@@ -10,7 +10,7 @@ export default function IndexScreen() {
   }
 
   if (user.role === 'TEACHER') {
-    return <Redirect href="/(teacher)/home" />;
+    return <Redirect href="/(teacher)/(tabs)/home" />;
   }
 
   return <Redirect href="/(student)/home" />;
