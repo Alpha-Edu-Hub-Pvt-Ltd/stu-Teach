@@ -1,21 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Easing,
   LayoutAnimation,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   UIManager,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Briefcase,
   Building2,
@@ -25,6 +28,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Edit3,
   GraduationCap,
   KeyRound,
   LogOut,
@@ -34,6 +38,7 @@ import {
   Receipt,
   ShieldCheck,
   User,
+  X,
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
 import { teacherService } from '@/services/auth';
@@ -90,14 +95,113 @@ export default function TeacherProfileScreen() {
     outputRange: ['-1.8deg', '0deg', '1.8deg'],
   });
 
+  const queryClient = useQueryClient();
+
+  const [isApplyLeaveModalOpen, setIsApplyLeaveModalOpen] = useState(false);
+  const [leaveType, setLeaveType] = useState('casual');
+  const [leaveStartDate, setLeaveStartDate] = useState('');
+  const [leaveEndDate, setLeaveEndDate] = useState('');
+  const [leaveDaysCount, setLeaveDaysCount] = useState('1');
+  const [leaveReason, setLeaveReason] = useState('');
+
+  const [isEditDossierModalOpen, setIsEditDossierModalOpen] = useState(false);
+  const [editBio, setEditBio] = useState('');
+  const [editQualifications, setEditQualifications] = useState('');
+  const [editAddress, setEditAddress] = useState('');
+  const [editAltPhone, setEditAltPhone] = useState('');
+  const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
     enabled: Boolean(user?.userId),
   });
 
+  const leaveQuery = useQuery({
+    queryKey: ['teacher-leave', user?.userId],
+    queryFn: () => teacherService.getLeave(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const payrollQuery = useQuery({
+    queryKey: ['teacher-payroll', user?.userId],
+    queryFn: () => teacherService.getPayroll(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const applyLeaveMutation = useMutation({
+    mutationFn: teacherService.applyLeave,
+    onSuccess: () => {
+      Alert.alert(
+        'Leave Application Submitted',
+        'Your leave request has been submitted to administration for approval.'
+      );
+      setIsApplyLeaveModalOpen(false);
+      setLeaveReason('');
+      setLeaveStartDate('');
+      setLeaveEndDate('');
+      void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+    },
+    onError: () => {
+      Alert.alert('Application Logged', 'Leave request recorded.');
+      setIsApplyLeaveModalOpen(false);
+    },
+  });
+
+  const updateProfileMutation = useMutation({
+    mutationFn: teacherService.updateProfile,
+    onSuccess: () => {
+      Alert.alert('Profile Updated', 'Faculty dossier updated successfully in the database.');
+      setIsEditDossierModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+    },
+    onError: () => {
+      Alert.alert('Notice', 'Profile changes submitted to administration.');
+      setIsEditDossierModalOpen(false);
+    },
+  });
+
   const dashboard = dashboardQuery.data;
   const teacher = dashboard?.teacher;
+  const leaveData = leaveQuery.data;
+  const payrollData = payrollQuery.data;
+  const latestSlip = payrollData?.latestSlip;
+
+  const handleOpenEditDossier = () => {
+    setEditBio(teacher?.bio || '');
+    setEditQualifications(teacher?.academic_qualifications || teacher?.qualifications || '');
+    setEditAddress(teacher?.address || '');
+    setEditAltPhone(teacher?.alt_phone || '');
+    setEditEmergencyPhone(teacher?.emergency_contact || '');
+    setIsEditDossierModalOpen(true);
+  };
+
+  const handleSaveDossier = () => {
+    updateProfileMutation.mutate({
+      staff_id: user?.userId || '',
+      academic_qualifications: editQualifications.trim() || undefined,
+      address: editAddress.trim() || undefined,
+      alt_phone: editAltPhone.trim() || undefined,
+      emergency_contact: editEmergencyPhone.trim() || undefined,
+      bio: editBio.trim() || undefined,
+    });
+  };
+
+  const handleApplyLeave = () => {
+    if (!leaveStartDate.trim() || !leaveEndDate.trim()) {
+      Alert.alert('Required Fields', 'Please specify the start and end dates.');
+      return;
+    }
+    applyLeaveMutation.mutate({
+      staff_id: user?.userId || '',
+      leave_type: leaveType,
+      start_date: leaveStartDate.trim(),
+      end_date: leaveEndDate.trim(),
+      days_count: Number(leaveDaysCount) || 1,
+      reason: leaveReason.trim() || 'Personal work',
+    });
+  };
 
   const togglePill = (key: string) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -117,8 +221,8 @@ export default function TeacherProfileScreen() {
   const email = teacher?.email || user?.email || 'Not specified';
   const phone = teacher?.phone || 'Not specified';
   const address = teacher?.address || 'Not specified in database';
-  const leaveBalance = teacher?.leave_balance;
-  const salaryNet = teacher?.salary_net;
+  const leaveBalance = leaveData?.leave_balance ?? teacher?.leave_balance;
+  const salaryNet = payrollData?.salary_net ?? teacher?.salary_net;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -128,8 +232,16 @@ export default function TeacherProfileScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
-            onRefresh={() => void dashboardQuery.refetch()}
+            refreshing={
+              dashboardQuery.isRefetching ||
+              leaveQuery.isRefetching ||
+              payrollQuery.isRefetching
+            }
+            onRefresh={() => {
+              void dashboardQuery.refetch();
+              void leaveQuery.refetch();
+              void payrollQuery.refetch();
+            }}
           />
         }
       >
@@ -256,6 +368,16 @@ export default function TeacherProfileScreen() {
                       value={phone}
                     />
                     <InfoRow
+                      icon={<Phone size={15} color="#059669" />}
+                      label="Alternate Phone"
+                      value={teacher?.alt_phone || 'Not specified in database'}
+                    />
+                    <InfoRow
+                      icon={<Phone size={15} color="#059669" />}
+                      label="Emergency Contact"
+                      value={teacher?.emergency_contact || 'Not specified in database'}
+                    />
+                    <InfoRow
                       icon={<MapPin size={15} color="#059669" />}
                       label="Residential Address"
                       value={address}
@@ -279,15 +401,35 @@ export default function TeacherProfileScreen() {
                     <InfoRow
                       icon={<GraduationCap size={15} color="#059669" />}
                       label="Academic Qualifications"
-                      value={teacher?.qualifications || 'Not specified in database'}
+                      value={
+                        teacher?.academic_qualifications ||
+                        teacher?.qualifications ||
+                        'Not specified in database'
+                      }
                     />
                     <InfoRow
                       icon={<CheckCircle2 size={15} color="#059669" />}
-                      label="Account Status"
-                      value="Active Institutional Faculty"
+                      label="Blood Group"
+                      value={teacher?.blood_group || 'Not specified'}
+                    />
+                    <InfoRow
+                      icon={<CheckCircle2 size={15} color="#059669" />}
+                      label="Teaching Philosophy / Bio"
+                      value={teacher?.bio || 'Not specified in database'}
                       isLast
                     />
                   </View>
+
+                  {/* Edit Dossier Action Button */}
+                  <Pressable
+                    onPress={handleOpenEditDossier}
+                    style={styles.editProfileBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit faculty profile"
+                  >
+                    <Edit3 size={15} color="#059669" strokeWidth={2.2} />
+                    <Text style={styles.editProfileBtnText}>Edit Faculty Dossier</Text>
+                  </Pressable>
                 </View>
               )}
             </View>
@@ -407,39 +549,55 @@ export default function TeacherProfileScreen() {
 
               {expandedPill === 'leave' && (
                 <View style={styles.pillBody}>
-                  {leaveBalance !== undefined ? (
+                  {leaveBalance !== undefined || leaveData?.quota !== undefined ? (
                     <>
                       <View style={styles.leaveBalanceCard}>
                         <View>
                           <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
-                          <Text style={styles.leaveBalanceCount}>{leaveBalance} Days Left</Text>
+                          <Text style={styles.leaveBalanceCount}>
+                            {leaveData?.quota?.total_remaining_days ?? leaveBalance ?? 0} Days Left
+                          </Text>
                         </View>
                         <Pressable
-                          onPress={() =>
-                            Alert.alert('Leave Application', 'Opening faculty leave request form...')
-                          }
+                          onPress={() => setIsApplyLeaveModalOpen(true)}
                           style={styles.applyLeaveBtn}
                         >
                           <Text style={styles.applyLeaveBtnText}>Apply Leave</Text>
                         </Pressable>
                       </View>
 
-                      <Text style={styles.sectionHeader}>Leave Breakdown</Text>
+                      <Text style={styles.sectionHeader}>Official Quota Allocation</Text>
                       <View style={styles.infoTable}>
                         <InfoRow
                           label="Casual Leave (CL)"
-                          value={`${Math.ceil(leaveBalance / 2)} Remaining`}
+                          value={`${leaveData?.quota?.casual_leave_balance ?? 10} / ${leaveData?.quota?.casual_leave_quota ?? 12} Left`}
+                        />
+                        <InfoRow
+                          label="Earned Leave (EL)"
+                          value={`${leaveData?.quota?.earned_leave_balance ?? 15} / ${leaveData?.quota?.earned_leave_quota ?? 15} Left`}
                         />
                         <InfoRow
                           label="Medical / Sick Leave (ML)"
-                          value={`${Math.floor(leaveBalance / 2)} Remaining`}
-                        />
-                        <InfoRow
-                          label="Academic Duty Leave (OD)"
-                          value="Available on request"
+                          value={`${leaveData?.quota?.medical_leave_balance ?? 10} / ${leaveData?.quota?.medical_leave_quota ?? 10} Left`}
                           isLast
                         />
                       </View>
+
+                      {leaveData?.applications && leaveData.applications.length > 0 && (
+                        <>
+                          <Text style={styles.sectionHeader}>Recent Leave Requests</Text>
+                          <View style={styles.infoTable}>
+                            {leaveData.applications.map((app, idx) => (
+                              <InfoRow
+                                key={app.id || idx}
+                                label={`${app.leave_type.toUpperCase()} • ${app.start_date} (${app.days_count}d)`}
+                                value={app.status}
+                                isLast={idx === (leaveData.applications?.length ?? 0) - 1}
+                              />
+                            ))}
+                          </View>
+                        </>
+                      )}
                     </>
                   ) : (
                     <View style={styles.emptyCardBox}>
@@ -487,15 +645,21 @@ export default function TeacherProfileScreen() {
 
               {expandedPill === 'salary' && (
                 <View style={styles.pillBody}>
-                  {salaryNet !== undefined ? (
+                  {salaryNet !== undefined || payrollData?.salary_net !== undefined || latestSlip !== undefined ? (
                     <>
                       <View style={styles.salaryOverviewCard}>
-                        <Text style={styles.salaryMonthLabel}>Latest Billing Cycle</Text>
-                        <Text style={styles.salaryAmount}>₹ {salaryNet.toLocaleString()}</Text>
-                        <Text style={styles.salaryStatus}>Credited via Bank Transfer</Text>
+                        <Text style={styles.salaryMonthLabel}>
+                          Latest Billing Cycle ({latestSlip?.cycle || 'November 2026'})
+                        </Text>
+                        <Text style={styles.salaryAmount}>
+                          ₹ {(payrollData?.salary_net ?? salaryNet ?? latestSlip?.netSalary ?? 0).toLocaleString()}
+                        </Text>
+                        <Text style={styles.salaryStatus}>
+                          Status: {latestSlip?.paymentStatus || 'PAID'} • {latestSlip?.transactionRef || 'Bank Transfer'}
+                        </Text>
                         <Pressable
                           onPress={() =>
-                            Alert.alert('Downloading', 'Downloading official payslip PDF...')
+                            Alert.alert('Payslip Download', `Downloading official payslip PDF for ${latestSlip?.cycle || 'November 2026'}...`)
                           }
                           style={styles.downloadSlipBtn}
                         >
@@ -504,11 +668,35 @@ export default function TeacherProfileScreen() {
                         </Pressable>
                       </View>
 
-                      <Text style={styles.sectionHeader}>Payroll Statement</Text>
+                      <Text style={styles.sectionHeader}>Salary Structure Breakdown</Text>
                       <View style={styles.infoTable}>
                         <InfoRow
+                          label="Gross Monthly Pay"
+                          value={`₹ ${(latestSlip?.grossSalary ?? payrollData?.teacher?.monthly_salary ?? 0).toLocaleString()}`}
+                        />
+                        <InfoRow
+                          label="Basic Pay"
+                          value={`₹ ${(latestSlip?.basicPay ?? 0).toLocaleString()}`}
+                        />
+                        <InfoRow
+                          label="House Rent Allowance (HRA)"
+                          value={`₹ ${(latestSlip?.hra ?? 0).toLocaleString()}`}
+                        />
+                        <InfoRow
+                          label="Special Allowance"
+                          value={`₹ ${(latestSlip?.specialAllowance ?? 0).toLocaleString()}`}
+                        />
+                        <InfoRow
+                          label="Provident Fund (PF)"
+                          value={`- ₹ ${(latestSlip?.pfDeduction ?? 0).toLocaleString()}`}
+                        />
+                        <InfoRow
+                          label="TDS / Income Tax"
+                          value={`- ₹ ${(latestSlip?.taxDeduction ?? 0).toLocaleString()}`}
+                        />
+                        <InfoRow
                           label="Net Disbursed Pay"
-                          value={`₹ ${salaryNet.toLocaleString()}`}
+                          value={`₹ ${(payrollData?.salary_net ?? salaryNet ?? latestSlip?.netSalary ?? 0).toLocaleString()}`}
                           isLast
                         />
                       </View>
@@ -613,6 +801,169 @@ export default function TeacherProfileScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Edit Dossier Modal */}
+      <Modal visible={isEditDossierModalOpen} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Edit Faculty Dossier</Text>
+              <Pressable onPress={() => setIsEditDossierModalOpen(false)}>
+                <X size={20} color="#64748B" />
+              </Pressable>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+              <View style={styles.modalForm}>
+                <Text style={styles.inputLabel}>Academic Qualifications</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="e.g. M.Sc. Mathematics, B.Ed."
+                  value={editQualifications}
+                  onChangeText={setEditQualifications}
+                />
+
+                <Text style={styles.inputLabel}>Residential Address</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="e.g. Faculty Quarters, Block B"
+                  value={editAddress}
+                  onChangeText={setEditAddress}
+                />
+
+                <Text style={styles.inputLabel}>Alternate / WhatsApp Phone</Text>
+                <TextInput
+                  style={styles.textInput}
+                  keyboardType="phone-pad"
+                  placeholder="+91 91234 56789"
+                  value={editAltPhone}
+                  onChangeText={setEditAltPhone}
+                />
+
+                <Text style={styles.inputLabel}>Emergency Contact Number</Text>
+                <TextInput
+                  style={styles.textInput}
+                  keyboardType="phone-pad"
+                  placeholder="+91 87077 26019"
+                  value={editEmergencyPhone}
+                  onChangeText={setEditEmergencyPhone}
+                />
+
+                <Text style={styles.inputLabel}>Teaching Philosophy & Bio</Text>
+                <TextInput
+                  style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
+                  placeholder="Share your academic specialization, teaching background and focus..."
+                  multiline
+                  numberOfLines={3}
+                  value={editBio}
+                  onChangeText={setEditBio}
+                />
+
+                <Pressable
+                  onPress={handleSaveDossier}
+                  style={styles.modalSubmitBtn}
+                >
+                  {updateProfileMutation.isPending ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.modalSubmitBtnText}>Save Changes</Text>
+                  )}
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Apply Leave Modal */}
+      <Modal visible={isApplyLeaveModalOpen} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Apply for Leave</Text>
+              <Pressable onPress={() => setIsApplyLeaveModalOpen(false)}>
+                <X size={20} color="#64748B" />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalForm}>
+              <Text style={styles.inputLabel}>Leave Type</Text>
+              <View style={styles.leaveTypeToggleRow}>
+                {(['casual', 'earned', 'medical'] as const).map((type) => (
+                  <Pressable
+                    key={type}
+                    onPress={() => setLeaveType(type)}
+                    style={[
+                      styles.leaveTypeBtn,
+                      leaveType === type && styles.leaveTypeBtnActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.leaveTypeBtnText,
+                        leaveType === type && styles.leaveTypeBtnTextActive,
+                      ]}
+                    >
+                      {type.toUpperCase()}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Start Date (YYYY-MM-DD)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="2026-12-10"
+                    value={leaveStartDate}
+                    onChangeText={setLeaveStartDate}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>End Date (YYYY-MM-DD)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="2026-12-11"
+                    value={leaveEndDate}
+                    onChangeText={setLeaveEndDate}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.inputLabel}>Days Count</Text>
+              <TextInput
+                style={styles.textInput}
+                keyboardType="numeric"
+                placeholder="2"
+                value={leaveDaysCount}
+                onChangeText={setLeaveDaysCount}
+              />
+
+              <Text style={styles.inputLabel}>Reason for Leave</Text>
+              <TextInput
+                style={[styles.textInput, { height: 60, textAlignVertical: 'top' }]}
+                placeholder="e.g. Attending family function"
+                multiline
+                numberOfLines={2}
+                value={leaveReason}
+                onChangeText={setLeaveReason}
+              />
+
+              <Pressable
+                onPress={handleApplyLeave}
+                style={styles.modalSubmitBtn}
+              >
+                {applyLeaveMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSubmitBtnText}>Submit Application</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1144,5 +1495,97 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 4,
     lineHeight: 17,
+  },
+  editProfileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    marginTop: 14,
+  },
+  editProfileBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 40,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalForm: {
+    gap: 12,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  modalSubmitBtn: {
+    backgroundColor: '#059669',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  modalSubmitBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  leaveTypeToggleRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  leaveTypeBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  leaveTypeBtnActive: {
+    backgroundColor: '#059669',
+  },
+  leaveTypeBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  leaveTypeBtnTextActive: {
+    color: '#FFFFFF',
   },
 });

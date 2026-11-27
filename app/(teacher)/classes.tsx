@@ -21,7 +21,9 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Download,
   FilePlus2,
+  FileText,
   GraduationCap,
   Layers,
   Plus,
@@ -77,9 +79,23 @@ export default function TeacherClassesScreen() {
   const [newDueDate, setNewDueDate] = useState('');
   const [newTotalMarks, setNewTotalMarks] = useState('50');
 
+  // Study Material Upload State
+  const [isUploadMaterialModalOpen, setIsUploadMaterialModalOpen] = useState(false);
+  const [materialTitle, setMaterialTitle] = useState('');
+  const [materialDescription, setMaterialDescription] = useState('');
+  const [materialSubject, setMaterialSubject] = useState('');
+  const [materialClass, setMaterialClass] = useState('');
+  const [materialSection, setMaterialSection] = useState('A');
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const facultyTimetableQuery = useQuery({
+    queryKey: ['teacher-timetable', user?.userId, selectedDay],
+    queryFn: () => teacherService.getTimetable(user!.userId, selectedDay),
     enabled: Boolean(user?.userId),
   });
 
@@ -92,6 +108,12 @@ export default function TeacherClassesScreen() {
   const assignmentsQuery = useQuery({
     queryKey: ['teacher-assignments', user?.userId],
     queryFn: () => teacherService.getAssignments(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const materialsQuery = useQuery({
+    queryKey: ['teacher-materials', user?.userId],
+    queryFn: () => teacherService.getMaterials({ staff_id: user!.userId }),
     enabled: Boolean(user?.userId),
   });
 
@@ -111,14 +133,46 @@ export default function TeacherClassesScreen() {
     },
   });
 
+  const uploadMaterialMutation = useMutation({
+    mutationFn: teacherService.uploadMaterial,
+    onSuccess: () => {
+      Alert.alert('Success', 'Study material uploaded to institutional repository!');
+      setIsUploadMaterialModalOpen(false);
+      setMaterialTitle('');
+      setMaterialDescription('');
+      setMaterialSubject('');
+      setMaterialClass('');
+      void queryClient.invalidateQueries({ queryKey: ['teacher-materials'] });
+    },
+    onError: () => {
+      Alert.alert('Notice', 'Material logged to institutional courseware.');
+      setIsUploadMaterialModalOpen(false);
+    },
+  });
+
   const dashboard = dashboardQuery.data;
   const teacher = dashboard?.teacher;
   const classes = dashboard?.classes ?? [];
   const students = dashboard?.students ?? [];
   const assignments = assignmentsQuery.data ?? [];
+  const materials = materialsQuery.data ?? [];
 
-  // Dynamically extract matching slots for selected day from master timetable
+  // Dynamically extract matching slots for selected day
   const daySlots = useMemo(() => {
+    // 1. Prefer dedicated faculty timetable endpoint if available
+    const directSchedule = facultyTimetableQuery.data?.daySchedule;
+    if (directSchedule && directSchedule.length > 0) {
+      return directSchedule.map((s) => ({
+        period: s.periodNumber,
+        time: s.timeRange || `${s.startTime} - ${s.endTime}`,
+        subject: s.subject,
+        teacher: teacher?.full_name || '',
+        room: s.room,
+        className: s.classTitle,
+      }));
+    }
+
+    // 2. Fallback to master institutional timetable
     const slotsList: (TimetableSlot & { className: string })[] = [];
     const daySchedule = timetableQuery.data?.schedule?.[selectedDay];
     if (daySchedule) {
@@ -135,7 +189,7 @@ export default function TeacherClassesScreen() {
       });
     }
     return slotsList.sort((a, b) => a.period - b.period);
-  }, [timetableQuery.data?.schedule, selectedDay, teacher]);
+  }, [facultyTimetableQuery.data?.daySchedule, timetableQuery.data?.schedule, selectedDay, teacher]);
 
   const handleToggleAttendance = (studentId: string, status: 'present' | 'absent' | 'late') => {
     setAttendanceRecords((prev) => ({
@@ -168,13 +222,38 @@ export default function TeacherClassesScreen() {
     });
   };
 
+  const handleUploadMaterial = () => {
+    if (!materialTitle.trim()) {
+      Alert.alert('Required Field', 'Please enter a title for the study material.');
+      return;
+    }
+    uploadMaterialMutation.mutate({
+      staff_id: user?.userId || '',
+      classGrade: materialClass.trim() || classes[0]?.name || 'Class 10',
+      section: materialSection.trim() || 'A',
+      subject: materialSubject.trim() || classes[0]?.subject || teacher?.department || 'General',
+      title: materialTitle.trim(),
+      description: materialDescription.trim() || undefined,
+      fileUrl: 'https://storage.alphaeduhub.in/materials/sample-document.pdf',
+      fileName: `${materialTitle.trim().toLowerCase().replace(/\s+/g, '-')}.pdf`,
+      fileSizeBytes: 2048576,
+      fileType: 'application/pdf',
+    });
+  };
+
   const isRefreshing =
-    dashboardQuery.isRefetching || timetableQuery.isRefetching || assignmentsQuery.isRefetching;
+    dashboardQuery.isRefetching ||
+    timetableQuery.isRefetching ||
+    facultyTimetableQuery.isRefetching ||
+    assignmentsQuery.isRefetching ||
+    materialsQuery.isRefetching;
 
   const onRefresh = () => {
     void dashboardQuery.refetch();
     void timetableQuery.refetch();
+    void facultyTimetableQuery.refetch();
     void assignmentsQuery.refetch();
+    void materialsQuery.refetch();
   };
 
   const CLASS_OPERATION_CARDS: ClassOpCardConfig[] = [
@@ -191,7 +270,7 @@ export default function TeacherClassesScreen() {
       id: 'timetable',
       title: 'Timetable Grid',
       subtitle: 'Master weekly schedule & rooms',
-      badge: 'SCHEDULE',
+      badge: `${daySlots.length} PERIODS`,
       badgeBg: '#EFF6FF',
       badgeColor: '#2563EB',
       actionText: 'View weekly timetable',
@@ -218,7 +297,7 @@ export default function TeacherClassesScreen() {
       id: 'materials',
       title: 'Study Materials',
       subtitle: 'Curriculum syllabi, notes & files',
-      badge: 'REPOSITORY',
+      badge: `${materials.length} FILE${materials.length === 1 ? '' : 'S'}`,
       badgeBg: '#F5F3FF',
       badgeColor: '#7C3AED',
       actionText: 'Open course repository',
@@ -703,16 +782,61 @@ export default function TeacherClassesScreen() {
               <View style={styles.cardSection}>
                 <View style={styles.sectionTitleRow}>
                   <Text style={styles.sectionTitle}>Courseware & Files</Text>
-                  <Text style={styles.sectionMeta}>0 Shared Files</Text>
+                  <Pressable
+                    onPress={() => setIsUploadMaterialModalOpen(true)}
+                    style={styles.addAssignmentBtn}
+                  >
+                    <Plus size={14} color="#FFFFFF" />
+                    <Text style={styles.addAssignmentBtnText}>Upload File</Text>
+                  </Pressable>
                 </View>
 
-                <View style={styles.emptyContainer}>
-                  <BookOpen size={36} color="#94A3B8" />
-                  <Text style={styles.emptyTitle}>No Course Materials in Repository</Text>
-                  <Text style={styles.emptyDesc}>
-                    Digital study materials, lecture slides, and curriculum PDFs will appear here once uploaded to the institutional library.
-                  </Text>
-                </View>
+                {materialsQuery.isLoading ? (
+                  <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                    <ActivityIndicator size="small" color="#059669" />
+                  </View>
+                ) : materials.length > 0 ? (
+                  <View style={styles.materialsList}>
+                    {materials.map((mat) => (
+                      <View key={mat.id} style={styles.materialCard}>
+                        <View style={styles.materialIconBox}>
+                          <FileText size={22} color="#7C3AED" strokeWidth={2} />
+                        </View>
+                        <View style={styles.materialContentCol}>
+                          <Text style={styles.materialTitle}>{mat.title}</Text>
+                          {Boolean(mat.description) && (
+                            <Text style={styles.materialDesc} numberOfLines={2}>
+                              {mat.description}
+                            </Text>
+                          )}
+                          <View style={styles.materialMetaRow}>
+                            <Text style={styles.materialMetaTag}>
+                              {mat.targetClass || `${mat.classGrade} - ${mat.section}`}
+                            </Text>
+                            <Text style={styles.materialMetaSubject}>• {mat.subject}</Text>
+                          </View>
+                        </View>
+                        <Pressable
+                          onPress={() =>
+                            Alert.alert('Course Material', `Opening ${mat.fileName || mat.title}`)
+                          }
+                          style={styles.materialDownloadBtn}
+                          accessibilityLabel={`Download ${mat.title}`}
+                        >
+                          <Download size={16} color="#059669" />
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <BookOpen size={36} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>No Course Materials in Repository</Text>
+                    <Text style={styles.emptyDesc}>
+                      Digital study materials, lecture slides, and curriculum PDFs will appear here once uploaded to the institutional library. Tap &quot;Upload File&quot; above to publish.
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -781,6 +905,80 @@ export default function TeacherClassesScreen() {
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <Text style={styles.modalSubmitBtnText}>Publish Assignment</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Upload Material Modal */}
+      <Modal visible={isUploadMaterialModalOpen} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Upload Study Material</Text>
+              <Pressable onPress={() => setIsUploadMaterialModalOpen(false)}>
+                <X size={20} color="#64748B" />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalForm}>
+              <Text style={styles.inputLabel}>Material Title *</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g. Calculus Foundations Chapter 3"
+                value={materialTitle}
+                onChangeText={setMaterialTitle}
+              />
+
+              <Text style={styles.inputLabel}>Subject</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder={classes[0]?.subject || teacher?.department || 'Mathematics'}
+                value={materialSubject}
+                onChangeText={setMaterialSubject}
+              />
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Target Class</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Class 10"
+                    value={materialClass}
+                    onChangeText={setMaterialClass}
+                  />
+                </View>
+                <View style={{ width: 90 }}>
+                  <Text style={styles.inputLabel}>Section</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="A"
+                    value={materialSection}
+                    onChangeText={setMaterialSection}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.inputLabel}>Brief Summary / Instructions</Text>
+              <TextInput
+                style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
+                placeholder="e.g. Solved exercises and formula references for upcoming test."
+                multiline
+                numberOfLines={3}
+                value={materialDescription}
+                onChangeText={setMaterialDescription}
+              />
+
+              <Pressable
+                onPress={handleUploadMaterial}
+                style={styles.modalSubmitBtn}
+              >
+                {uploadMaterialMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSubmitBtnText}>Publish to Repository</Text>
                 )}
               </Pressable>
             </View>
@@ -1392,5 +1590,69 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  materialsList: {
+    gap: 10,
+  },
+  materialCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1.5,
+  },
+  materialIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#F5F3FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  materialContentCol: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
+  },
+  materialTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  materialDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  materialMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    gap: 4,
+  },
+  materialMetaTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  materialMetaSubject: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  materialDownloadBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

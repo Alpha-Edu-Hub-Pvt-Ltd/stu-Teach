@@ -1,290 +1,517 @@
-# Student & Teacher Client App Integration Specification
+# Database Communication & API Integration Specification
 
-This single document contains everything required to build the new **Student & Teacher App** in a separate repository while connecting seamlessly to the existing **Alpha Edu Hub** backend architecture.
+This specification documents the backend database communication protocol, schemas, endpoints, and data contracts connecting client applications to the hosted **Alpha Edu Hub** platform.
 
 ---
 
-## 1. System Overview & Architecture
+## 1. Network Protocol & Authentication Gateway
 
-### Backend Deployment & Network Details
+### 1.1 Gateway Configuration
 - **Production API Base URL:** `https://alphaeduhub.in`
-
 - **Database Engine:** PostgreSQL (Supabase with connection pooling)
-- **Authentication Model:** Dual-layer Session Architecture
-  - **Primary JWT Token:** Signed HS256 JWT containing `userId`, `role`, `email`, `tenantId`. Supports both HTTP cookies (`session_token`) and `Authorization: Bearer <token>` headers.
-  - **Multi-Tenant Context:** Every API request is tenant-scoped via the `x-institution-id` header or the active session tenant ID.
+- **Transport Security:** HTTPS / TLS 1.3
+- **Data Serialization:** `application/json`
 
-### Supported User Roles in the App
-| Role in App | Backend Role | Database Source Table | Primary Identifier |
-| :--- | :--- | :--- | :--- |
-| **Student** | `STUDENT` | `institutional_students` | Student Email, Login Username (`stu-2026-XXX@alphaeduhub.in`), or Roll/Code |
-| **Teacher / Faculty** | `TEACHER` | `institutional_staff` | Work Email (`FAC-2026-XXX@alphaeduhub.in`), Personal Gmail, or Staff Code |
+### 1.2 Authentication & Tenant Context Headers
+Every authenticated database request requires the following headers:
+
+| Header Name | Type | Description |
+| :--- | :--- | :--- |
+| `Authorization` | `Bearer <JWT_TOKEN>` | Signed HS256 JWT issued upon successful authentication |
+| `x-institution-id` | `UUID` | Active tenant identifier (`user.tenantId`) scoping all queries |
+| `Content-Type` | `application/json` | JSON payload serialization format |
 
 ---
 
-## 2. Environment Variables (.env) for the New Repo
+## 2. Relational Database Schema & Table Mappings
 
-Create a `.env` file in the root of the new repository:
+```sql
+-- 1. Institutional Staff (Teachers & Faculty)
+CREATE TABLE IF NOT EXISTS institutional_staff (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    staff_code VARCHAR(50) UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    phone VARCHAR(30),
+    designation TEXT NOT NULL,
+    department TEXT NOT NULL,
+    monthly_salary NUMERIC(12,2) DEFAULT 0,
+    personal_details JSONB DEFAULT '{}', -- dob, address, emergency_contact, blood_group, qualifications, bio
+    leave_details JSONB DEFAULT '{"casual_leave_quota": 12, "casual_leave_taken": 0, "casual_leave_balance": 12}',
+    academic_duties JSONB DEFAULT '{}', -- homeroomClass, subjectsTaught
+    status VARCHAR(20) DEFAULT 'active',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
 
-```env
-# Backend API Base URL
-NEXT_PUBLIC_API_URL=https://alphaeduhub.in
-# Or for mobile app frameworks (React Native / Flutter / Expo / Capacitor):
-# EXPO_PUBLIC_API_URL=https://alphaeduhub.in
-# REACT_APP_API_URL=https://alphaeduhub.in
+-- 2. Institutional Students
+CREATE TABLE IF NOT EXISTS institutional_students (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    student_code VARCHAR(50) UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    student_email TEXT NOT NULL,
+    class_grade VARCHAR(20) NOT NULL,
+    section VARCHAR(10) NOT NULL,
+    roll_number VARCHAR(20) NOT NULL,
+    dob DATE,
+    gender VARCHAR(20),
+    blood_group VARCHAR(10),
+    parent_name TEXT,
+    parent_phone VARCHAR(30),
+    parent_email TEXT,
+    emergency_contact VARCHAR(30),
+    address TEXT,
+    attendance_percentage NUMERIC(5,2) DEFAULT 0,
+    fee_status VARCHAR(20) DEFAULT 'Due',
+    fee_amount_due NUMERIC(12,2) DEFAULT 0,
+    fee_amount_paid NUMERIC(12,2) DEFAULT 0,
+    fee_history JSONB DEFAULT '[]',
+    remarks JSONB DEFAULT '[]',
+    status VARCHAR(20) DEFAULT 'active',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
 
-# App Configuration
-APP_NAME="Alpha Edu Hub Campus"
-APP_ENV="production"
+-- 3. Digital Courseware & Study Materials
+CREATE TABLE IF NOT EXISTS institutional_study_materials (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    uploaded_by UUID NOT NULL REFERENCES institutional_staff(id) ON DELETE CASCADE,
+    teacher_name TEXT NOT NULL,
+    class_grade TEXT NOT NULL,
+    section TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    file_url TEXT NOT NULL,
+    fileName TEXT NOT NULL,
+    file_size_bytes BIGINT DEFAULT 0,
+    file_type TEXT DEFAULT 'application/pdf',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 4. Faculty Payroll & Salary Slips
+CREATE TABLE IF NOT EXISTS institutional_salary_slips (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    staff_id UUID NOT NULL REFERENCES institutional_staff(id) ON DELETE CASCADE,
+    billing_month VARCHAR(20) NOT NULL,
+    billing_year INT NOT NULL,
+    basic_pay NUMERIC(12,2) NOT NULL DEFAULT 0,
+    hra NUMERIC(12,2) NOT NULL DEFAULT 0,
+    special_allowance NUMERIC(12,2) NOT NULL DEFAULT 0,
+    pf_deduction NUMERIC(12,2) NOT NULL DEFAULT 0,
+    tax_deduction NUMERIC(12,2) NOT NULL DEFAULT 0,
+    other_deductions NUMERIC(12,2) NOT NULL DEFAULT 0,
+    net_salary NUMERIC(12,2) NOT NULL DEFAULT 0,
+    payment_status VARCHAR(20) DEFAULT 'PAID',
+    transaction_ref VARCHAR(100),
+    disbursed_at TIMESTAMPTZ DEFAULT NOW(),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 5. Faculty Leave Applications
+CREATE TABLE IF NOT EXISTS institutional_leave_applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    staff_id UUID NOT NULL REFERENCES institutional_staff(id) ON DELETE CASCADE,
+    leave_type VARCHAR(30) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    days_count INT NOT NULL DEFAULT 1,
+    reason TEXT NOT NULL,
+    status VARCHAR(20) DEFAULT 'PENDING',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
 ```
 
 ---
 
-## 3. Authentication Architecture & Workflows
+## 3. Authentication & Session Endpoints
 
-### 3.1 Unified Login Endpoint
+### 3.1 Unified Login
 - **URL:** `POST /api/auth/login`
-- **Headers:** `Content-Type: application/json`
+- **Payload:**
+  ```json
+  {
+    "email": "faculty@alphaeduhub.in",
+    "password": "Password123"
+  }
+  ```
+- **Response (`200 OK`):**
+  ```json
+  {
+    "success": true,
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "userId": "d748f2c3-88bc-4613-ba14-5b4d7904001a",
+      "tenantId": "c86a6358-86d1-4ba2-bfce-4a7b97e58428",
+      "role": "TEACHER",
+      "email": "faculty@alphaeduhub.in",
+      "firstName": "Anupam",
+      "lastName": "Yadav",
+      "avatarUrl": null,
+      "mustChangePassword": false
+    },
+    "redirectUrl": "/new-teacher"
+  }
+  ```
 
-#### Request Body
-```json
-{
-  "email": "stu-2026-101@alphaeduhub.in",
-  "password": "TemporaryOrUpdatedPassword123"
-}
-```
-> **Note:** Teachers use the exact same endpoint with their credentials (e.g. `FAC-2026-001@alphaeduhub.in` or personal email).
-
-#### Success Response (`200 OK`)
-```json
-{
-  "success": true,
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "userId": "d748f2c3-88bc-4613-ba14-5b4d7904001a",
-    "tenantId": "c86a6358-86d1-4ba2-bfce-4a7b97e58428",
-    "role": "STUDENT", 
-    "email": "stu-2026-101@alphaeduhub.in",
-    "firstName": "Anupam",
-    "lastName": "Yadav",
-    "avatarUrl": null,
-    "mustChangePassword": false
-  },
-  "redirectUrl": "/new-student"
-}
-```
-*(For Teachers, `user.role` will be `"TEACHER"` and `redirectUrl` will be `"/new-teacher"`).*
-
-#### Error Response (`401 Unauthorized`)
-```json
-{
-  "success": false,
-  "error": "Invalid email or password."
-}
-```
-
-### 3.2 Required Headers for Authenticated Requests
-In your new repo, configure your HTTP client (Axios, Fetch, Dio) to attach these headers to every subsequent request:
-
-```http
-Authorization: Bearer <token>
-x-institution-id: <user.tenantId>
-Content-Type: application/json
-```
-
-### 3.3 Password Change / First Login Reset
-If `user.mustChangePassword === true`, prompt the user to change their password:
+### 3.2 Change Password
 - **URL:** `POST /api/auth/change-password`
-- **Request Body:**
-```json
-{
-  "email": "stu-2026-101@alphaeduhub.in",
-  "oldPassword": "TemporaryPassword123",
-  "newPassword": "NewSecurePassword456!"
-}
-```
-- **Success Response (`200 OK`):**
-```json
-{
-  "success": true,
-  "message": "Password changed successfully."
-}
-```
+- **Payload:**
+  ```json
+  {
+    "email": "user@alphaeduhub.in",
+    "oldPassword": "TemporaryPassword123",
+    "newPassword": "NewSecurePassword456!"
+  }
+  ```
 
-### 3.4 Logout Flow
-To log out, the client app simply clears stored credentials (`token`, `user`, `institutionId`) from SecureStorage / LocalStorage, and optionally calls:
+### 3.3 Session Logout
 - **URL:** `POST /api/auth/logout`
 
 ---
 
-## 4. Student Platform API Specifications
+## 4. Student Platform API Communication
 
-### 4.1 Get Student Profile & Academic Details
+### 4.1 Student Profile & Fee Ledger
 - **Endpoint:** `GET /api/institution/students/:id`
 - **URL Parameter:** `:id` = `user.userId`
-- **Headers:** `Authorization: Bearer <token>`, `x-institution-id: <user.tenantId>`
-
-#### Response Payload (`student` object):
-```json
-{
-  "success": true,
-  "student": {
-    "id": "d748f2c3-88bc-4613-ba14-5b4d7904001a",
-    "institution_id": "c86a6358-86d1-4ba2-bfce-4a7b97e58428",
-    "institution_name": "Delhi Public Academy",
-    "student_code": "STU-2026-101",
-    "full_name": "Anupam Yadav",
-    "student_email": "stu-2026-101@alphaeduhub.in",
-    "class_grade": "Class 10",
-    "section": "A",
-    "roll_number": "101",
-    "dob": "2010-05-14",
-    "gender": "Male",
-    "blood_group": "B+",
-    "parent_name": "Rajesh Yadav",
-    "parent_phone": "+919876543210",
-    "parent_email": "parent.rajesh@gmail.com",
-    "emergency_contact": "+919876543210",
-    "address": "42 Civil Lines, North Campus",
-    "attendance_percentage": "96.4",
-    "fee_status": "Paid",
-    "fee_amount_due": 0,
-    "fee_amount_paid": 45000,
-    "fee_history": [
-      {
-        "receiptNo": "REC-2026-904",
-        "date": "2026-04-10",
-        "amount": 45000,
-        "term": "Term 1 Tuition & Library Fee",
-        "status": "Paid"
-      }
-    ],
-    "remarks": [
-      {
-        "date": "2026-10-15",
-        "author": "Dr. Anand Ramanujan",
-        "text": "Excellent participation in advanced mathematics seminar."
-      }
-    ],
-    "status": "active"
-  }
-}
-```
-
-### 4.2 Get Class Timetable & Schedule
-- **Endpoint:** `GET /api/institution/timetable`
-- **Headers:** `Authorization: Bearer <token>`, `x-institution-id: <user.tenantId>`
-
-#### Response Payload:
-```json
-{
-  "success": true,
-  "academicYear": "2026-2027",
-  "status": "active",
-  "periodsCount": 8,
-  "schedule": {
-    "Class 10-A": {
-      "Monday": [
-        {
-          "period": 1,
-          "time": "08:30 - 09:15",
-          "subject": "Mathematics",
-          "teacher": "Dr. Anand Ramanujan",
-          "room": "Room 204"
-        },
-        {
-          "period": 2,
-          "time": "09:15 - 10:00",
-          "subject": "Physics",
-          "teacher": "Pooja Venkatesh",
-          "room": "Physics Lab A"
-        }
-      ]
-    }
-  }
-}
-```
-
-### 4.3 Get Campus Notices & Circulars
-- **Endpoint:** `GET /api/institution/notices`
-- **Headers:** `Authorization: Bearer <token>`, `x-institution-id: <user.tenantId>`
-
-#### Response Payload:
-```json
-{
-  "success": true,
-  "notices": [
-    {
-      "id": "not-1",
-      "title": "Annual Sports Meet 2026 Schedule",
-      "category": "Events",
-      "priority": "High",
-      "date": "2026-11-20",
-      "content": "All students must report in full physical education uniform by 08:00 AM."
-    }
-  ]
-}
-```
-
-### 4.4 Get Student Examination Report Card
-- **Endpoint:** `GET /api/institution/results/report-card?student_id=:id`
-- **Headers:** `Authorization: Bearer <token>`, `x-institution-id: <user.tenantId>`
-
----
-
-## 5. Teacher / Faculty Platform API Specifications
-
-### 5.1 Get Teacher Dashboard & Academic Roster
-- **Endpoint:** `GET /api/teacher/dashboard?staff_id=:id`
-- **URL Parameter:** `:id` = `user.userId`
-- **Headers:** `Authorization: Bearer <token>`, `x-institution-id: <user.tenantId>`
-
-#### Response Payload:
-```json
-{
-  "success": true,
-  "teacher": {
-    "id": "fac-uuid-1234",
-    "staff_code": "FAC-2026-001",
-    "full_name": "Dr. Anand Ramanujan",
-    "email": "anand.ramanujan@gmail.com",
-    "phone": "+919871122331",
-    "designation": "Senior Mathematics Faculty",
-    "department": "Mathematics",
-    "academic_duties": {
-      "homeroomClass": "Class 10-A",
-      "subjectsTaught": ["Mathematics", "Statistics"]
-    }
-  },
-  "assignedHomeroom": "Class 10-A",
-  "classes": [
-    { "name": "Class 10-A", "studentCount": 38, "subject": "Mathematics" },
-    { "name": "Class 12-B", "studentCount": 32, "subject": "Calculus" }
-  ],
-  "students": [
-    {
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "student": {
       "id": "d748f2c3-88bc-4613-ba14-5b4d7904001a",
+      "institution_id": "c86a6358-86d1-4ba2-bfce-4a7b97e58428",
+      "institution_name": "Delhi Public Academy",
       "student_code": "STU-2026-101",
       "full_name": "Anupam Yadav",
+      "student_email": "stu-2026-101@alphaeduhub.in",
       "class_grade": "Class 10",
       "section": "A",
       "roll_number": "101",
+      "dob": "2010-05-14",
+      "gender": "Male",
+      "blood_group": "B+",
+      "parent_name": "Rajesh Yadav",
+      "parent_phone": "+919876543210",
+      "parent_email": "parent.rajesh@gmail.com",
+      "emergency_contact": "+919876543210",
+      "address": "42 Civil Lines, North Campus",
       "attendance_percentage": "96.4",
-      "fee_status": "Paid"
+      "fee_status": "Paid",
+      "fee_amount_due": 0,
+      "fee_amount_paid": 45000,
+      "fee_history": [
+        {
+          "receiptNo": "REC-2026-904",
+          "date": "2026-04-10",
+          "amount": 45000,
+          "term": "Term 1 Tuition & Library Fee",
+          "status": "Paid"
+        }
+      ],
+      "remarks": [
+        {
+          "date": "2026-10-15",
+          "author": "Dr. Anand Ramanujan",
+          "text": "Excellent participation in advanced mathematics seminar."
+        }
+      ],
+      "status": "active"
     }
-  ],
-  "stats": {
-    "assignedClassesCount": 2,
-    "totalStudentsCount": 70,
-    "attendanceRate": "96.8%",
-    "pendingEvaluationsCount": 4
   }
-}
-```
+  ```
 
-### 5.2 Teacher Assignments & Homework
+### 4.2 Master Timetable Grid
+- **Endpoint:** `GET /api/institution/timetable`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "academicYear": "2026-2027",
+    "status": "active",
+    "periodsCount": 8,
+    "schedule": {
+      "Class 10-A": {
+        "Monday": [
+          {
+            "period": 1,
+            "time": "08:30 - 09:15",
+            "subject": "Mathematics",
+            "teacher": "Dr. Anand Ramanujan",
+            "room": "Room 204"
+          }
+        ]
+      }
+    }
+  }
+  ```
+
+### 4.3 Institutional Notices & Circulars
+- **Endpoint:** `GET /api/institution/notices`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "notices": [
+      {
+        "id": "not-1",
+        "title": "Annual Sports Meet 2026 Schedule",
+        "category": "Events",
+        "priority": "High",
+        "date": "2026-11-20",
+        "content": "All students must report in full physical education uniform by 08:00 AM."
+      }
+    ]
+  }
+  ```
+
+### 4.4 Student Examination Report Card
+- **Endpoint:** `GET /api/institution/results/report-card?student_id=:id`
+
+---
+
+## 5. Teacher & Faculty Platform API Communication
+
+### 5.1 Teacher Dashboard & Roster Summary
+- **Endpoint:** `GET /api/teacher/dashboard?staff_id=:id`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "teacher": {
+      "id": "fac-uuid-1234",
+      "staff_code": "FAC-2026-001",
+      "full_name": "Dr. Anand Ramanujan",
+      "email": "anand.ramanujan@gmail.com",
+      "phone": "+919871122331",
+      "designation": "Senior Mathematics Faculty",
+      "department": "Mathematics",
+      "academic_duties": {
+        "homeroomClass": "Class 10-A",
+        "subjectsTaught": ["Mathematics", "Statistics"]
+      }
+    },
+    "assignedHomeroom": "Class 10-A",
+    "classes": [
+      { "name": "Class 10-A", "studentCount": 38, "subject": "Mathematics" },
+      { "name": "Class 12-B", "studentCount": 32, "subject": "Calculus" }
+    ],
+    "students": [
+      {
+        "id": "d748f2c3-88bc-4613-ba14-5b4d7904001a",
+        "student_code": "STU-2026-101",
+        "full_name": "Anupam Yadav",
+        "class_grade": "Class 10",
+        "section": "A",
+        "roll_number": "101",
+        "attendance_percentage": "96.4",
+        "fee_status": "Paid"
+      }
+    ],
+    "stats": {
+      "assignedClassesCount": 2,
+      "totalStudentsCount": 70,
+      "attendanceRate": "96.8%",
+      "pendingEvaluationsCount": 4
+    }
+  }
+  ```
+
+### 5.2 Faculty Profile Dossier (Flattened Properties)
+- **Get Profile:** `GET /api/teacher/profile?staff_id=:id`
+- **Update Profile:** `PUT /api/teacher/profile`
+- **Update Payload:**
+  ```json
+  {
+    "staff_id": "fac-uuid-1234",
+    "phone": "+918707726019",
+    "alt_phone": "+919123456789",
+    "emergency_contact": "+918707726019",
+    "address": "Faculty Quarters, Block B, Main Campus",
+    "academic_qualifications": "M.Sc. Mathematics, B.Ed.",
+    "bio": "Senior mathematics educator passionate about algorithmic reasoning."
+  }
+  ```
+- **Response:**
+  Returns flattened attributes at top-level `teacher`: `address`, `emergency_contact`, `date_of_birth`, `academic_qualifications`, `blood_group`, `alt_phone`, `bio`, `leave_balance`, `salary_net`.
+
+### 5.3 Dedicated Faculty Timetable
+- **Endpoint:** `GET /api/teacher/timetable?staff_id=:id&day=:day`
+- **Parameters:**
+  - `staff_id`: Teacher UUID or staff code
+  - `day` (optional): `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "teacher": {
+      "id": "fac-uuid-1234",
+      "staff_code": "FAC-2026-001",
+      "full_name": "Dr. Anand Ramanujan",
+      "designation": "Senior Faculty",
+      "department": "Mathematics"
+    },
+    "day": "Monday",
+    "daySchedule": [
+      {
+        "id": "tt-Monday-1",
+        "day": "Monday",
+        "periodNumber": 1,
+        "timeRange": "08:30 AM - 09:15 AM",
+        "startTime": "08:30 AM",
+        "endTime": "09:15 AM",
+        "subject": "Mathematics",
+        "classTitle": "Class 10-A",
+        "room": "Room 204",
+        "building": "Academic Block",
+        "isBreak": false,
+        "isFreePeriod": false,
+        "status": "upcoming"
+      }
+    ],
+    "weeklySchedule": {
+      "Monday": [ /* slots */ ],
+      "Tuesday": [ /* slots */ ]
+    },
+    "totalWeeklyClasses": 24
+  }
+  ```
+
+### 5.4 Faculty Leave Quota & Applications
+- **Get Quota & History:** `GET /api/teacher/leave?staff_id=:id`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "quota": {
+      "casual_leave_quota": 12,
+      "casual_leave_taken": 2,
+      "casual_leave_balance": 10,
+      "earned_leave_quota": 15,
+      "earned_leave_taken": 0,
+      "earned_leave_balance": 15,
+      "medical_leave_quota": 10,
+      "medical_leave_taken": 0,
+      "medical_leave_balance": 10,
+      "total_remaining_days": 35
+    },
+    "leave_balance": 10,
+    "applications": [
+      {
+        "id": "leave-1740000000",
+        "leave_type": "casual",
+        "start_date": "2026-12-10",
+        "end_date": "2026-12-11",
+        "days_count": 2,
+        "reason": "Family function",
+        "status": "PENDING",
+        "applied_at": "2026-11-27T10:00:00Z"
+      }
+    ]
+  }
+  ```
+- **Apply for Leave:** `POST /api/teacher/leave`
+- **Payload:**
+  ```json
+  {
+    "staff_id": "fac-uuid-1234",
+    "leave_type": "casual",
+    "start_date": "2026-12-10",
+    "end_date": "2026-12-11",
+    "days_count": 2,
+    "reason": "Personal work"
+  }
+  ```
+
+### 5.5 Courseware & Digital Study Materials
+- **List Materials:** `GET /api/teacher/materials?class_grade=:grade&section=:sec&subject=:subj&staff_id=:id`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "materials": [
+      {
+        "id": "mat-uuid-1",
+        "title": "Calculus Foundations Chapter 3",
+        "description": "Derivative applications and worked examples.",
+        "subject": "Mathematics",
+        "classGrade": "Class 10",
+        "section": "A",
+        "targetClass": "Class 10 - Section A",
+        "fileUrl": "https://storage.alphaeduhub.in/materials/ch3.pdf",
+        "fileName": "ch3.pdf",
+        "fileSizeBytes": 2450000,
+        "fileType": "application/pdf",
+        "teacherName": "Dr. Anand Ramanujan",
+        "createdAt": "2026-11-27T10:00:00Z"
+      }
+    ]
+  }
+  ```
+- **Upload / Publish Material:** `POST /api/teacher/materials`
+- **Payload:**
+  ```json
+  {
+    "staff_id": "fac-uuid-1234",
+    "classGrade": "Class 10",
+    "section": "A",
+    "subject": "Mathematics",
+    "title": "Calculus Foundations Chapter 3",
+    "description": "Derivative applications and worked examples.",
+    "fileUrl": "https://storage.alphaeduhub.in/materials/ch3.pdf",
+    "fileName": "ch3.pdf",
+    "fileSizeBytes": 2450000,
+    "fileType": "application/pdf"
+  }
+  ```
+
+### 5.6 Faculty Payroll & Monthly Salary Slips
+- **Endpoint:** `GET /api/teacher/payroll?staff_id=:id`
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "teacher": {
+      "id": "fac-uuid-1234",
+      "staff_code": "FAC-2026-001",
+      "full_name": "Dr. Anand Ramanujan",
+      "monthly_salary": 58400
+    },
+    "salary_net": 52620,
+    "latestSlip": {
+      "id": "slip-uuid-1",
+      "billingMonth": "November",
+      "billingYear": 2026,
+      "cycle": "November 2026",
+      "basicPay": 32120,
+      "hra": 14600,
+      "specialAllowance": 11680,
+      "grossSalary": 58400,
+      "pfDeduction": 3854,
+      "taxDeduction": 1926,
+      "otherDeductions": 0,
+      "totalDeductions": 5780,
+      "netSalary": 52620,
+      "paymentStatus": "PAID",
+      "transactionRef": "TXN-2026-SLIP101",
+      "disbursedAt": "2026-11-25T00:00:00Z"
+    },
+    "salarySlips": [ /* historical slips */ ]
+  }
+  ```
+
+### 5.7 Homework Assignments & Tasks
 - **List Assignments:** `GET /api/teacher/assignments?teacher_id=:id`
 - **Create Assignment:** `POST /api/teacher/assignments`
+- **Payload:**
   ```json
   {
     "title": "Quadratic Equations Problem Set 4",
@@ -296,8 +523,9 @@ To log out, the client app simply clears stored credentials (`token`, `user`, `i
   }
   ```
 
-### 5.3 Mark Attendance / Gradebook
+### 5.8 Gradebook & Marks Entry
 - **Submit Student Marks:** `POST /api/institution/results/marks`
+- **Payload:**
   ```json
   {
     "examId": "exam-midterm-2026",
@@ -305,24 +533,25 @@ To log out, the client app simply clears stored credentials (`token`, `user`, `i
     "classGrade": "Class 10",
     "section": "A",
     "marks": [
-      { "studentId": "d748f2c3-88bc-4613-ba14-5b4d7904001a", "score": 94, "maxScore": 100 }
+      {
+        "studentId": "d748f2c3-88bc-4613-ba14-5b4d7904001a",
+        "score": 94,
+        "maxScore": 100
+      }
     ]
   }
   ```
 
 ---
 
-## 6. TypeScript Data Models for the New Repo
-
-Place this in `src/types/api.ts` in your new repository:
+## 6. TypeScript Data Transfer Contracts (DTOs)
 
 ```typescript
-export type AppRole = 'STUDENT' | 'TEACHER';
-
+// --- Authentication ---
 export interface UserSession {
   userId: string;
   tenantId: string;
-  role: AppRole;
+  role: 'STUDENT' | 'TEACHER';
   email: string;
   firstName: string;
   lastName: string;
@@ -338,43 +567,7 @@ export interface LoginResponse {
   error?: string;
 }
 
-export interface StudentProfile {
-  id: string;
-  institution_id: string;
-  institution_name: string;
-  student_code: string;
-  full_name: string;
-  student_email: string;
-  class_grade: string;
-  section: string;
-  roll_number: string;
-  dob: string;
-  gender: string;
-  blood_group: string;
-  parent_name: string;
-  parent_phone: string;
-  parent_email: string;
-  emergency_contact: string;
-  address: string;
-  attendance_percentage: string;
-  fee_status: 'Paid' | 'Due' | 'Pending';
-  fee_amount_due: number;
-  fee_amount_paid: number;
-  fee_history: Array<{
-    receiptNo: string;
-    date: string;
-    amount: number;
-    term: string;
-    status: string;
-  }>;
-  remarks: Array<{
-    date: string;
-    author: string;
-    text: string;
-  }>;
-  status: string;
-}
-
+// --- Teacher Profile ---
 export interface TeacherProfile {
   id: string;
   staff_code: string;
@@ -383,147 +576,174 @@ export interface TeacherProfile {
   phone: string;
   designation: string;
   department: string;
+  institution_name?: string;
+  address?: string;
+  emergency_contact?: string;
+  date_of_birth?: string;
+  academic_qualifications?: string;
+  blood_group?: string;
+  alt_phone?: string;
+  bio?: string;
+  leave_balance?: number;
+  salary_net?: number;
   academic_duties?: {
     homeroomClass?: string;
     subjectsTaught?: string[];
   };
 }
 
-export interface TimetableSlot {
-  period: number;
-  time: string;
+export interface UpdateTeacherProfileRequest {
+  staff_id: string;
+  full_name?: string;
+  phone?: string;
+  alt_phone?: string;
+  emergency_contact?: string;
+  address?: string;
+  academic_qualifications?: string;
+  date_of_birth?: string;
+  blood_group?: string;
+  bio?: string;
+}
+
+// --- Faculty Timetable ---
+export interface FacultyTimetableSlot {
+  id: string;
+  day: string;
+  periodNumber: number;
+  timeRange: string;
+  startTime: string;
+  endTime: string;
   subject: string;
-  teacher: string;
+  classTitle: string;
   room: string;
-}
-```
-
----
-
-## 7. Ready-to-Use API Client Service
-
-Place this file at `src/services/apiClient.ts` in the new repo. It handles base URLs, token attachment, tenant header resolution, and token persistence:
-
-```typescript
-import axios, { AxiosInstance } from 'axios';
-import { LoginResponse, StudentProfile, TeacherProfile } from '@/types/api';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://alphaeduhub.in';
-
-class CampusApiClient {
-  private client: AxiosInstance;
-  private token: string | null = null;
-  private tenantId: string | null = null;
-
-  constructor() {
-    this.client = axios.create({
-      baseURL: API_BASE_URL,
-      timeout: 15000,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
-    // Request interceptor to automatically inject Authorization and Tenant headers
-    this.client.interceptors.request.use((config) => {
-      if (this.token) {
-        config.headers.Authorization = `Bearer ${this.token}`;
-      }
-      if (this.tenantId) {
-        config.headers['x-institution-id'] = this.tenantId;
-      }
-      return config;
-    });
-
-    // Response interceptor for session expiration
-    this.client.interceptors.response.use(
-      (response) => response,
-      (error) => {
-        if (error.response?.status === 401) {
-          this.clearSession();
-          if (typeof window !== 'undefined') {
-            window.location.href = '/login?session_expired=1';
-          }
-        }
-        return Promise.reject(error);
-      }
-    );
-  }
-
-  public setSession(token: string, tenantId: string) {
-    this.token = token;
-    this.tenantId = tenantId;
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('campus_token', token);
-      localStorage.setItem('campus_tenant_id', tenantId);
-    }
-  }
-
-  public restoreSession() {
-    if (typeof localStorage !== 'undefined') {
-      this.token = localStorage.getItem('campus_token');
-      this.tenantId = localStorage.getItem('campus_tenant_id');
-    }
-  }
-
-  public clearSession() {
-    this.token = null;
-    this.tenantId = null;
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('campus_token');
-      localStorage.removeItem('campus_tenant_id');
-      localStorage.removeItem('campus_user');
-    }
-  }
-
-  // --- Auth APIs ---
-  public async login(email: string, password: string): Promise<LoginResponse> {
-    const res = await this.client.post<LoginResponse>('/api/auth/login', { email, password });
-    if (res.data.success && res.data.token && res.data.user) {
-      this.setSession(res.data.token, res.data.user.tenantId);
-    }
-    return res.data;
-  }
-
-  // --- Student APIs ---
-  public async getStudentProfile(studentId: string): Promise<StudentProfile> {
-    const res = await this.client.get<{ success: boolean; student: StudentProfile }>(
-      `/api/institution/students/${studentId}`
-    );
-    return res.data.student;
-  }
-
-  public async getTimetable(): Promise<any> {
-    const res = await this.client.get('/api/institution/timetable');
-    return res.data;
-  }
-
-  public async getNotices(): Promise<any> {
-    const res = await this.client.get('/api/institution/notices');
-    return res.data.notices;
-  }
-
-  // --- Teacher APIs ---
-  public async getTeacherDashboard(teacherId: string): Promise<any> {
-    const res = await this.client.get(`/api/teacher/dashboard?staff_id=${teacherId}`);
-    return res.data;
-  }
-
-  public async getTeacherAssignments(teacherId: string): Promise<any> {
-    const res = await this.client.get(`/api/teacher/assignments?teacher_id=${teacherId}`);
-    return res.data;
-  }
+  building?: string;
+  isBreak?: boolean;
+  isFreePeriod?: boolean;
+  status?: string;
 }
 
-export const campusApi = new CampusApiClient();
+export interface FacultyTimetableResponse {
+  success: boolean;
+  teacher: {
+    id: string;
+    staff_code: string;
+    full_name: string;
+    designation: string;
+    department: string;
+  };
+  day?: string;
+  daySchedule: FacultyTimetableSlot[];
+  weeklySchedule: Record<string, FacultyTimetableSlot[]>;
+  totalWeeklyClasses: number;
+}
+
+// --- Leave Management ---
+export interface TeacherLeaveQuota {
+  casual_leave_quota: number;
+  casual_leave_taken: number;
+  casual_leave_balance: number;
+  earned_leave_quota: number;
+  earned_leave_taken: number;
+  earned_leave_balance: number;
+  medical_leave_quota: number;
+  medical_leave_taken: number;
+  medical_leave_balance: number;
+  total_remaining_days: number;
+}
+
+export interface TeacherLeaveApplication {
+  id: string;
+  leave_type: string;
+  start_date: string;
+  end_date: string;
+  days_count: number;
+  reason: string;
+  status: string;
+  applied_at: string;
+}
+
+export interface TeacherLeaveResponse {
+  success: boolean;
+  quota: TeacherLeaveQuota;
+  leave_balance: number;
+  applications: TeacherLeaveApplication[];
+}
+
+export interface ApplyLeaveRequest {
+  staff_id: string;
+  leave_type: string;
+  start_date: string;
+  end_date: string;
+  days_count?: number;
+  reason: string;
+}
+
+// --- Study Materials ---
+export interface StudyMaterialItem {
+  id: string;
+  title: string;
+  description?: string;
+  subject: string;
+  classGrade: string;
+  section: string;
+  targetClass?: string;
+  fileUrl: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  fileType?: string;
+  teacherName?: string;
+  createdAt?: string;
+}
+
+export interface StudyMaterialsResponse {
+  success: boolean;
+  count: number;
+  materials: StudyMaterialItem[];
+}
+
+export interface UploadMaterialRequest {
+  staff_id: string;
+  classGrade: string;
+  section: string;
+  subject: string;
+  title: string;
+  description?: string;
+  fileUrl: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  fileType?: string;
+}
+
+// --- Payroll ---
+export interface SalarySlipItem {
+  id: string;
+  billingMonth: string;
+  billingYear: number;
+  cycle?: string;
+  basicPay: number;
+  hra: number;
+  specialAllowance: number;
+  grossSalary: number;
+  pfDeduction: number;
+  taxDeduction: number;
+  otherDeductions: number;
+  totalDeductions: number;
+  netSalary: number;
+  paymentStatus: string;
+  transactionRef?: string;
+  disbursedAt?: string;
+}
+
+export interface TeacherPayrollResponse {
+  success: boolean;
+  teacher: {
+    id: string;
+    staff_code: string;
+    full_name: string;
+    monthly_salary: number;
+  };
+  salary_net: number;
+  latestSlip?: SalarySlipItem;
+  salarySlips: SalarySlipItem[];
+}
 ```
-
----
-
-## 8. Summary Checklist for the New Repo
-
-1. **Clone / Initialize:** Start your clean frontend repository (Next.js, Vite React, React Native, or Flutter).
-2. **Copy Specification:** Keep this file as `STUDENT_TEACHER_APP_INTEGRATION_SPEC.md` for reference.
-3. **Set Base URL:** Set `NEXT_PUBLIC_API_URL=https://alphaeduhub.in` in `.env`.
-4. **Copy Client:** Place `apiClient.ts` in your services folder.
-5. **No DB Config Needed:** The new repo needs **no database credentials, Supabase keys, or Prisma setup**. All business logic and database transactions remain hosted and secured on the Alpha Edu Hub backend.

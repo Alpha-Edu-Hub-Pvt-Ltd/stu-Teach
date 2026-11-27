@@ -88,13 +88,173 @@ export interface TeacherProfile {
   department: string;
   institution_name?: string;
   address?: string;
+  emergency_contact?: string;
+  date_of_birth?: string;
+  academic_qualifications?: string;
   qualifications?: string;
+  blood_group?: string;
+  alt_phone?: string;
+  bio?: string;
+  teaching_philosophy?: string;
   leave_balance?: number;
   salary_net?: number;
+  monthly_salary?: number;
   academic_duties?: {
     homeroomClass?: string;
     subjectsTaught?: string[];
   };
+}
+
+export interface UpdateTeacherProfileRequest {
+  staff_id: string;
+  full_name?: string;
+  phone?: string;
+  alt_phone?: string;
+  emergency_contact?: string;
+  address?: string;
+  academic_qualifications?: string;
+  date_of_birth?: string;
+  blood_group?: string;
+  bio?: string;
+  teaching_philosophy?: string;
+}
+
+export interface FacultyTimetableSlot {
+  id: string;
+  day: string;
+  periodNumber: number;
+  timeRange: string;
+  startTime: string;
+  endTime: string;
+  subject: string;
+  classTitle: string;
+  room: string;
+  building?: string;
+  isBreak?: boolean;
+  isFreePeriod?: boolean;
+  status?: string;
+}
+
+export interface FacultyTimetableResponse {
+  success: boolean;
+  teacher: {
+    id: string;
+    staff_code: string;
+    full_name: string;
+    designation: string;
+    department: string;
+  };
+  day?: string;
+  daySchedule: FacultyTimetableSlot[];
+  weeklySchedule: Record<string, FacultyTimetableSlot[]>;
+  totalWeeklyClasses: number;
+}
+
+export interface TeacherLeaveQuota {
+  casual_leave_quota: number;
+  casual_leave_taken: number;
+  casual_leave_balance: number;
+  earned_leave_quota: number;
+  earned_leave_taken: number;
+  earned_leave_balance: number;
+  medical_leave_quota: number;
+  medical_leave_taken: number;
+  medical_leave_balance: number;
+  total_remaining_days: number;
+}
+
+export interface TeacherLeaveApplication {
+  id: string;
+  leave_type: string;
+  start_date: string;
+  end_date: string;
+  days_count: number;
+  reason: string;
+  status: string;
+  applied_at: string;
+}
+
+export interface TeacherLeaveResponse {
+  success: boolean;
+  quota: TeacherLeaveQuota;
+  leave_balance: number;
+  applications: TeacherLeaveApplication[];
+}
+
+export interface ApplyLeaveRequest {
+  staff_id: string;
+  leave_type: string;
+  start_date: string;
+  end_date: string;
+  days_count?: number;
+  reason: string;
+}
+
+export interface StudyMaterialItem {
+  id: string;
+  title: string;
+  description?: string;
+  subject: string;
+  classGrade: string;
+  section: string;
+  targetClass?: string;
+  fileUrl: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  fileType?: string;
+  teacherName?: string;
+  createdAt?: string;
+}
+
+export interface StudyMaterialsResponse {
+  success: boolean;
+  count: number;
+  materials: StudyMaterialItem[];
+}
+
+export interface UploadMaterialRequest {
+  staff_id: string;
+  classGrade: string;
+  section: string;
+  subject: string;
+  title: string;
+  description?: string;
+  fileUrl: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  fileType?: string;
+}
+
+export interface SalarySlipItem {
+  id: string;
+  billingMonth: string;
+  billingYear: number;
+  cycle?: string;
+  basicPay: number;
+  hra: number;
+  specialAllowance: number;
+  grossSalary: number;
+  pfDeduction: number;
+  taxDeduction: number;
+  otherDeductions: number;
+  totalDeductions: number;
+  netSalary: number;
+  paymentStatus: string;
+  transactionRef?: string;
+  disbursedAt?: string;
+}
+
+export interface TeacherPayrollResponse {
+  success: boolean;
+  teacher: {
+    id: string;
+    staff_code: string;
+    full_name: string;
+    monthly_salary: number;
+  };
+  salary_net: number;
+  latestSlip?: SalarySlipItem;
+  salarySlips: SalarySlipItem[];
 }
 
 export interface TeacherAssignmentItem {
