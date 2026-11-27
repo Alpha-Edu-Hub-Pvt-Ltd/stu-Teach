@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Alpha Edu Hub",
-    "slug": "alpha-edu-hub-mobile",
+    "slug": "ansh",
     "scheme": "alphaeduhub",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -46,7 +46,7 @@
         }
       },
       "eas": {
-        "projectId": "c0a91774-5dde-416d-ab43-ec3560066b94"
+        "projectId": "46ced145-056d-4398-83f2-267d6be3df82"
       }
     },
     "owner": "ansh64s-team"
