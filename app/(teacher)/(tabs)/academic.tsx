@@ -19,7 +19,6 @@ import {
   FilePlus2,
   GraduationCap,
   Receipt,
-  Sparkles,
   Users,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
@@ -182,48 +181,6 @@ export default function TeacherAcademicScreen() {
           />
         }
       >
-        {/* Assessment Operations Hub Hero Card */}
-        <View style={styles.heroOverviewCard}>
-          <View style={styles.heroTopRow}>
-            <View style={styles.heroIconBox}>
-              <Sparkles size={20} color="#059669" strokeWidth={2.2} />
-            </View>
-            <View style={styles.heroTextCol}>
-              <Text style={styles.heroTitle}>Academic Operations Hub</Text>
-              <Text style={styles.heroSubtitle}>
-                Manage classes, schedules & teaching duties
-              </Text>
-            </View>
-            <View style={styles.arrowCircle}>
-              <ChevronRight size={14} color="#059669" strokeWidth={2.5} />
-            </View>
-          </View>
-
-          {/* Quick Summary Chips Row */}
-          <View style={styles.heroStatsRow}>
-            <View style={styles.heroStatItem}>
-              <Text style={styles.heroStatVal}>{classes.length}</Text>
-              <Text style={styles.heroStatLabel}>Sections</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatItem}>
-              <Text style={styles.heroStatVal}>{students.length}</Text>
-              <Text style={styles.heroStatLabel}>Students</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatItem}>
-              <Text style={styles.heroStatVal}>{homeroom}</Text>
-              <Text style={styles.heroStatLabel}>Homeroom</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Section Header */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Operations</Text>
-          <Text style={styles.sectionMeta}>{tools.length} Tools</Text>
-        </View>
-
         {/* Sleek Horizontal Operations Cards */}
         <View style={styles.operationsList}>
           {tools.map((tool) => (
@@ -326,87 +283,7 @@ const styles = StyleSheet.create({
   },
   contentInner: {
     padding: 16,
-    gap: 16,
-  },
-  heroOverviewCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#EDF2F7',
-    padding: 16,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 12,
-  },
-  heroIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#ECFDF5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTextCol: {
-    flex: 1,
-  },
-  heroTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  heroSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  heroStatsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    marginTop: 16,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  heroStatItem: {
-    alignItems: 'center',
-  },
-  heroStatVal: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  heroStatLabel: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  heroStatDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: '#E2E8F0',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  sectionMeta: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#059669',
   },
   operationsList: {
     gap: 10,
