@@ -33,20 +33,34 @@ import {
   Megaphone,
   Receipt,
   Sparkles,
-  Users,
 } from 'lucide-react-native';
 import { studentService, teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+
+type TeacherRoute =
+  | 'home'
+  | 'academic'
+  | 'evaluation'
+  | 'profile'
+  | 'assigned-classes'
+  | 'home-class'
+  | 'timetable'
+  | 'assignments'
+  | 'materials'
+  | 'students'
+  | 'leave'
+  | 'salary'
+  | 'enter-marks';
 
 interface AdminBanner {
   id: string;
   category: string;
   title: string;
   chipsTop: [
-    { label: string; target: 'classes' | 'evaluation' | 'profile' },
-    { label: string; target: 'classes' | 'evaluation' | 'profile' },
+    { label: string; target: TeacherRoute },
+    { label: string; target: TeacherRoute },
   ];
-  chipBottom: { label: string; target: 'classes' | 'evaluation' | 'profile' };
+  chipBottom: { label: string; target: TeacherRoute };
   accentColor: string;
   badgeBg: string;
   badgeBorder: string;
@@ -61,10 +75,10 @@ const TEACHER_BANNERS: AdminBanner[] = [
     category: 'EVALUATION & GRADING',
     title: 'Term 2 Marks Entry & Blueprints Active',
     chipsTop: [
-      { label: 'Enter Scores', target: 'evaluation' },
+      { label: 'Enter Scores', target: 'enter-marks' },
       { label: 'Gradebook', target: 'evaluation' },
     ],
-    chipBottom: { label: 'Submit by 15 Dec 2026', target: 'evaluation' },
+    chipBottom: { label: 'Submit by 15 Dec 2026', target: 'enter-marks' },
     accentColor: '#059669',
     badgeBg: '#D1FAE5',
     badgeBorder: '#A7F3D0',
@@ -77,10 +91,10 @@ const TEACHER_BANNERS: AdminBanner[] = [
     category: 'CAMPUS EVENT',
     title: 'Annual Science & Tech Expo 2026',
     chipsTop: [
-      { label: 'Mentorship', target: 'classes' },
+      { label: 'Mentorship', target: 'assigned-classes' },
       { label: 'Judging Rules', target: 'evaluation' },
     ],
-    chipBottom: { label: 'Campus auditorium • 15 Dec', target: 'classes' },
+    chipBottom: { label: 'Campus auditorium • 15 Dec', target: 'academic' },
     accentColor: '#7C3AED',
     badgeBg: '#EDE9FE',
     badgeBorder: '#DDD6FE',
@@ -93,10 +107,10 @@ const TEACHER_BANNERS: AdminBanner[] = [
     category: 'FACULTY OPERATIONS',
     title: 'Monthly Salary Slip & Tax Proofs Live',
     chipsTop: [
-      { label: 'View Payslip', target: 'profile' },
-      { label: 'Tax Proofs', target: 'profile' },
+      { label: 'View Payslip', target: 'salary' },
+      { label: 'Leave Quota', target: 'leave' },
     ],
-    chipBottom: { label: 'Download official statement', target: 'profile' },
+    chipBottom: { label: 'Download official statement', target: 'salary' },
     accentColor: '#D97706',
     badgeBg: '#FEF3C7',
     badgeBorder: '#FDE68A',
@@ -111,8 +125,7 @@ interface QuickActionItem {
   label: string;
   badge?: number;
   icon: React.ReactNode;
-  target: 'classes' | 'evaluation' | 'profile';
-  op?: string;
+  target: TeacherRoute;
 }
 
 function formatCampusName(name?: string): string {
@@ -201,75 +214,64 @@ export default function TeacherHomeScreen() {
 
   const quickActions: QuickActionItem[] = [
     {
-      key: 'roll-call',
-      label: 'Roll Call',
+      key: 'home-class',
+      label: 'Home Class',
       icon: <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'classes',
-      op: 'rollcall',
+      target: 'home-class',
     },
     {
       key: 'new-assignment',
       label: 'New Task',
       icon: <FilePlus2 size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'classes',
-      op: 'assignments',
+      target: 'assignments',
     },
     {
       key: 'enter-marks',
       label: 'Enter Marks',
       icon: <Award size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'evaluation',
-      op: 'marks',
+      target: 'enter-marks',
     },
     {
       key: 'study-materials',
       label: 'Materials',
       icon: <BookOpen size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'classes',
-      op: 'materials',
+      target: 'materials',
     },
     {
       key: 'broadcast',
       label: 'Broadcast',
       badge: notices.length > 0 ? notices.length : undefined,
       icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'classes',
-      op: 'classes',
+      target: 'academic',
     },
     {
-      key: 'students-dir',
-      label: 'Students',
-      icon: <Users size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'evaluation',
-      op: 'directory',
+      key: 'assigned-classes',
+      label: 'Assigned Classes',
+      icon: <GraduationCap size={22} color="#059669" strokeWidth={2.2} />,
+      target: 'assigned-classes',
     },
     {
       key: 'leave',
       label: 'Apply Leave',
       icon: <CalendarX2 size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'profile',
+      target: 'leave',
     },
     {
       key: 'salary',
       label: 'Salary & Slip',
       icon: <Receipt size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'profile',
+      target: 'salary',
     },
     {
       key: 'timetable',
       label: 'Timetable',
       icon: <Clock size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'classes',
-      op: 'timetable',
+      target: 'timetable',
     },
   ];
 
-  const handleQuickAction = (target: QuickActionItem['target'], op?: string) => {
-    if (op) {
-      router.push({ pathname: `/(teacher)/${target}`, params: { op } } as never);
-    } else {
-      router.push(`/(teacher)/${target}` as never);
-    }
+  const handleQuickAction = (target: TeacherRoute) => {
+    router.push(`/(teacher)/${target}` as never);
   };
 
   return (
@@ -310,7 +312,7 @@ export default function TeacherHomeScreen() {
 
               <View style={styles.actionButtonsRow}>
                 <Pressable
-                  onPress={() => handleQuickAction('classes')}
+                  onPress={() => handleQuickAction('academic')}
                   style={styles.bellButton}
                   accessibilityLabel="View notices"
                 >
@@ -596,7 +598,7 @@ export default function TeacherHomeScreen() {
             {quickActions.map((action) => (
               <View key={action.key} style={styles.gridItem}>
                 <Pressable
-                  onPress={() => handleQuickAction(action.target, action.op)}
+                  onPress={() => handleQuickAction(action.target)}
                   style={styles.gridPressable}
                   accessibilityRole="button"
                   accessibilityLabel={action.label}
@@ -621,7 +623,7 @@ export default function TeacherHomeScreen() {
         <View style={styles.cardContainer}>
           <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
             <Text style={styles.sectionTitle}>Assigned Classes</Text>
-            <Pressable onPress={() => router.push('/(teacher)/classes')}>
+            <Pressable onPress={() => router.push('/(teacher)/assigned-classes')}>
               <Text style={styles.sectionLink}>View All ({classesCount})</Text>
             </Pressable>
           </View>
@@ -631,7 +633,7 @@ export default function TeacherHomeScreen() {
               dashboard.classes.map((cls) => (
                 <Pressable
                   key={`${cls.name}-${cls.subject}`}
-                  onPress={() => router.push('/(teacher)/classes')}
+                  onPress={() => router.push('/(teacher)/assigned-classes')}
                   style={styles.classCard}
                 >
                   <View style={styles.classCardLeft}>

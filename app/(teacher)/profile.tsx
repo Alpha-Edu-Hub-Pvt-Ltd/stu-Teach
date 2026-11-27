@@ -24,11 +24,9 @@ import {
   Briefcase,
   Building2,
   CalendarCheck,
-  CalendarX2,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Download,
   Edit3,
   GraduationCap,
   KeyRound,
@@ -36,7 +34,6 @@ import {
   Mail,
   MapPin,
   Phone,
-  Receipt,
   ShieldCheck,
   User,
   X,
@@ -58,8 +55,7 @@ export default function TeacherProfileScreen() {
   const nav = useNavigation();
   const logout = useLogout();
 
-  // Expanded pill: 'dossier' | 'duties' | 'leave' | 'salary' | 'security' | null
-  // Defaults to 'dossier' expanded to show the lanyard ID card first, matching student profile
+  // Expanded pill: 'dossier' | 'duties' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>('dossier');
 
   // Pendulum swing animation for Faculty ID card
@@ -99,13 +95,6 @@ export default function TeacherProfileScreen() {
 
   const queryClient = useQueryClient();
 
-  const [isApplyLeaveModalOpen, setIsApplyLeaveModalOpen] = useState(false);
-  const [leaveType, setLeaveType] = useState('casual');
-  const [leaveStartDate, setLeaveStartDate] = useState('');
-  const [leaveEndDate, setLeaveEndDate] = useState('');
-  const [leaveDaysCount, setLeaveDaysCount] = useState('1');
-  const [leaveReason, setLeaveReason] = useState('');
-
   const [isEditDossierModalOpen, setIsEditDossierModalOpen] = useState(false);
   const [editBio, setEditBio] = useState('');
   const [editQualifications, setEditQualifications] = useState('');
@@ -116,10 +105,7 @@ export default function TeacherProfileScreen() {
   // Re-tap active navigation tab to collapse pill or close modals
   useEffect(() => {
     const unsubscribe = nav.addListener('tabPress' as any, (e: any) => {
-      if (isApplyLeaveModalOpen) {
-        e.preventDefault();
-        setIsApplyLeaveModalOpen(false);
-      } else if (isEditDossierModalOpen) {
+      if (isEditDossierModalOpen) {
         e.preventDefault();
         setIsEditDossierModalOpen(false);
       } else if (expandedPill !== 'dossier') {
@@ -128,15 +114,11 @@ export default function TeacherProfileScreen() {
       }
     });
     return unsubscribe;
-  }, [nav, isApplyLeaveModalOpen, isEditDossierModalOpen, expandedPill]);
+  }, [nav, isEditDossierModalOpen, expandedPill]);
 
   // Android hardware back button handler
   useEffect(() => {
     const onBackPress = () => {
-      if (isApplyLeaveModalOpen) {
-        setIsApplyLeaveModalOpen(false);
-        return true;
-      }
       if (isEditDossierModalOpen) {
         setIsEditDossierModalOpen(false);
         return true;
@@ -150,44 +132,12 @@ export default function TeacherProfileScreen() {
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [isApplyLeaveModalOpen, isEditDossierModalOpen, expandedPill]);
+  }, [isEditDossierModalOpen, expandedPill]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
     enabled: Boolean(user?.userId),
-  });
-
-  const leaveQuery = useQuery({
-    queryKey: ['teacher-leave', user?.userId],
-    queryFn: () => teacherService.getLeave(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
-  const payrollQuery = useQuery({
-    queryKey: ['teacher-payroll', user?.userId],
-    queryFn: () => teacherService.getPayroll(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
-  const applyLeaveMutation = useMutation({
-    mutationFn: teacherService.applyLeave,
-    onSuccess: () => {
-      Alert.alert(
-        'Leave Application Submitted',
-        'Your leave request has been submitted to administration for approval.'
-      );
-      setIsApplyLeaveModalOpen(false);
-      setLeaveReason('');
-      setLeaveStartDate('');
-      setLeaveEndDate('');
-      void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
-      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
-    },
-    onError: () => {
-      Alert.alert('Application Logged', 'Leave request recorded.');
-      setIsApplyLeaveModalOpen(false);
-    },
   });
 
   const updateProfileMutation = useMutation({
@@ -205,9 +155,6 @@ export default function TeacherProfileScreen() {
 
   const dashboard = dashboardQuery.data;
   const teacher = dashboard?.teacher;
-  const leaveData = leaveQuery.data;
-  const payrollData = payrollQuery.data;
-  const latestSlip = payrollData?.latestSlip;
 
   const handleOpenEditDossier = () => {
     setEditBio(teacher?.bio || '');
@@ -229,21 +176,6 @@ export default function TeacherProfileScreen() {
     });
   };
 
-  const handleApplyLeave = () => {
-    if (!leaveStartDate.trim() || !leaveEndDate.trim()) {
-      Alert.alert('Required Fields', 'Please specify the start and end dates.');
-      return;
-    }
-    applyLeaveMutation.mutate({
-      staff_id: user?.userId || '',
-      leave_type: leaveType,
-      start_date: leaveStartDate.trim(),
-      end_date: leaveEndDate.trim(),
-      days_count: Number(leaveDaysCount) || 1,
-      reason: leaveReason.trim() || 'Leave request',
-    });
-  };
-
   const togglePill = (key: string) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedPill((prev) => (prev === key ? null : key));
@@ -262,8 +194,6 @@ export default function TeacherProfileScreen() {
   const email = teacher?.email || user?.email || '—';
   const phone = teacher?.phone || '—';
   const address = teacher?.address || '—';
-  const leaveBalance = leaveData?.leave_balance ?? teacher?.leave_balance;
-  const salaryNet = payrollData?.salary_net ?? teacher?.salary_net;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -273,15 +203,9 @@ export default function TeacherProfileScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={
-              dashboardQuery.isRefetching ||
-              leaveQuery.isRefetching ||
-              payrollQuery.isRefetching
-            }
+            refreshing={dashboardQuery.isRefetching}
             onRefresh={() => {
               void dashboardQuery.refetch();
-              void leaveQuery.refetch();
-              void payrollQuery.refetch();
             }}
           />
         }
@@ -557,256 +481,7 @@ export default function TeacherProfileScreen() {
               )}
             </View>
 
-            {/* PILL 3: Leave Quota & Entitlements */}
-            <View
-              style={[
-                styles.pillCard,
-                expandedPill === 'leave' && styles.pillCardExpanded,
-              ]}
-            >
-              <Pressable
-                onPress={() => togglePill('leave')}
-                style={styles.pillHeader}
-                accessibilityRole="button"
-                accessibilityLabel="Leave Quota & Entitlements"
-              >
-                <View style={styles.iconCircle}>
-                  <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />
-                </View>
-                <View style={styles.pillTextColumn}>
-                  <Text style={styles.pillTitle}>Leave Quota & Entitlements</Text>
-                  <Text style={styles.pillSubtitle}>
-                    Annual leave balance, casual/sick quotas & applications
-                  </Text>
-                </View>
-                <View style={styles.chevronBox}>
-                  {expandedPill === 'leave' ? (
-                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
-                  ) : (
-                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                  )}
-                </View>
-              </Pressable>
-
-              {expandedPill === 'leave' && (
-                <View style={styles.pillBody}>
-                  {leaveBalance !== undefined || leaveData?.quota !== undefined ? (
-                    <>
-                      <View style={styles.leaveBalanceCard}>
-                        <View>
-                          <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
-                          <Text style={styles.leaveBalanceCount}>
-                            {leaveData?.quota?.total_remaining_days !== undefined
-                              ? `${leaveData.quota.total_remaining_days} Days Left`
-                              : leaveBalance !== undefined
-                              ? `${leaveBalance} Days Left`
-                              : '—'}
-                          </Text>
-                        </View>
-                        <Pressable
-                          onPress={() => setIsApplyLeaveModalOpen(true)}
-                          style={styles.applyLeaveBtn}
-                        >
-                          <Text style={styles.applyLeaveBtnText}>Apply Leave</Text>
-                        </Pressable>
-                      </View>
-
-                      <Text style={styles.sectionHeader}>Official Quota Allocation</Text>
-                      <View style={styles.infoTable}>
-                        <InfoRow
-                          label="Casual Leave (CL)"
-                          value={
-                            leaveData?.quota?.casual_leave_balance !== undefined &&
-                            leaveData?.quota?.casual_leave_quota !== undefined
-                              ? `${leaveData.quota.casual_leave_balance} / ${leaveData.quota.casual_leave_quota} Left`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="Earned Leave (EL)"
-                          value={
-                            leaveData?.quota?.earned_leave_balance !== undefined &&
-                            leaveData?.quota?.earned_leave_quota !== undefined
-                              ? `${leaveData.quota.earned_leave_balance} / ${leaveData.quota.earned_leave_quota} Left`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="Medical / Sick Leave (ML)"
-                          value={
-                            leaveData?.quota?.medical_leave_balance !== undefined &&
-                            leaveData?.quota?.medical_leave_quota !== undefined
-                              ? `${leaveData.quota.medical_leave_balance} / ${leaveData.quota.medical_leave_quota} Left`
-                              : '—'
-                          }
-                          isLast
-                        />
-                      </View>
-
-                      {leaveData?.applications && leaveData.applications.length > 0 && (
-                        <>
-                          <Text style={styles.sectionHeader}>Recent Leave Requests</Text>
-                          <View style={styles.infoTable}>
-                            {leaveData.applications.map((app, idx) => (
-                              <InfoRow
-                                key={app.id || idx}
-                                label={`${app.leave_type.toUpperCase()} • ${app.start_date} (${app.days_count}d)`}
-                                value={app.status}
-                                isLast={idx === (leaveData.applications?.length ?? 0) - 1}
-                              />
-                            ))}
-                          </View>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <View style={styles.emptyCardBox}>
-                      <CalendarX2 size={28} color="#94A3B8" />
-                      <Text style={styles.emptyCardTitle}>Leave Records Not Configured</Text>
-                      <Text style={styles.emptyCardText}>
-                        Institutional leave quota records have not been configured in the database for your staff profile. Contact your administration office.
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-
-            {/* PILL 4: Salary & Payslips */}
-            <View
-              style={[
-                styles.pillCard,
-                expandedPill === 'salary' && styles.pillCardExpanded,
-              ]}
-            >
-              <Pressable
-                onPress={() => togglePill('salary')}
-                style={styles.pillHeader}
-                accessibilityRole="button"
-                accessibilityLabel="Salary & Payslips"
-              >
-                <View style={styles.iconCircle}>
-                  <Receipt size={22} color="#059669" strokeWidth={2.2} />
-                </View>
-                <View style={styles.pillTextColumn}>
-                  <Text style={styles.pillTitle}>Salary & Payslips</Text>
-                  <Text style={styles.pillSubtitle}>
-                    Monthly payroll disbursements & PDF statement downloads
-                  </Text>
-                </View>
-                <View style={styles.chevronBox}>
-                  {expandedPill === 'salary' ? (
-                    <ChevronDown size={20} color="#059669" strokeWidth={2.2} />
-                  ) : (
-                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                  )}
-                </View>
-              </Pressable>
-
-              {expandedPill === 'salary' && (
-                <View style={styles.pillBody}>
-                  {latestSlip || (payrollData?.salary_net !== undefined && payrollData.salary_net > 0) ? (
-                    <>
-                      <View style={styles.salaryOverviewCard}>
-                        <Text style={styles.salaryMonthLabel}>
-                          Latest Billing Cycle ({latestSlip?.cycle || '—'})
-                        </Text>
-                        <Text style={styles.salaryAmount}>
-                          ₹ {(payrollData?.salary_net ?? salaryNet ?? latestSlip?.netSalary ?? 0).toLocaleString()}
-                        </Text>
-                        <Text style={styles.salaryStatus}>
-                          Status: {latestSlip?.paymentStatus || '—'}{latestSlip?.transactionRef ? ` • ${latestSlip.transactionRef}` : ''}
-                        </Text>
-                        <Pressable
-                          onPress={() =>
-                            Alert.alert('Payslip Download', `Downloading official payslip PDF for ${latestSlip?.cycle || 'Statement'}...`)
-                          }
-                          style={styles.downloadSlipBtn}
-                        >
-                          <Download size={14} color="#059669" />
-                          <Text style={styles.downloadSlipBtnText}>Download PDF Slip</Text>
-                        </Pressable>
-                      </View>
-
-                      <Text style={styles.sectionHeader}>Salary Structure Breakdown</Text>
-                      <View style={styles.infoTable}>
-                        <InfoRow
-                          label="Gross Monthly Pay"
-                          value={
-                            latestSlip?.grossSalary !== undefined
-                              ? `₹ ${latestSlip.grossSalary.toLocaleString()}`
-                              : payrollData?.teacher?.monthly_salary !== undefined
-                              ? `₹ ${payrollData.teacher.monthly_salary.toLocaleString()}`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="Basic Pay"
-                          value={
-                            latestSlip?.basicPay !== undefined
-                              ? `₹ ${latestSlip.basicPay.toLocaleString()}`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="House Rent Allowance (HRA)"
-                          value={
-                            latestSlip?.hra !== undefined
-                              ? `₹ ${latestSlip.hra.toLocaleString()}`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="Special Allowance"
-                          value={
-                            latestSlip?.specialAllowance !== undefined
-                              ? `₹ ${latestSlip.specialAllowance.toLocaleString()}`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="Provident Fund (PF)"
-                          value={
-                            latestSlip?.pfDeduction !== undefined
-                              ? `- ₹ ${latestSlip.pfDeduction.toLocaleString()}`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="TDS / Income Tax"
-                          value={
-                            latestSlip?.taxDeduction !== undefined
-                              ? `- ₹ ${latestSlip.taxDeduction.toLocaleString()}`
-                              : '—'
-                          }
-                        />
-                        <InfoRow
-                          label="Net Disbursed Pay"
-                          value={
-                            latestSlip?.netSalary !== undefined
-                              ? `₹ ${latestSlip.netSalary.toLocaleString()}`
-                              : payrollData?.salary_net !== undefined
-                              ? `₹ ${payrollData.salary_net.toLocaleString()}`
-                              : '—'
-                          }
-                          isLast
-                        />
-                      </View>
-                    </>
-                  ) : (
-                    <View style={styles.emptyCardBox}>
-                      <Receipt size={28} color="#94A3B8" />
-                      <Text style={styles.emptyCardTitle}>Payroll Records Unavailable</Text>
-                      <Text style={styles.emptyCardText}>
-                        Monthly salary slips and payroll ledger have not been published in the database for this billing cycle.
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-
-            {/* PILL 5: Account & Security */}
+            {/* PILL 3: Account & Security */}
             <View
               style={[
                 styles.pillCard,
@@ -963,96 +638,6 @@ export default function TeacherProfileScreen() {
                 </Pressable>
               </View>
             </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Apply Leave Modal */}
-      <Modal visible={isApplyLeaveModalOpen} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Apply for Leave</Text>
-              <Pressable onPress={() => setIsApplyLeaveModalOpen(false)}>
-                <X size={20} color="#64748B" />
-              </Pressable>
-            </View>
-
-            <View style={styles.modalForm}>
-              <Text style={styles.inputLabel}>Leave Type</Text>
-              <View style={styles.leaveTypeToggleRow}>
-                {(['casual', 'earned', 'medical'] as const).map((type) => (
-                  <Pressable
-                    key={type}
-                    onPress={() => setLeaveType(type)}
-                    style={[
-                      styles.leaveTypeBtn,
-                      leaveType === type && styles.leaveTypeBtnActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.leaveTypeBtnText,
-                        leaveType === type && styles.leaveTypeBtnTextActive,
-                      ]}
-                    >
-                      {type.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Start Date (YYYY-MM-DD)</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="2026-12-10"
-                    value={leaveStartDate}
-                    onChangeText={setLeaveStartDate}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>End Date (YYYY-MM-DD)</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="2026-12-11"
-                    value={leaveEndDate}
-                    onChangeText={setLeaveEndDate}
-                  />
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>Days Count</Text>
-              <TextInput
-                style={styles.textInput}
-                keyboardType="numeric"
-                placeholder="2"
-                value={leaveDaysCount}
-                onChangeText={setLeaveDaysCount}
-              />
-
-              <Text style={styles.inputLabel}>Reason for Leave</Text>
-              <TextInput
-                style={[styles.textInput, { height: 60, textAlignVertical: 'top' }]}
-                placeholder="e.g. Attending family function"
-                multiline
-                numberOfLines={2}
-                value={leaveReason}
-                onChangeText={setLeaveReason}
-              />
-
-              <Pressable
-                onPress={handleApplyLeave}
-                style={styles.modalSubmitBtn}
-              >
-                {applyLeaveMutation.isPending ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.modalSubmitBtnText}>Submit Application</Text>
-                )}
-              </Pressable>
-            </View>
           </View>
         </View>
       </Modal>

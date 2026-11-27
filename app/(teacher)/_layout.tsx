@@ -17,9 +17,9 @@ export default function TeacherLayout() {
         }}
       />
       <Tabs.Screen
-        name="classes"
+        name="academic"
         options={{
-          title: 'Classes',
+          title: 'Academic',
         }}
       />
       <Tabs.Screen
@@ -34,6 +34,17 @@ export default function TeacherLayout() {
           title: 'Profile',
         }}
       />
+
+      {/* Dedicated Functional Screens (Hidden from Floating Tab Bar) */}
+      <Tabs.Screen name="assigned-classes" options={{ href: null }} />
+      <Tabs.Screen name="home-class" options={{ href: null }} />
+      <Tabs.Screen name="timetable" options={{ href: null }} />
+      <Tabs.Screen name="assignments" options={{ href: null }} />
+      <Tabs.Screen name="materials" options={{ href: null }} />
+      <Tabs.Screen name="students" options={{ href: null }} />
+      <Tabs.Screen name="leave" options={{ href: null }} />
+      <Tabs.Screen name="salary" options={{ href: null }} />
+      <Tabs.Screen name="enter-marks" options={{ href: null }} />
     </Tabs>
   );
 }
