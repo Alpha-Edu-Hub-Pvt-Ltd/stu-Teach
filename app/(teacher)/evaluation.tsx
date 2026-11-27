@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -44,6 +45,7 @@ interface OperationCardConfig {
 export default function TeacherEvaluationScreen() {
   const user = useAuthStore((s) => s.user);
   const params = useLocalSearchParams<{ op?: string }>();
+  const nav = useNavigation();
 
   const [selectedOperationOverride, setSelectedOperationOverride] = useState<
     EvalOperation | null | 'HUB'
@@ -62,6 +64,31 @@ export default function TeacherEvaluationScreen() {
         (params.op && ['marks', 'exams', 'pending', 'directory'].includes(params.op)
           ? (params.op as EvalOperation)
           : null);
+
+  // Re-tap active navigation tab to return to hub
+  useEffect(() => {
+    const unsubscribe = nav.addListener('tabPress' as any, (e: any) => {
+      if (selectedOperation !== null) {
+        e.preventDefault();
+        setSelectedOperationOverride('HUB');
+      }
+    });
+    return unsubscribe;
+  }, [nav, selectedOperation]);
+
+  // Android hardware back button handler
+  useEffect(() => {
+    const onBackPress = () => {
+      if (selectedOperation !== null) {
+        setSelectedOperationOverride('HUB');
+        return true;
+      }
+      return false;
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [selectedOperation]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [scores, setScores] = useState<Record<string, string>>({});
@@ -211,14 +238,24 @@ export default function TeacherEvaluationScreen() {
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
           {selectedOperation !== null ? (
-            <Pressable
-              onPress={() => setSelectedOperationOverride('HUB')}
-              style={styles.backButton}
-              accessibilityLabel="Back to operations"
-            >
-              <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
-              <Text style={styles.backButtonText}>Operations</Text>
-            </Pressable>
+            <View style={styles.headerTitleRowWithBack}>
+              <Pressable
+                onPress={() => setSelectedOperationOverride('HUB')}
+                style={styles.headerBackCircle}
+                accessibilityLabel="Back to operations"
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
+              </Pressable>
+              <View style={styles.headerTitleTextGroup}>
+                <Text style={styles.headerTitle} numberOfLines={1}>
+                  {getOperationTitle()}
+                </Text>
+                <Text style={styles.headerSubtitle} numberOfLines={1}>
+                  {getOperationSubtitle()}
+                </Text>
+              </View>
+            </View>
           ) : (
             <View>
               <Text style={styles.headerTitle}>{getOperationTitle()}</Text>
@@ -344,15 +381,6 @@ export default function TeacherEvaluationScreen() {
         ) : (
           /* VIEW B: DEDICATED OPERATION VIEW */
           <View style={styles.operationDetailContainer}>
-            {/* Context Back Navigation Bar */}
-            <Pressable
-              onPress={() => setSelectedOperationOverride('HUB')}
-              style={styles.detailBreadcrumbRow}
-            >
-              <ArrowLeft size={14} color="#059669" strokeWidth={2.5} />
-              <Text style={styles.detailBreadcrumbText}>Back to Evaluation Hub</Text>
-            </Pressable>
-
             {/* OPERATION 1: ENTER MARKS */}
             {selectedOperation === 'marks' && (
               <View style={styles.cardSection}>
@@ -556,6 +584,24 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontWeight: '500',
   },
+  headerTitleRowWithBack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerBackCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+  },
+  headerTitleTextGroup: {
+    flex: 1,
+  },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -747,18 +793,6 @@ const styles = StyleSheet.create({
   },
   operationDetailContainer: {
     gap: 12,
-  },
-  detailBreadcrumbRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    alignSelf: 'flex-start',
-  },
-  detailBreadcrumbText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#059669',
   },
   cardSection: {
     gap: 12,

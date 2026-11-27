@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   NativeScrollEvent,
@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -129,8 +129,17 @@ function formatCampusName(name?: string): string {
 export default function TeacherHomeScreen() {
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
+  const nav = useNavigation();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  // Smooth scroll to top when re-tapping active Home navigation tab
+  useEffect(() => {
+    const unsubscribe = nav.addListener('tabPress' as any, () => {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    });
+    return unsubscribe;
+  }, [nav]);
 
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const { width: windowWidth } = useWindowDimensions();

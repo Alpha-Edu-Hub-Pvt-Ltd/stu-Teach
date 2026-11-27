@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  BackHandler,
   Easing,
   LayoutAnimation,
   Modal,
@@ -17,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Briefcase,
@@ -54,6 +55,7 @@ if (
 export default function TeacherProfileScreen() {
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
+  const nav = useNavigation();
   const logout = useLogout();
 
   // Expanded pill: 'dossier' | 'duties' | 'leave' | 'salary' | 'security' | null
@@ -110,6 +112,45 @@ export default function TeacherProfileScreen() {
   const [editAddress, setEditAddress] = useState('');
   const [editAltPhone, setEditAltPhone] = useState('');
   const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
+
+  // Re-tap active navigation tab to collapse pill or close modals
+  useEffect(() => {
+    const unsubscribe = nav.addListener('tabPress' as any, (e: any) => {
+      if (isApplyLeaveModalOpen) {
+        e.preventDefault();
+        setIsApplyLeaveModalOpen(false);
+      } else if (isEditDossierModalOpen) {
+        e.preventDefault();
+        setIsEditDossierModalOpen(false);
+      } else if (expandedPill !== 'dossier') {
+        e.preventDefault();
+        setExpandedPill('dossier');
+      }
+    });
+    return unsubscribe;
+  }, [nav, isApplyLeaveModalOpen, isEditDossierModalOpen, expandedPill]);
+
+  // Android hardware back button handler
+  useEffect(() => {
+    const onBackPress = () => {
+      if (isApplyLeaveModalOpen) {
+        setIsApplyLeaveModalOpen(false);
+        return true;
+      }
+      if (isEditDossierModalOpen) {
+        setIsEditDossierModalOpen(false);
+        return true;
+      }
+      if (expandedPill !== 'dossier') {
+        setExpandedPill('dossier');
+        return true;
+      }
+      return false;
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [isApplyLeaveModalOpen, isEditDossierModalOpen, expandedPill]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],

@@ -64,6 +64,7 @@ export function FloatingTabBar({
   const insets = useSafeAreaInsets();
   // Generous bottom margin for floating Apple-style clearance
   const bottomMargin = Math.max(insets.bottom + 14, 28);
+  const lastTapRef = React.useRef<{ key: string; time: number }>({ key: '', time: 0 });
 
   return (
     <View
@@ -91,6 +92,19 @@ export function FloatingTabBar({
           const renderIcon = TAB_ICONS[routeName] ?? TAB_ICONS.home;
 
           const onPress = () => {
+            const now = Date.now();
+            const isDoubleTap =
+              lastTapRef.current.key === route.key && now - lastTapRef.current.time < 800;
+            lastTapRef.current = { key: route.key, time: now };
+
+            // Double tapping navigation takes the user back to the main home screen
+            if (isDoubleTap && route.name !== 'home') {
+              if (navigation) {
+                navigation.navigate('home');
+                return;
+              }
+            }
+
             const event = navigation?.emit({
               type: 'tabPress',
               target: route.key,
@@ -103,6 +117,11 @@ export function FloatingTabBar({
               } else if (navigateToTab) {
                 navigateToTab(route.key);
               }
+            } else if (isFocused && !event?.defaultPrevented && route.name !== 'home') {
+              // Clicking active navigation tab twice takes the user back to the main home screen
+              if (navigation) {
+                navigation.navigate('home');
+              }
             }
           };
 
@@ -114,7 +133,7 @@ export function FloatingTabBar({
               accessibilityRole="tab"
               accessibilityState={{ selected: isFocused }}
               accessibilityLabel={label}
-              style={styles.tabItem}
+              style={({ pressed }) => [styles.tabItem, pressed && { opacity: 0.72 }]}
             >
               <View
                 style={[
