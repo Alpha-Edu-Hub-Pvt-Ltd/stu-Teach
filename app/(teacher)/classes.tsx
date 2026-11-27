@@ -362,48 +362,48 @@ export default function TeacherClassesScreen() {
             {/* Rich Operations Cards on Body */}
             <View style={styles.operationsList}>
               {CLASS_OPERATION_CARDS.map((op) => (
-                <Pressable
-                  key={op.id}
-                  onPress={() => setSelectedOperationOverride(op.id)}
-                  style={({ pressed }) => [
-                    styles.operationCard,
-                    pressed && styles.operationCardPressed,
-                  ]}
-                  accessibilityLabel={op.title}
-                >
-                  <View
-                    style={[
-                      styles.operationIconBox,
-                      { backgroundColor: op.badgeBg },
-                    ]}
+                <View key={op.id} style={styles.operationCard}>
+                  <Pressable
+                    onPress={() => setSelectedOperationOverride(op.id)}
+                    style={styles.operationPressable}
+                    accessibilityRole="button"
+                    accessibilityLabel={op.title}
+                    android_ripple={{ color: '#F1F5F9' }}
                   >
-                    {renderOpIcon(op.id)}
-                  </View>
-                  <View style={styles.opTextCol}>
-                    <Text style={styles.operationTitle}>{op.title}</Text>
-                    <Text style={styles.operationSubtitle}>{op.subtitle}</Text>
-                  </View>
-                  <View style={styles.opRightCol}>
                     <View
                       style={[
-                        styles.opBadge,
+                        styles.operationIconBox,
                         { backgroundColor: op.badgeBg },
                       ]}
                     >
-                      <Text
+                      {renderOpIcon(op.id)}
+                    </View>
+                    <View style={styles.opTextCol}>
+                      <Text style={styles.operationTitle}>{op.title}</Text>
+                      <Text style={styles.operationSubtitle}>{op.subtitle}</Text>
+                    </View>
+                    <View style={styles.opRightCol}>
+                      <View
                         style={[
-                          styles.opBadgeText,
-                          { color: op.badgeColor },
+                          styles.opBadge,
+                          { backgroundColor: op.badgeBg },
                         ]}
                       >
-                        {op.badge}
-                      </Text>
+                        <Text
+                          style={[
+                            styles.opBadgeText,
+                            { color: op.badgeColor },
+                          ]}
+                        >
+                          {op.badge}
+                        </Text>
+                      </View>
+                      <View style={styles.arrowCircle}>
+                        <ChevronRight size={14} color="#059669" strokeWidth={2.5} />
+                      </View>
                     </View>
-                    <View style={styles.arrowCircle}>
-                      <ChevronRight size={14} color="#059669" strokeWidth={2.5} />
-                    </View>
-                  </View>
-                </Pressable>
+                  </Pressable>
+                </View>
               ))}
             </View>
           </View>
@@ -952,19 +952,19 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 1,
     borderColor: '#EDF2F7',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 1.5,
+    overflow: 'hidden',
   },
-  operationCardPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.99 }],
+  operationPressable: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
   },
   operationIconBox: {
     width: 44,
