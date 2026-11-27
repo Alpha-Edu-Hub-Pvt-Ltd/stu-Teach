@@ -116,7 +116,7 @@ interface QuickActionItem {
 }
 
 function formatCampusName(name?: string): string {
-  if (!name || name.trim() === '') return 'Alpha Edu Hub';
+  if (!name || name.trim() === '') return '—';
   if (name === name.toLowerCase()) {
     return name
       .split(' ')
@@ -172,18 +172,18 @@ export default function TeacherHomeScreen() {
   const notices = noticesQuery.data ?? [];
 
   const rawCampusName =
-    dashboard?.teacher?.institution_name || user?.institutionName || 'Alpha Edu Hub';
+    dashboard?.teacher?.institution_name || user?.institutionName || '';
   const campusName = formatCampusName(rawCampusName);
 
   const teacherName =
     dashboard?.teacher?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Faculty Member';
-  const initialLetter = teacherName.charAt(0).toUpperCase() || 'F';
+    '—';
+  const initialLetter = teacherName !== '—' ? teacherName.charAt(0).toUpperCase() : 'T';
 
   const designationAndDept = dashboard?.teacher?.designation
     ? `${dashboard.teacher.designation}${dashboard.teacher.department ? ` • ${dashboard.teacher.department}` : ''}`
-    : 'Faculty Member • Not assigned yet';
+    : '—';
 
   const classesCount = dashboard?.stats?.assignedClassesCount ?? dashboard?.classes?.length ?? 0;
   const studentsCount = dashboard?.stats?.totalStudentsCount ?? dashboard?.students?.length ?? 0;

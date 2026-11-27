@@ -63,7 +63,6 @@ export default function TeacherEvaluationScreen() {
           ? (params.op as EvalOperation)
           : null);
 
-  const selectedExam = 'Mid-Term Examination';
   const [searchQuery, setSearchQuery] = useState('');
   const [scores, setScores] = useState<Record<string, string>>({});
 
@@ -110,10 +109,10 @@ export default function TeacherEvaluationScreen() {
     }
 
     submitMarksMutation.mutate({
-      examId: 'mid-term-exam',
-      subject: dashboard?.classes?.[0]?.subject || 'Academics',
-      classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || 'Class 10',
-      section: 'A',
+      examId: 'assessment-entry',
+      subject: dashboard?.classes?.[0]?.subject || '—',
+      classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || '—',
+      section: dashboard?.classes?.[0]?.section || '—',
       marks: marksPayload,
     });
   };
@@ -147,7 +146,7 @@ export default function TeacherEvaluationScreen() {
       id: 'pending',
       title: 'Pending Reviews',
       subtitle: 'Review evaluations & checks',
-      badge: '0 OVERDUE',
+      badge: `${dashboard?.stats?.pendingEvaluationsCount ?? 0} OVERDUE`,
       badgeBg: '#FEF3C7',
       badgeColor: '#D97706',
       actionText: 'Check evaluation queue',
@@ -275,12 +274,14 @@ export default function TeacherEvaluationScreen() {
                 </View>
                 <View style={styles.heroStatDivider} />
                 <View style={styles.heroStatItem}>
-                  <Text style={styles.heroStatVal}>0</Text>
+                  <Text style={styles.heroStatVal}>
+                    {dashboard?.stats?.pendingEvaluationsCount ?? 0}
+                  </Text>
                   <Text style={styles.heroStatLabel}>Backlog</Text>
                 </View>
                 <View style={styles.heroStatDivider} />
                 <View style={styles.heroStatItem}>
-                  <Text style={styles.heroStatVal}>Mid-Term</Text>
+                  <Text style={styles.heroStatVal}>—</Text>
                   <Text style={styles.heroStatLabel}>Active Exam</Text>
                 </View>
               </View>
@@ -356,11 +357,12 @@ export default function TeacherEvaluationScreen() {
             {selectedOperation === 'marks' && (
               <View style={styles.cardSection}>
                 <View style={styles.examSelectionCard}>
-                  <Text style={styles.examSelectionLabel}>Selected Examination</Text>
-                  <Text style={styles.examSelectionTitle}>{selectedExam}</Text>
+                  <Text style={styles.examSelectionLabel}>Examination Register</Text>
+                  <Text style={styles.examSelectionTitle}>
+                    {dashboard?.classes?.[0]?.subject ? `${dashboard.classes[0].subject} Examination` : 'Institutional Assessment'}
+                  </Text>
                   <Text style={styles.examSelectionMeta}>
-                    Subject: {dashboard?.classes?.[0]?.subject || 'Academics'} •{' '}
-                    {dashboard?.classes?.[0]?.name || 'Assigned Section'}
+                    {dashboard?.classes?.[0]?.name ? `Class: ${dashboard.classes[0].name}` : 'No class assigned'}
                   </Text>
                 </View>
 
@@ -485,17 +487,19 @@ export default function TeacherEvaluationScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={styles.dirName}>{student.full_name}</Text>
                           <Text style={styles.dirMeta}>
-                            {student.student_code} • Class {student.class_grade} - {student.section}
+                            {student.student_code}
+                            {student.class_grade ? ` • Class ${student.class_grade}` : ''}
+                            {student.section ? ` - ${student.section}` : ''}
                           </Text>
-                          <Text style={styles.dirRoll}>Roll No: {student.roll_number}</Text>
+                          <Text style={styles.dirRoll}>Roll No: {student.roll_number ?? '—'}</Text>
                         </View>
                         <View style={styles.dirRightColumn}>
                           <View style={styles.attendanceRateBadge}>
                             <Text style={styles.attendanceRateText}>
-                              {student.attendance_percentage}%
+                              {student.attendance_percentage !== undefined ? `${student.attendance_percentage}%` : '—'}
                             </Text>
                           </View>
-                          <Text style={styles.feeStatusText}>{student.fee_status}</Text>
+                          <Text style={styles.feeStatusText}>{student.fee_status || '—'}</Text>
                         </View>
                       </View>
                     ))}

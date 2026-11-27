@@ -77,7 +77,7 @@ export default function TeacherClassesScreen() {
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newDueDate, setNewDueDate] = useState('');
-  const [newTotalMarks, setNewTotalMarks] = useState('50');
+  const [newTotalMarks, setNewTotalMarks] = useState('');
 
   // Study Material Upload State
   const [isUploadMaterialModalOpen, setIsUploadMaterialModalOpen] = useState(false);
@@ -85,7 +85,7 @@ export default function TeacherClassesScreen() {
   const [materialDescription, setMaterialDescription] = useState('');
   const [materialSubject, setMaterialSubject] = useState('');
   const [materialClass, setMaterialClass] = useState('');
-  const [materialSection, setMaterialSection] = useState('A');
+  const [materialSection, setMaterialSection] = useState('');
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -179,10 +179,12 @@ export default function TeacherClassesScreen() {
       Object.entries(daySchedule).forEach(([className, slots]) => {
         slots.forEach((slot) => {
           const teacherMatches =
-            teacher?.full_name &&
-            slot.teacher &&
-            slot.teacher.toLowerCase().includes(teacher.full_name.toLowerCase());
-          if (teacherMatches || !teacher?.full_name) {
+            Boolean(
+              teacher?.full_name &&
+              slot.teacher &&
+              slot.teacher.toLowerCase().includes(teacher.full_name.toLowerCase())
+            );
+          if (teacherMatches) {
             slotsList.push({ ...slot, className });
           }
         });
@@ -201,7 +203,7 @@ export default function TeacherClassesScreen() {
   const handleSubmitAttendance = () => {
     Alert.alert(
       'Roll Call Saved',
-      `Attendance recorded for ${Object.keys(attendanceRecords).length || students.length} students.`
+      `Attendance recorded for ${Object.keys(attendanceRecords).length} students.`
     );
   };
 
@@ -212,13 +214,11 @@ export default function TeacherClassesScreen() {
     }
     createAssignmentMutation.mutate({
       title: newTitle.trim(),
-      description: newDescription.trim() || 'Complete the exercises and submit before due date.',
-      classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || 'Class 10',
-      section: 'A',
-      dueDate:
-        newDueDate.trim() ||
-        new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      totalMarks: Number(newTotalMarks) || 50,
+      description: newDescription.trim() || '',
+      classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || '',
+      section: dashboard?.classes?.[0]?.section || '',
+      dueDate: newDueDate.trim() || '',
+      totalMarks: Number(newTotalMarks) || 100,
     });
   };
 
@@ -229,14 +229,14 @@ export default function TeacherClassesScreen() {
     }
     uploadMaterialMutation.mutate({
       staff_id: user?.userId || '',
-      classGrade: materialClass.trim() || classes[0]?.name || 'Class 10',
-      section: materialSection.trim() || 'A',
-      subject: materialSubject.trim() || classes[0]?.subject || teacher?.department || 'General',
+      classGrade: materialClass.trim() || classes[0]?.name || '',
+      section: materialSection.trim() || classes[0]?.section || '',
+      subject: materialSubject.trim() || classes[0]?.subject || teacher?.department || '',
       title: materialTitle.trim(),
       description: materialDescription.trim() || undefined,
-      fileUrl: 'https://storage.alphaeduhub.in/materials/sample-document.pdf',
+      fileUrl: '',
       fileName: `${materialTitle.trim().toLowerCase().replace(/\s+/g, '-')}.pdf`,
-      fileSizeBytes: 2048576,
+      fileSizeBytes: 0,
       fileType: 'application/pdf',
     });
   };
@@ -425,7 +425,7 @@ export default function TeacherClassesScreen() {
                 <View style={styles.heroStatDivider} />
                 <View style={styles.heroStatItem}>
                   <Text numberOfLines={1} style={styles.heroStatVal}>
-                    {dashboard?.assignedHomeroom || 'None'}
+                    {dashboard?.assignedHomeroom || '—'}
                   </Text>
                   <Text style={styles.heroStatLabel}>Homeroom</Text>
                 </View>
@@ -752,9 +752,9 @@ export default function TeacherClassesScreen() {
                         )}
                         <View style={styles.assignmentFooter}>
                           <Text style={styles.assignmentFooterText}>
-                            Target: {item.class_grade || item.classGrade || 'Class Section'}{' '}
+                            Target: {item.class_grade || item.classGrade || '—'}{' '}
                             {item.section ? `- ${item.section}` : ''} • Max:{' '}
-                            {item.total_marks || item.totalMarks || 50} Marks
+                            {item.total_marks || item.totalMarks || '—'} Marks
                           </Text>
                           <Text style={styles.assignmentSubmissionsCount}>
                             {item.submissions_count
@@ -890,7 +890,7 @@ export default function TeacherClassesScreen() {
                   <TextInput
                     style={styles.textInput}
                     keyboardType="numeric"
-                    placeholder="50"
+                    placeholder="e.g. 50"
                     value={newTotalMarks}
                     onChangeText={setNewTotalMarks}
                   />
@@ -935,7 +935,7 @@ export default function TeacherClassesScreen() {
               <Text style={styles.inputLabel}>Subject</Text>
               <TextInput
                 style={styles.textInput}
-                placeholder={classes[0]?.subject || teacher?.department || 'Mathematics'}
+                placeholder={classes[0]?.subject || teacher?.department || 'e.g. Mathematics'}
                 value={materialSubject}
                 onChangeText={setMaterialSubject}
               />
@@ -945,7 +945,7 @@ export default function TeacherClassesScreen() {
                   <Text style={styles.inputLabel}>Target Class</Text>
                   <TextInput
                     style={styles.textInput}
-                    placeholder="Class 10"
+                    placeholder="e.g. Class 10"
                     value={materialClass}
                     onChangeText={setMaterialClass}
                   />
@@ -954,7 +954,7 @@ export default function TeacherClassesScreen() {
                   <Text style={styles.inputLabel}>Section</Text>
                   <TextInput
                     style={styles.textInput}
-                    placeholder="A"
+                    placeholder="e.g. A"
                     value={materialSection}
                     onChangeText={setMaterialSection}
                   />

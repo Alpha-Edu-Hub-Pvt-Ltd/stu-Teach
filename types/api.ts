@@ -103,6 +103,7 @@ export interface TeacherProfile {
     homeroomClass?: string;
     subjectsTaught?: string[];
   };
+  employment_type?: string;
 }
 
 export interface UpdateTeacherProfileRequest {
@@ -301,6 +302,8 @@ export interface TeacherClassSummary {
   name: string;
   studentCount: number;
   subject: string;
+  section?: string;
+  class_grade?: string;
 }
 
 export interface TeacherStudentSummary {

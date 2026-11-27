@@ -199,7 +199,7 @@ export default function TeacherProfileScreen() {
       start_date: leaveStartDate.trim(),
       end_date: leaveEndDate.trim(),
       days_count: Number(leaveDaysCount) || 1,
-      reason: leaveReason.trim() || 'Personal work',
+      reason: leaveReason.trim() || 'Leave request',
     });
   };
 
@@ -211,16 +211,16 @@ export default function TeacherProfileScreen() {
   const fullName =
     teacher?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Faculty Member';
-  const initial = fullName.charAt(0).toUpperCase() || 'F';
-  const facultyCode = teacher?.staff_code || 'Not assigned yet';
-  const designation = teacher?.designation || 'Faculty Member';
-  const department = teacher?.department || 'Department of Academics';
+    '—';
+  const initial = fullName !== '—' ? fullName.charAt(0).toUpperCase() : 'F';
+  const facultyCode = teacher?.staff_code || '—';
+  const designation = teacher?.designation || '—';
+  const department = teacher?.department || '—';
   const campus =
-    teacher?.institution_name || user?.institutionName || 'Alpha Edu Hub';
-  const email = teacher?.email || user?.email || 'Not specified';
-  const phone = teacher?.phone || 'Not specified';
-  const address = teacher?.address || 'Not specified in database';
+    teacher?.institution_name || user?.institutionName || '—';
+  const email = teacher?.email || user?.email || '—';
+  const phone = teacher?.phone || '—';
+  const address = teacher?.address || '—';
   const leaveBalance = leaveData?.leave_balance ?? teacher?.leave_balance;
   const salaryNet = payrollData?.salary_net ?? teacher?.salary_net;
 
@@ -370,12 +370,12 @@ export default function TeacherProfileScreen() {
                     <InfoRow
                       icon={<Phone size={15} color="#059669" />}
                       label="Alternate Phone"
-                      value={teacher?.alt_phone || 'Not specified in database'}
+                      value={teacher?.alt_phone || '—'}
                     />
                     <InfoRow
                       icon={<Phone size={15} color="#059669" />}
                       label="Emergency Contact"
-                      value={teacher?.emergency_contact || 'Not specified in database'}
+                      value={teacher?.emergency_contact || '—'}
                     />
                     <InfoRow
                       icon={<MapPin size={15} color="#059669" />}
@@ -404,18 +404,18 @@ export default function TeacherProfileScreen() {
                       value={
                         teacher?.academic_qualifications ||
                         teacher?.qualifications ||
-                        'Not specified in database'
+                        '—'
                       }
                     />
                     <InfoRow
                       icon={<CheckCircle2 size={15} color="#059669" />}
                       label="Blood Group"
-                      value={teacher?.blood_group || 'Not specified'}
+                      value={teacher?.blood_group || '—'}
                     />
                     <InfoRow
                       icon={<CheckCircle2 size={15} color="#059669" />}
                       label="Teaching Philosophy / Bio"
-                      value={teacher?.bio || 'Not specified in database'}
+                      value={teacher?.bio || '—'}
                       isLast
                     />
                   </View>
@@ -478,12 +478,12 @@ export default function TeacherProfileScreen() {
                     <InfoRow
                       icon={<GraduationCap size={15} color="#059669" />}
                       label="Assigned Homeroom"
-                      value={dashboard?.assignedHomeroom || 'Not assigned yet'}
+                      value={dashboard?.assignedHomeroom || 'Not assigned'}
                     />
                     <InfoRow
                       icon={<User size={15} color="#059669" />}
                       label="Employment Type"
-                      value="Institutional Faculty"
+                      value={teacher?.employment_type || 'Teacher'}
                       isLast
                     />
                   </View>
@@ -555,7 +555,11 @@ export default function TeacherProfileScreen() {
                         <View>
                           <Text style={styles.leaveBalanceLabel}>Remaining Annual Leave</Text>
                           <Text style={styles.leaveBalanceCount}>
-                            {leaveData?.quota?.total_remaining_days ?? leaveBalance ?? 0} Days Left
+                            {leaveData?.quota?.total_remaining_days !== undefined
+                              ? `${leaveData.quota.total_remaining_days} Days Left`
+                              : leaveBalance !== undefined
+                              ? `${leaveBalance} Days Left`
+                              : '—'}
                           </Text>
                         </View>
                         <Pressable
@@ -570,15 +574,30 @@ export default function TeacherProfileScreen() {
                       <View style={styles.infoTable}>
                         <InfoRow
                           label="Casual Leave (CL)"
-                          value={`${leaveData?.quota?.casual_leave_balance ?? 10} / ${leaveData?.quota?.casual_leave_quota ?? 12} Left`}
+                          value={
+                            leaveData?.quota?.casual_leave_balance !== undefined &&
+                            leaveData?.quota?.casual_leave_quota !== undefined
+                              ? `${leaveData.quota.casual_leave_balance} / ${leaveData.quota.casual_leave_quota} Left`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="Earned Leave (EL)"
-                          value={`${leaveData?.quota?.earned_leave_balance ?? 15} / ${leaveData?.quota?.earned_leave_quota ?? 15} Left`}
+                          value={
+                            leaveData?.quota?.earned_leave_balance !== undefined &&
+                            leaveData?.quota?.earned_leave_quota !== undefined
+                              ? `${leaveData.quota.earned_leave_balance} / ${leaveData.quota.earned_leave_quota} Left`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="Medical / Sick Leave (ML)"
-                          value={`${leaveData?.quota?.medical_leave_balance ?? 10} / ${leaveData?.quota?.medical_leave_quota ?? 10} Left`}
+                          value={
+                            leaveData?.quota?.medical_leave_balance !== undefined &&
+                            leaveData?.quota?.medical_leave_quota !== undefined
+                              ? `${leaveData.quota.medical_leave_balance} / ${leaveData.quota.medical_leave_quota} Left`
+                              : '—'
+                          }
                           isLast
                         />
                       </View>
@@ -645,21 +664,21 @@ export default function TeacherProfileScreen() {
 
               {expandedPill === 'salary' && (
                 <View style={styles.pillBody}>
-                  {salaryNet !== undefined || payrollData?.salary_net !== undefined || latestSlip !== undefined ? (
+                  {latestSlip || (payrollData?.salary_net !== undefined && payrollData.salary_net > 0) ? (
                     <>
                       <View style={styles.salaryOverviewCard}>
                         <Text style={styles.salaryMonthLabel}>
-                          Latest Billing Cycle ({latestSlip?.cycle || 'November 2026'})
+                          Latest Billing Cycle ({latestSlip?.cycle || '—'})
                         </Text>
                         <Text style={styles.salaryAmount}>
                           ₹ {(payrollData?.salary_net ?? salaryNet ?? latestSlip?.netSalary ?? 0).toLocaleString()}
                         </Text>
                         <Text style={styles.salaryStatus}>
-                          Status: {latestSlip?.paymentStatus || 'PAID'} • {latestSlip?.transactionRef || 'Bank Transfer'}
+                          Status: {latestSlip?.paymentStatus || '—'}{latestSlip?.transactionRef ? ` • ${latestSlip.transactionRef}` : ''}
                         </Text>
                         <Pressable
                           onPress={() =>
-                            Alert.alert('Payslip Download', `Downloading official payslip PDF for ${latestSlip?.cycle || 'November 2026'}...`)
+                            Alert.alert('Payslip Download', `Downloading official payslip PDF for ${latestSlip?.cycle || 'Statement'}...`)
                           }
                           style={styles.downloadSlipBtn}
                         >
@@ -672,31 +691,63 @@ export default function TeacherProfileScreen() {
                       <View style={styles.infoTable}>
                         <InfoRow
                           label="Gross Monthly Pay"
-                          value={`₹ ${(latestSlip?.grossSalary ?? payrollData?.teacher?.monthly_salary ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.grossSalary !== undefined
+                              ? `₹ ${latestSlip.grossSalary.toLocaleString()}`
+                              : payrollData?.teacher?.monthly_salary !== undefined
+                              ? `₹ ${payrollData.teacher.monthly_salary.toLocaleString()}`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="Basic Pay"
-                          value={`₹ ${(latestSlip?.basicPay ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.basicPay !== undefined
+                              ? `₹ ${latestSlip.basicPay.toLocaleString()}`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="House Rent Allowance (HRA)"
-                          value={`₹ ${(latestSlip?.hra ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.hra !== undefined
+                              ? `₹ ${latestSlip.hra.toLocaleString()}`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="Special Allowance"
-                          value={`₹ ${(latestSlip?.specialAllowance ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.specialAllowance !== undefined
+                              ? `₹ ${latestSlip.specialAllowance.toLocaleString()}`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="Provident Fund (PF)"
-                          value={`- ₹ ${(latestSlip?.pfDeduction ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.pfDeduction !== undefined
+                              ? `- ₹ ${latestSlip.pfDeduction.toLocaleString()}`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="TDS / Income Tax"
-                          value={`- ₹ ${(latestSlip?.taxDeduction ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.taxDeduction !== undefined
+                              ? `- ₹ ${latestSlip.taxDeduction.toLocaleString()}`
+                              : '—'
+                          }
                         />
                         <InfoRow
                           label="Net Disbursed Pay"
-                          value={`₹ ${(payrollData?.salary_net ?? salaryNet ?? latestSlip?.netSalary ?? 0).toLocaleString()}`}
+                          value={
+                            latestSlip?.netSalary !== undefined
+                              ? `₹ ${latestSlip.netSalary.toLocaleString()}`
+                              : payrollData?.salary_net !== undefined
+                              ? `₹ ${payrollData.salary_net.toLocaleString()}`
+                              : '—'
+                          }
                           isLast
                         />
                       </View>
