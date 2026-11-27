@@ -128,7 +128,7 @@ export default function TeacherEvaluationScreen() {
     {
       id: 'marks',
       title: 'Enter Marks',
-      subtitle: 'Input and submit student examination & test score registers',
+      subtitle: 'Submit exam & test scores',
       badge: 'GRADEBOOK',
       badgeBg: '#ECFDF5',
       badgeColor: '#059669',
@@ -137,7 +137,7 @@ export default function TeacherEvaluationScreen() {
     {
       id: 'exams',
       title: 'Exam Duties',
-      subtitle: 'Scheduled invigilation dates, examination halls & duty rosters',
+      subtitle: 'Set invigilation & duty rosters',
       badge: 'INVIGILATION',
       badgeBg: '#EFF6FF',
       badgeColor: '#2563EB',
@@ -146,7 +146,7 @@ export default function TeacherEvaluationScreen() {
     {
       id: 'pending',
       title: 'Pending Reviews',
-      subtitle: 'Evaluation queue, pending homework checks & grading backlog',
+      subtitle: 'Review evaluations & checks',
       badge: '0 OVERDUE',
       badgeBg: '#FEF3C7',
       badgeColor: '#D97706',
@@ -155,7 +155,7 @@ export default function TeacherEvaluationScreen() {
     {
       id: 'directory',
       title: 'Students Directory',
-      subtitle: 'Enrolled student roster, roll numbers, attendance rates & fees',
+      subtitle: 'View enrolled students',
       badge: `${students.length} ENROLLED`,
       badgeBg: '#ECFDF5',
       badgeColor: '#059669',
@@ -256,11 +256,14 @@ export default function TeacherEvaluationScreen() {
                 <View style={styles.heroIconBox}>
                   <Sparkles size={20} color="#059669" strokeWidth={2.2} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={styles.heroTextCol}>
                   <Text style={styles.heroTitle}>Assessment Operations Hub</Text>
                   <Text style={styles.heroSubtitle}>
-                    Choose an evaluation operation below to record marks, view duty rosters, or inspect student records.
+                    Manage marks, schedules & student records
                   </Text>
+                </View>
+                <View style={styles.arrowCircle}>
+                  <ChevronRight size={14} color="#059669" strokeWidth={2.5} />
                 </View>
               </View>
 
@@ -285,11 +288,11 @@ export default function TeacherEvaluationScreen() {
 
             {/* Section Header */}
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Select Operation</Text>
+              <Text style={styles.sectionTitle}>Operations</Text>
               <Text style={styles.sectionMeta}>{OPERATION_CARDS.length} Tools</Text>
             </View>
 
-            {/* Rich Operations Cards on Body */}
+            {/* Sleek Horizontal Operations Cards on Body */}
             <View style={styles.operationsList}>
               {OPERATION_CARDS.map((op) => (
                 <Pressable
@@ -301,40 +304,34 @@ export default function TeacherEvaluationScreen() {
                   ]}
                   accessibilityLabel={op.title}
                 >
-                  <View style={styles.operationCardTop}>
+                  <View
+                    style={[
+                      styles.operationIconBox,
+                      { backgroundColor: op.badgeBg },
+                    ]}
+                  >
+                    {renderOperationIcon(op.id)}
+                  </View>
+                  <View style={styles.opTextCol}>
+                    <Text style={styles.operationTitle}>{op.title}</Text>
+                    <Text style={styles.operationSubtitle}>{op.subtitle}</Text>
+                  </View>
+                  <View style={styles.opRightCol}>
                     <View
                       style={[
-                        styles.operationIconBox,
+                        styles.opBadge,
                         { backgroundColor: op.badgeBg },
                       ]}
                     >
-                      {renderOperationIcon(op.id)}
+                      <Text
+                        style={[
+                          styles.opBadgeText,
+                          { color: op.badgeColor },
+                        ]}
+                      >
+                        {op.badge}
+                      </Text>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.opTitleRow}>
-                        <Text style={styles.operationTitle}>{op.title}</Text>
-                        <View
-                          style={[
-                            styles.opBadge,
-                            { backgroundColor: op.badgeBg },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.opBadgeText,
-                              { color: op.badgeColor },
-                            ]}
-                          >
-                            {op.badge}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.operationSubtitle}>{op.subtitle}</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.operationCardFooter}>
-                    <Text style={styles.operationActionText}>{op.actionText}</Text>
                     <View style={styles.arrowCircle}>
                       <ChevronRight size={14} color="#059669" strokeWidth={2.5} />
                     </View>
@@ -590,33 +587,36 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   hubContainer: {
-    gap: 16,
+    gap: 14,
   },
   heroOverviewCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#EDF2F7',
     padding: 18,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.03,
     shadowRadius: 8,
     elevation: 2,
   },
   heroTopRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'center',
   },
   heroIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
+  },
+  heroTextCol: {
+    flex: 1,
+    marginLeft: 14,
+    marginRight: 8,
   },
   heroTitle: {
     fontSize: 16.5,
@@ -624,17 +624,16 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   heroSubtitle: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: '#64748B',
-    marginTop: 4,
-    lineHeight: 17,
+    marginTop: 2,
   },
   heroStatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    marginTop: 16,
-    paddingTop: 14,
+    marginTop: 18,
+    paddingTop: 16,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
@@ -643,15 +642,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   heroStatVal: {
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '800',
     color: '#059669',
   },
   heroStatLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     color: '#64748B',
-    marginTop: 2,
+    marginTop: 3,
   },
   heroStatDivider: {
     width: 1,
@@ -662,16 +661,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 4,
+    marginTop: 8,
+    paddingHorizontal: 2,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0F172A',
   },
   sectionMeta: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 12.5,
+    fontWeight: '700',
     color: '#059669',
   },
   operationsList: {
@@ -679,76 +679,64 @@ const styles = StyleSheet.create({
   },
   operationCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
+    borderColor: '#EDF2F7',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1.5,
   },
   operationCardPressed: {
     opacity: 0.88,
     transform: [{ scale: 0.99 }],
   },
-  operationCardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-  },
   operationIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  opTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  opTextCol: {
+    flex: 1,
+    marginLeft: 14,
+    marginRight: 8,
   },
   operationTitle: {
-    fontSize: 16.5,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
-  },
-  opBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  opBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.4,
   },
   operationSubtitle: {
     fontSize: 12.5,
     color: '#64748B',
-    marginTop: 4,
-    lineHeight: 17,
+    marginTop: 2,
   },
-  operationCardFooter: {
+  opRightCol: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F8FAFC',
+    gap: 8,
   },
-  operationActionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#059669',
+  opBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+  },
+  opBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   arrowCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
