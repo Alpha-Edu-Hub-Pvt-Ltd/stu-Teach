@@ -583,16 +583,6 @@ export default function TeacherHomeScreen() {
 
         {/* Quick Actions 3x3 Grid */}
         <View style={styles.cardContainer}>
-          <View style={styles.dailyOpsTitleRow}>
-            <View style={styles.dailyOpsTitleCol}>
-              <Text style={styles.dailyOpsHeadline}>Daily Operations</Text>
-              <Text style={styles.dailyOpsSubtitle}>Classroom & faculty quick access</Text>
-            </View>
-            <View style={styles.dailyOpsBadge}>
-              <Text style={styles.dailyOpsBadgeText}>{quickActions.length} Tools</Text>
-            </View>
-          </View>
-
           <View style={styles.gridContainer}>
             {quickActions.map((action) => (
               <View key={action.key} style={styles.gridItem}>
@@ -936,7 +926,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     marginTop: 10,
-    marginBottom: 8,
+    marginBottom: 2,
   },
   bannerDot: {
     width: 6,
@@ -971,65 +961,31 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#059669',
   },
-  dailyOpsTitleRow: {
-    marginTop: 20,
-    marginBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  dailyOpsTitleCol: {
-    flex: 1,
-  },
-  dailyOpsHeadline: {
-    fontSize: 16.5,
-    fontWeight: '600',
-    color: '#1E293B',
-    letterSpacing: -0.2,
-  },
-  dailyOpsSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '400',
-    marginTop: 2,
-  },
-  dailyOpsBadge: {
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#D1FAE5',
-  },
-  dailyOpsBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#059669',
-  },
   gridContainer: {
+    marginTop: 10,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 10,
+    rowGap: 12,
   },
   gridItem: {
-    width: '31.8%',
-    borderRadius: 22,
+    width: '31.5%',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#EDF2F7',
+    borderColor: '#F1F5F9',
     backgroundColor: '#FFFFFF',
-    shadowColor: '#0F172A',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.035,
-    shadowRadius: 6,
-    elevation: 1.5,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
     overflow: 'hidden',
   },
   gridPressable: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 14,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
     width: '100%',
   },
   badge: {
@@ -1051,20 +1007,19 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   gridIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
     backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
   },
   gridLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#334155',
+    marginTop: 8,
     textAlign: 'center',
-    letterSpacing: -0.1,
   },
   classesListContainer: {
     marginTop: 10,
