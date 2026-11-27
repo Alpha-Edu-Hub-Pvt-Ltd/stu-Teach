@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  FlatList,
+  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -67,12 +68,109 @@ export default function TeacherStudentsScreen() {
       (s.class_grade || '').toLowerCase().includes(q)
   );
 
-  const handleContactStudent = (name: string, code: string) => {
+  const handleContactStudent = useCallback((name: string, code: string) => {
     Alert.alert(
       'Guardian Contact',
       `Student: ${name} (${code})\nContact: guardian@institution.edu\nPhone: +91 98765 43210`
     );
-  };
+  }, []);
+
+  const renderStudentItem = useCallback(
+    ({ item: st }: { item: (typeof students)[0] }) => (
+      <View style={styles.studentCard}>
+        <View style={styles.studentTopRow}>
+          <View style={styles.avatarBox}>
+            <Text style={styles.avatarText}>
+              {st.full_name ? st.full_name.charAt(0).toUpperCase() : 'S'}
+            </Text>
+          </View>
+
+          <View style={styles.studentInfoCol}>
+            <Text style={styles.studentName} numberOfLines={1}>
+              {st.full_name}
+            </Text>
+            <Text style={styles.studentMeta}>
+              ID: {st.student_code} • Roll {st.roll_number || '—'}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => handleContactStudent(st.full_name, st.student_code)}
+            style={styles.contactBtn}
+            accessibilityLabel="Contact guardian"
+          >
+            <Phone size={15} color="#059669" strokeWidth={2.2} />
+          </Pressable>
+        </View>
+
+        <View style={styles.studentFooter}>
+          <View style={styles.footerClassBadge}>
+            <GraduationCap size={13} color="#475569" />
+            <Text style={styles.footerClassText}>
+              Class {st.class_grade || '—'} {st.section ? `(${st.section})` : ''}
+            </Text>
+          </View>
+
+          <View style={styles.attendanceRateBadge}>
+            <UserCheck size={12} color="#059669" strokeWidth={2.5} />
+            <Text style={styles.attendanceRateText}>
+              {st.attendance_percentage || '95%'} Attendance
+            </Text>
+          </View>
+        </View>
+      </View>
+    ),
+    [handleContactStudent]
+  );
+
+  const keyExtractor = useCallback((item: (typeof students)[0]) => item.id, []);
+
+  const ListHeader = useMemo(
+    () => (
+      <View>
+        {/* Search Bar */}
+        <View style={styles.searchBar}>
+          <Search size={18} color="#94A3B8" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search students by name or code..."
+            placeholderTextColor="#94A3B8"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+        </View>
+
+        {/* Directory List */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Enrolled Students</Text>
+          <Text style={styles.sectionMeta}>{filteredStudents.length} Matching</Text>
+        </View>
+      </View>
+    ),
+    [filteredStudents.length, searchQuery]
+  );
+
+  const ListEmpty = useMemo(() => {
+    if (dashboardQuery.isLoading) {
+      return (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="small" color="#059669" />
+          <Text style={styles.loadingText}>Loading enrolled students...</Text>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.emptyContainer}>
+        <Users size={38} color="#94A3B8" />
+        <Text style={styles.emptyTitle}>No Students Found</Text>
+        <Text style={styles.emptyDesc}>
+          {searchQuery.trim()
+            ? `No students matching "${searchQuery}".`
+            : 'No students currently enrolled in your allocated sections.'}
+        </Text>
+      </View>
+    );
+  }, [dashboardQuery.isLoading, searchQuery]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -100,101 +198,27 @@ export default function TeacherStudentsScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={dashboardQuery.isLoading ? [] : filteredStudents}
+        renderItem={renderStudentItem}
+        keyExtractor={keyExtractor}
+        ListHeaderComponent={ListHeader}
+        ListEmptyComponent={ListEmpty}
+        ListFooterComponent={<View style={{ height: 110 }} />}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={dashboardQuery.isRefetching}
             onRefresh={() => void dashboardQuery.refetch()}
           />
         }
-      >
-        {/* Search Bar */}
-        <View style={styles.searchBar}>
-          <Search size={18} color="#94A3B8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search students by name or code..."
-            placeholderTextColor="#94A3B8"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
-
-        {/* Directory List */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Enrolled Students</Text>
-          <Text style={styles.sectionMeta}>{filteredStudents.length} Matching</Text>
-        </View>
-
-        {dashboardQuery.isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="small" color="#059669" />
-            <Text style={styles.loadingText}>Loading enrolled students...</Text>
-          </View>
-        ) : filteredStudents.length > 0 ? (
-          <View style={styles.studentsList}>
-            {filteredStudents.map((st) => (
-              <View key={st.id} style={styles.studentCard}>
-                <View style={styles.studentTopRow}>
-                  <View style={styles.avatarBox}>
-                    <Text style={styles.avatarText}>
-                      {st.full_name ? st.full_name.charAt(0).toUpperCase() : 'S'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.studentInfoCol}>
-                    <Text style={styles.studentName} numberOfLines={1}>
-                      {st.full_name}
-                    </Text>
-                    <Text style={styles.studentMeta}>
-                      ID: {st.student_code} • Roll {st.roll_number || '—'}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => handleContactStudent(st.full_name, st.student_code)}
-                    style={styles.contactBtn}
-                    accessibilityLabel="Contact guardian"
-                  >
-                    <Phone size={15} color="#059669" strokeWidth={2.2} />
-                  </Pressable>
-                </View>
-
-                <View style={styles.studentFooter}>
-                  <View style={styles.footerClassBadge}>
-                    <GraduationCap size={13} color="#475569" />
-                    <Text style={styles.footerClassText}>
-                      Class {st.class_grade || '—'} {st.section ? `(${st.section})` : ''}
-                    </Text>
-                  </View>
-
-                  <View style={styles.attendanceRateBadge}>
-                    <UserCheck size={12} color="#059669" strokeWidth={2.5} />
-                    <Text style={styles.attendanceRateText}>
-                      {st.attendance_percentage || '95%'} Attendance
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <View style={styles.emptyContainer}>
-            <Users size={38} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No Students Found</Text>
-            <Text style={styles.emptyDesc}>
-              {searchQuery.trim()
-                ? `No students matching "${searchQuery}".`
-                : 'No students currently enrolled in your allocated sections.'}
-            </Text>
-          </View>
-        )}
-
-        <View style={{ height: 110 }} />
-      </ScrollView>
+      />
     </SafeAreaView>
   );
 }

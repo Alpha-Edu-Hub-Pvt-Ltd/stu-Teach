@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   NativeScrollEvent,
@@ -212,71 +212,77 @@ export default function TeacherHomeScreen() {
   const attendanceRate = dashboard?.stats?.attendanceRate || 'Yet to mark';
   const pendingCount = dashboard?.stats?.pendingEvaluationsCount ?? 0;
 
-  const quickActions: QuickActionItem[] = [
-    {
-      key: 'home-class',
-      label: 'Home Class',
-      icon: <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'home-class',
-    },
-    {
-      key: 'new-assignment',
-      label: 'New Task',
-      icon: <FilePlus2 size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'assignments',
-    },
-    {
-      key: 'enter-marks',
-      label: 'Enter Marks',
-      icon: <Award size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'enter-marks',
-    },
-    {
-      key: 'study-materials',
-      label: 'Materials',
-      icon: <BookOpen size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'materials',
-    },
-    {
-      key: 'broadcast',
-      label: 'Broadcast',
-      badge: notices.length > 0 ? notices.length : undefined,
-      icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'academic',
-    },
-    {
-      key: 'assigned-classes',
-      label: 'Assigned Classes',
-      icon: <GraduationCap size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'assigned-classes',
-    },
-    {
-      key: 'leave',
-      label: 'Apply Leave',
-      icon: <CalendarX2 size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'leave',
-    },
-    {
-      key: 'salary',
-      label: 'Salary & Slip',
-      icon: <Receipt size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'salary',
-    },
-    {
-      key: 'timetable',
-      label: 'Timetable',
-      icon: <Clock size={22} color="#059669" strokeWidth={2.2} />,
-      target: 'timetable',
-    },
-  ];
+  const quickActions = useMemo<QuickActionItem[]>(
+    () => [
+      {
+        key: 'home-class',
+        label: 'Home Class',
+        icon: <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'home-class',
+      },
+      {
+        key: 'new-assignment',
+        label: 'New Task',
+        icon: <FilePlus2 size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'assignments',
+      },
+      {
+        key: 'enter-marks',
+        label: 'Enter Marks',
+        icon: <Award size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'enter-marks',
+      },
+      {
+        key: 'study-materials',
+        label: 'Materials',
+        icon: <BookOpen size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'materials',
+      },
+      {
+        key: 'broadcast',
+        label: 'Broadcast',
+        badge: notices.length > 0 ? notices.length : undefined,
+        icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'academic',
+      },
+      {
+        key: 'assigned-classes',
+        label: 'Assigned Classes',
+        icon: <GraduationCap size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'assigned-classes',
+      },
+      {
+        key: 'leave',
+        label: 'Apply Leave',
+        icon: <CalendarX2 size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'leave',
+      },
+      {
+        key: 'salary',
+        label: 'Salary & Slip',
+        icon: <Receipt size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'salary',
+      },
+      {
+        key: 'timetable',
+        label: 'Timetable',
+        icon: <Clock size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'timetable',
+      },
+    ],
+    [notices.length]
+  );
 
-  const handleQuickAction = (target: TeacherRoute) => {
-    if (['home', 'academic', 'evaluation', 'profile'].includes(target)) {
-      router.navigate(`/(teacher)/(tabs)/${target}` as never);
-    } else {
-      router.push(`/(teacher)/${target}` as never);
-    }
-  };
+  const handleQuickAction = useCallback(
+    (target: TeacherRoute) => {
+      if (['home', 'academic', 'evaluation', 'profile'].includes(target)) {
+        router.navigate(`/(teacher)/(tabs)/${target}` as never);
+      } else {
+        router.push(`/(teacher)/${target}` as never);
+      }
+    },
+    [router]
+  );
 
   return (
     <View style={styles.container}>

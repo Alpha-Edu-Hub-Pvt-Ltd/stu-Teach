@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   NativeScrollEvent,
@@ -150,7 +150,7 @@ export default function StudentHomeScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
-  const handleQuickAction = (target: QuickActionItem['target']) => {
+  const handleQuickAction = useCallback((target: QuickActionItem['target']) => {
     if (target === 'notices') {
       scrollRef.current?.scrollTo({
         y: Math.max(noticesYRef.current - 12, 0),
@@ -159,7 +159,7 @@ export default function StudentHomeScreen() {
       return;
     }
     router.push(`/(student)/${target}`);
-  };
+  }, []);
 
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
@@ -202,64 +202,67 @@ export default function StudentHomeScreen() {
   const pendingTasksCount = student?.remarks?.length ?? 0;
   const feeStatusLabel = formatFeeStatus(student?.fee_status);
 
-  const quickActions: QuickActionItem[] = [
-    {
-      key: 'attendance',
-      label: 'Attendance',
-      icon: <ClipboardCheck size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'academic',
-    },
-    {
-      key: 'assignments',
-      label: 'Assignments',
-      badge: pendingTasksCount > 0 ? pendingTasksCount : undefined,
-      icon: <FileText size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'academic',
-    },
-    {
-      key: 'results',
-      label: 'Results',
-      icon: <BarChart2 size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'examination',
-    },
-    {
-      key: 'exams',
-      label: 'Exams',
-      icon: <Pencil size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'examination',
-    },
-    {
-      key: 'timetable',
-      label: 'Timetable',
-      icon: <Calendar size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'academic',
-    },
-    {
-      key: 'fees',
-      label: 'Fees',
-      icon: <IndianRupee size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'profile',
-    },
-    {
-      key: 'notices',
-      label: 'Notices',
-      badge: notices.length > 0 ? notices.length : undefined,
-      icon: <Megaphone size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'notices',
-    },
-    {
-      key: 'leave',
-      label: 'Leave',
-      icon: <DoorOpen size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'academic',
-    },
-    {
-      key: 'profile',
-      label: 'Profile',
-      icon: <User size={22} color="#1D6FE8" strokeWidth={2} />,
-      target: 'profile',
-    },
-  ];
+  const quickActions = useMemo<QuickActionItem[]>(
+    () => [
+      {
+        key: 'attendance',
+        label: 'Attendance',
+        icon: <ClipboardCheck size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'academic',
+      },
+      {
+        key: 'assignments',
+        label: 'Assignments',
+        badge: pendingTasksCount > 0 ? pendingTasksCount : undefined,
+        icon: <FileText size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'academic',
+      },
+      {
+        key: 'results',
+        label: 'Results',
+        icon: <BarChart2 size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'examination',
+      },
+      {
+        key: 'exams',
+        label: 'Exams',
+        icon: <Pencil size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'examination',
+      },
+      {
+        key: 'timetable',
+        label: 'Timetable',
+        icon: <Calendar size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'academic',
+      },
+      {
+        key: 'fees',
+        label: 'Fees',
+        icon: <IndianRupee size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'profile',
+      },
+      {
+        key: 'notices',
+        label: 'Notices',
+        badge: notices.length > 0 ? notices.length : undefined,
+        icon: <Megaphone size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'notices',
+      },
+      {
+        key: 'leave',
+        label: 'Leave',
+        icon: <DoorOpen size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'academic',
+      },
+      {
+        key: 'profile',
+        label: 'Profile',
+        icon: <User size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'profile',
+      },
+    ],
+    [notices.length, pendingTasksCount]
+  );
 
   return (
     <View style={styles.container}>
