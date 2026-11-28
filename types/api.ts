@@ -315,6 +315,14 @@ export interface TeacherStudentSummary {
   roll_number: string;
   attendance_percentage: string;
   fee_status: string;
+  dob?: string;
+  gender?: string;
+  blood_group?: string;
+  parent_name?: string;
+  parent_phone?: string;
+  parent_email?: string;
+  emergency_contact?: string;
+  address?: string;
 }
 
 export interface TeacherDashboardResponse {

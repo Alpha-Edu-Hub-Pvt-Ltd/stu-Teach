@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,8 +18,13 @@ import {
   ArrowLeft,
   BookOpen,
   Calendar,
+  CheckCircle2,
+  ChevronRight,
   Clock,
+  FileText,
+  GraduationCap,
   MapPin,
+  X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
@@ -29,25 +36,34 @@ export default function TeacherTimetableScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [selectedDay, setSelectedDay] = useState('Monday');
+  const [selectedSlot, setSelectedSlot] = useState<FacultyTimetableSlot | null>(null);
 
   const handleBack = useCallback(() => {
+    if (selectedSlot) {
+      setSelectedSlot(null);
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(teacher)/(tabs)/home');
     }
-  }, [router]);
+  }, [router, selectedSlot]);
 
   // Handle hardware back press on Android
   useEffect(() => {
     const onBackPress = () => {
+      if (selectedSlot) {
+        setSelectedSlot(null);
+        return true;
+      }
       handleBack();
       return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [handleBack]);
+  }, [handleBack, selectedSlot]);
 
   const facultyTimetableQuery = useQuery({
     queryKey: ['teacher-timetable', user?.userId, selectedDay],
@@ -144,7 +160,12 @@ export default function TeacherTimetableScreen() {
         ) : facultySlots.length > 0 ? (
           <View style={styles.slotsList}>
             {facultySlots.map((slot, idx) => (
-              <View key={slot.id || `${slot.subject}-${slot.periodNumber}-${idx}`} style={styles.slotCard}>
+              <TouchableOpacity
+                key={slot.id || `${slot.subject}-${slot.periodNumber}-${idx}`}
+                style={styles.slotCard}
+                activeOpacity={0.75}
+                onPress={() => setSelectedSlot(slot)}
+              >
                 <View style={styles.slotTimeRow}>
                   <View style={styles.timeTag}>
                     <Clock size={13} color="#059669" strokeWidth={2.2} />
@@ -155,11 +176,14 @@ export default function TeacherTimetableScreen() {
                           : `Period ${slot.periodNumber}`)}
                     </Text>
                   </View>
-                  <View style={styles.roomTag}>
-                    <MapPin size={12} color="#64748B" />
-                    <Text style={styles.roomTagText}>
-                      {slot.room || '—'}
-                    </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={styles.roomTag}>
+                      <MapPin size={12} color="#64748B" />
+                      <Text style={styles.roomTagText}>
+                        {slot.room || '—'}
+                      </Text>
+                    </View>
+                    <ChevronRight size={14} color="#94A3B8" />
                   </View>
                 </View>
 
@@ -174,7 +198,7 @@ export default function TeacherTimetableScreen() {
                     </Text>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         ) : (
@@ -189,6 +213,129 @@ export default function TeacherTimetableScreen() {
 
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      {/* Lecture Period Dossier Modal */}
+      <Modal
+        visible={Boolean(selectedSlot)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedSlot(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalBackdropPressable}
+            onPress={() => setSelectedSlot(null)}
+          />
+          <View style={styles.modalSheetContainer}>
+            <View style={styles.modalHandle} />
+
+            <View style={styles.dossierHeaderRow}>
+              <View style={styles.dossierIconBox}>
+                <BookOpen size={22} color="#059669" strokeWidth={2.4} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dossierTitle}>{selectedSlot?.subject || 'Lecture Period'}</Text>
+                <Text style={styles.dossierSubtitle}>
+                  {selectedSlot?.day || selectedDay} • Period {selectedSlot?.periodNumber || 1}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setSelectedSlot(null)}
+                style={styles.dossierCloseBtn}
+                hitSlop={10}
+              >
+                <X size={18} color="#64748B" strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.dossierScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
+            >
+              {/* Metrics */}
+              <View style={styles.dossierMetricsCard}>
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>TIMING</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedSlot?.timeRange ||
+                      (selectedSlot?.startTime && selectedSlot?.endTime
+                        ? `${selectedSlot.startTime} - ${selectedSlot.endTime}`
+                        : 'Scheduled')}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>ROOM</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedSlot?.room || '—'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>CLASS</Text>
+                  <Text style={[styles.dossierMetricVal, { color: '#059669' }]}>
+                    {selectedSlot?.classTitle || '—'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Lesson & Syllabus Checklist */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Session Agenda & Topic Tracker</Text>
+                <View style={styles.agendaItem}>
+                  <CheckCircle2 size={15} color="#059669" />
+                  <Text style={styles.agendaText}>Curriculum topic delivery & lecture notes</Text>
+                </View>
+                <View style={styles.agendaItem}>
+                  <CheckCircle2 size={15} color="#059669" />
+                  <Text style={styles.agendaText}>Student engagement & interactive Q&A</Text>
+                </View>
+                <View style={[styles.agendaItem, { borderBottomWidth: 0 }]}>
+                  <CheckCircle2 size={15} color="#059669" />
+                  <Text style={styles.agendaText}>Homework assignment / classroom assessment</Text>
+                </View>
+              </View>
+
+              {/* Quick Institutional Actions */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Related Institutional Tools</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setSelectedSlot(null);
+                    router.push('/(teacher)/assigned-classes');
+                  }}
+                  style={styles.quickToolLink}
+                >
+                  <GraduationCap size={16} color="#059669" />
+                  <Text style={styles.quickToolLinkText}>Inspect Enrolled Class Roster</Text>
+                  <ChevronRight size={14} color="#94A3B8" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setSelectedSlot(null);
+                    router.push('/(teacher)/materials');
+                  }}
+                  style={[styles.quickToolLink, { borderBottomWidth: 0 }]}
+                >
+                  <FileText size={16} color="#059669" />
+                  <Text style={styles.quickToolLinkText}>Distribute Study Material</Text>
+                  <ChevronRight size={14} color="#94A3B8" />
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setSelectedSlot(null)}
+              style={styles.dossierPrimaryBtn}
+            >
+              <Text style={styles.dossierPrimaryBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -402,5 +549,162 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
     maxWidth: 280,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalBackdropPressable: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 12,
+    paddingBottom: 32,
+    paddingHorizontal: 20,
+    maxHeight: '85%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 20,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  dossierHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dossierIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dossierTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  dossierCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dossierScroll: {
+    marginTop: 16,
+    marginBottom: 12,
+  },
+  dossierMetricsCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+  },
+  dossierMetricItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  dossierMetricLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+  dossierMetricVal: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierMetricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#E2E8F0',
+  },
+  dossierSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  dossierSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 12,
+  },
+  agendaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  agendaText: {
+    fontSize: 12.5,
+    color: '#334155',
+    flex: 1,
+  },
+  quickToolLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  quickToolLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+    flex: 1,
+  },
+  dossierPrimaryBtn: {
+    backgroundColor: '#059669',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  dossierPrimaryBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

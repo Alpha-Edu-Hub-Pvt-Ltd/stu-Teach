@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +18,9 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
+  ChevronRight,
   Download,
   FileText,
   Plus,
@@ -33,6 +36,9 @@ export default function TeacherMaterialsScreen() {
   const queryClient = useQueryClient();
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [uploadStep, setUploadStep] = useState<1 | 2>(1);
+  const [selectedMaterial, setSelectedMaterial] = useState<any>(null);
+
   const [materialTitle, setMaterialTitle] = useState('');
   const [materialDescription, setMaterialDescription] = useState('');
   const [materialSubject, setMaterialSubject] = useState('');
@@ -40,17 +46,29 @@ export default function TeacherMaterialsScreen() {
   const [materialSection, setMaterialSection] = useState('');
 
   const handleBack = useCallback(() => {
+    if (selectedMaterial) {
+      setSelectedMaterial(null);
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(teacher)/(tabs)/home');
     }
-  }, [router]);
+  }, [router, selectedMaterial]);
 
   // Handle hardware back press on Android
   useEffect(() => {
     const onBackPress = () => {
+      if (selectedMaterial) {
+        setSelectedMaterial(null);
+        return true;
+      }
       if (isUploadModalOpen) {
+        if (uploadStep === 2) {
+          setUploadStep(1);
+          return true;
+        }
         setIsUploadModalOpen(false);
         return true;
       }
@@ -60,7 +78,7 @@ export default function TeacherMaterialsScreen() {
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [handleBack, isUploadModalOpen]);
+  }, [handleBack, isUploadModalOpen, selectedMaterial, uploadStep]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -212,7 +230,12 @@ export default function TeacherMaterialsScreen() {
         ) : materials.length > 0 ? (
           <View style={styles.materialsList}>
             {materials.map((mat, idx) => (
-              <View key={mat.id || `mat-${idx}`} style={styles.materialCard}>
+              <TouchableOpacity
+                key={mat.id || `mat-${idx}`}
+                style={styles.materialCard}
+                activeOpacity={0.75}
+                onPress={() => setSelectedMaterial(mat)}
+              >
                 <View style={styles.matTopRow}>
                   <View style={styles.matIconBox}>
                     <FileText size={18} color="#059669" strokeWidth={2.2} />
@@ -226,13 +249,19 @@ export default function TeacherMaterialsScreen() {
                       {mat.section ? `(${mat.section})` : ''}
                     </Text>
                   </View>
-                  <Pressable
-                    onPress={() => handleDownload(mat.title)}
-                    style={styles.downloadIconBtn}
-                    accessibilityLabel="Download material"
-                  >
-                    <Download size={16} color="#059669" strokeWidth={2.2} />
-                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        handleDownload(mat.title);
+                      }}
+                      style={styles.downloadIconBtn}
+                      accessibilityLabel="Download material"
+                    >
+                      <Download size={16} color="#059669" strokeWidth={2.2} />
+                    </Pressable>
+                    <ChevronRight size={14} color="#94A3B8" />
+                  </View>
                 </View>
 
                 {Boolean(mat.description) && (
@@ -251,7 +280,7 @@ export default function TeacherMaterialsScreen() {
                     <Text style={styles.matBadgeText}>COURSEWARE</Text>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         ) : (
@@ -274,76 +303,260 @@ export default function TeacherMaterialsScreen() {
         <View style={{ height: 110 }} />
       </ScrollView>
 
-      {/* Upload Material Modal */}
+      {/* 2-Step Upload Material Modal */}
       <Modal visible={isUploadModalOpen} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <View>
                 <Text style={styles.modalTitle}>Upload Study Material</Text>
-                <Text style={styles.modalSubtitle}>Share documents with assigned classes</Text>
+                <Text style={styles.modalSubtitle}>
+                  Step {uploadStep} of 2: {uploadStep === 1 ? 'Document Details' : 'Target Class & Review'}
+                </Text>
               </View>
-              <Pressable onPress={() => setIsUploadModalOpen(false)}>
+              <Pressable
+                onPress={() => {
+                  setIsUploadModalOpen(false);
+                  setUploadStep(1);
+                }}
+              >
                 <X size={20} color="#64748B" />
               </Pressable>
             </View>
 
-            <View style={styles.modalForm}>
-              <Text style={styles.inputLabel}>Document Title *</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g. Thermodynamics Chapter 3 Notes"
-                value={materialTitle}
-                onChangeText={setMaterialTitle}
-              />
+            {uploadStep === 1 ? (
+              <View style={styles.modalForm}>
+                <Text style={styles.inputLabel}>Document Title *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="e.g. Thermodynamics Chapter 3 Notes"
+                  value={materialTitle}
+                  onChangeText={setMaterialTitle}
+                />
 
-              <Text style={styles.inputLabel}>Description / Instructions</Text>
-              <TextInput
-                style={[styles.textInput, { height: 60, textAlignVertical: 'top' }]}
-                placeholder="Brief summary of file contents..."
-                multiline
-                value={materialDescription}
-                onChangeText={setMaterialDescription}
-              />
+                <Text style={styles.inputLabel}>Subject</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="e.g. Physics"
+                  value={materialSubject}
+                  onChangeText={setMaterialSubject}
+                />
 
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Subject</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. Physics"
-                    value={materialSubject}
-                    onChangeText={setMaterialSubject}
-                  />
+                <Text style={styles.inputLabel}>Description / Instructions</Text>
+                <TextInput
+                  style={[styles.textInput, { height: 60, textAlignVertical: 'top' }]}
+                  placeholder="Brief summary of file contents..."
+                  multiline
+                  value={materialDescription}
+                  onChangeText={setMaterialDescription}
+                />
+
+                <Pressable
+                  onPress={() => {
+                    if (!materialTitle.trim()) {
+                      Alert.alert('Required Field', 'Please enter a document title.');
+                      return;
+                    }
+                    setUploadStep(2);
+                  }}
+                  style={styles.submitBtn}
+                >
+                  <Text style={styles.submitBtnText}>Next: Choose Class</Text>
+                  <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.2} />
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.modalForm}>
+                <Text style={styles.inputLabel}>Target Class Allocation</Text>
+                {classes.length > 0 && (
+                  <View style={styles.classPillRow}>
+                    {classes.map((cls, idx) => (
+                      <TouchableOpacity
+                        key={`${cls.name}-${idx}`}
+                        onPress={() => {
+                          setMaterialClass(cls.name);
+                          setMaterialSection(cls.section || 'A');
+                          if (!materialSubject) setMaterialSubject(cls.subject);
+                        }}
+                        style={[
+                          styles.classPill,
+                          materialClass === cls.name && styles.classPillActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.classPillText,
+                            materialClass === cls.name && styles.classPillTextActive,
+                          ]}
+                        >
+                          {cls.name}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+
+                <View style={styles.formRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.inputLabel}>Class / Grade</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. 10"
+                      value={materialClass}
+                      onChangeText={setMaterialClass}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.inputLabel}>Section</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. A"
+                      value={materialSection}
+                      onChangeText={setMaterialSection}
+                    />
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Class / Grade</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. 10"
-                    value={materialClass}
-                    onChangeText={setMaterialClass}
-                  />
+
+                <View style={styles.step2Actions}>
+                  <Pressable
+                    onPress={() => setUploadStep(1)}
+                    style={styles.stepBackBtn}
+                  >
+                    <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
+                    <Text style={styles.stepBackBtnText}>Back</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleUpload}
+                    disabled={uploadMaterialMutation.isPending}
+                    style={[
+                      styles.stepSubmitBtn,
+                      uploadMaterialMutation.isPending && styles.btnDisabled,
+                    ]}
+                  >
+                    {uploadMaterialMutation.isPending ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <UploadCloud size={16} color="#FFFFFF" strokeWidth={2.2} />
+                        <Text style={styles.stepSubmitBtnText}>Publish Material</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Material Document Viewer & Metadata Dossier Modal */}
+      <Modal
+        visible={Boolean(selectedMaterial)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedMaterial(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalBackdropPressable}
+            onPress={() => setSelectedMaterial(null)}
+          />
+          <View style={styles.modalSheetContainer}>
+            <View style={styles.modalHandle} />
+
+            <View style={styles.dossierHeaderRow}>
+              <View style={styles.dossierIconBox}>
+                <FileText size={22} color="#059669" strokeWidth={2.4} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dossierTitle}>{selectedMaterial?.title || 'Course Material'}</Text>
+                <Text style={styles.dossierSubtitle}>
+                  {selectedMaterial?.subject || 'General'} • Class {selectedMaterial?.classGrade || '—'}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setSelectedMaterial(null)}
+                style={styles.dossierCloseBtn}
+                hitSlop={10}
+              >
+                <X size={18} color="#64748B" strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.dossierScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
+            >
+              {/* Metrics */}
+              <View style={styles.dossierMetricsCard}>
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>SUBJECT</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedMaterial?.subject || 'All'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>TARGET</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    Class {selectedMaterial?.classGrade || '—'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>TYPE</Text>
+                  <Text style={[styles.dossierMetricVal, { color: '#059669' }]}>
+                    PDF Document
+                  </Text>
                 </View>
               </View>
 
-              <Pressable
-                onPress={handleUpload}
-                disabled={uploadMaterialMutation.isPending}
-                style={[
-                  styles.submitBtn,
-                  uploadMaterialMutation.isPending && styles.btnDisabled,
-                ]}
+              {/* Description */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Document Overview</Text>
+                <Text style={styles.dossierBodyText}>
+                  {selectedMaterial?.description ||
+                    'Institutional study notes and syllabus courseware provided for student academic progression.'}
+                </Text>
+              </View>
+
+              {/* Storage Info */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Cloud Repository Records</Text>
+                <View style={styles.dossierRow}>
+                  <Text style={styles.dossierRowLabel}>Host</Text>
+                  <Text style={styles.dossierRowVal}>Institutional Storage</Text>
+                </View>
+                <View style={styles.dossierRow}>
+                  <Text style={styles.dossierRowLabel}>File Name</Text>
+                  <Text style={styles.dossierRowVal} numberOfLines={1}>
+                    {selectedMaterial?.fileName || `${selectedMaterial?.title || 'document'}.pdf`}
+                  </Text>
+                </View>
+                <View style={[styles.dossierRow, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.dossierRowLabel}>Access Status</Text>
+                  <Text style={[styles.dossierRowVal, { color: '#059669', fontWeight: '800' }]}>
+                    Online & Synchronized
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.dossierActionRow}>
+              <TouchableOpacity
+                style={styles.dossierPrimaryBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  if (selectedMaterial?.title) {
+                    handleDownload(selectedMaterial.title);
+                  }
+                }}
               >
-                {uploadMaterialMutation.isPending ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <UploadCloud size={16} color="#FFFFFF" strokeWidth={2.2} />
-                    <Text style={styles.submitBtnText}>Publish Material</Text>
-                  </>
-                )}
-              </Pressable>
+                <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.dossierPrimaryBtnText}>Download / Open Document</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -688,5 +901,224 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
+  },
+  classPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  classPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  classPillActive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#059669',
+  },
+  classPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  classPillTextActive: {
+    color: '#059669',
+    fontWeight: '700',
+  },
+  step2Actions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  stepBackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  stepBackBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  stepSubmitBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#059669',
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  stepSubmitBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalBackdropPressable: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 12,
+    paddingBottom: 32,
+    paddingHorizontal: 20,
+    maxHeight: '85%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 20,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  dossierHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dossierIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dossierTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  dossierCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dossierScroll: {
+    marginTop: 16,
+    marginBottom: 12,
+  },
+  dossierMetricsCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+  },
+  dossierMetricItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  dossierMetricLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+  dossierMetricVal: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierMetricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#E2E8F0',
+  },
+  dossierSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  dossierSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 10,
+  },
+  dossierBodyText: {
+    fontSize: 13,
+    color: '#334155',
+    lineHeight: 20,
+  },
+  dossierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dossierRowLabel: {
+    fontSize: 12.5,
+    color: '#64748B',
+  },
+  dossierRowVal: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#0F172A',
+    maxWidth: '60%',
+    textAlign: 'right',
+  },
+  dossierActionRow: {
+    marginTop: 8,
+  },
+  dossierPrimaryBtn: {
+    flexDirection: 'row',
+    backgroundColor: '#059669',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  dossierPrimaryBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

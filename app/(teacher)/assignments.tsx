@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronRight,
   FilePlus2,
   Plus,
   X,
@@ -32,7 +34,8 @@ export default function TeacherAssignmentsScreen() {
   const queryClient = useQueryClient();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalStep, setModalStep] = useState<1 | 2>(1);
+  const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
+  const [selectedAssignment, setSelectedAssignment] = useState<any>(null);
 
   // Step 1 Form
   const [taskTitle, setTaskTitle] = useState('');
@@ -60,18 +63,26 @@ export default function TeacherAssignmentsScreen() {
   const assignments = assignmentsQuery.data ?? [];
 
   const handleBack = useCallback(() => {
+    if (selectedAssignment) {
+      setSelectedAssignment(null);
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(teacher)/(tabs)/home');
     }
-  }, [router]);
+  }, [router, selectedAssignment]);
 
   useEffect(() => {
     const onBackPress = () => {
+      if (selectedAssignment) {
+        setSelectedAssignment(null);
+        return true;
+      }
       if (isModalOpen) {
-        if (modalStep === 2) {
-          setModalStep(1);
+        if (modalStep > 1) {
+          setModalStep((prev) => (prev - 1) as 1 | 2 | 3);
           return true;
         }
         setIsModalOpen(false);
@@ -82,7 +93,7 @@ export default function TeacherAssignmentsScreen() {
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [handleBack, isModalOpen, modalStep]);
+  }, [handleBack, isModalOpen, modalStep, selectedAssignment]);
 
   const toggleClassCheckbox = (className: string) => {
     setSelectedClassNames((prev) =>
@@ -112,7 +123,7 @@ export default function TeacherAssignmentsScreen() {
     },
   });
 
-  const handleNextStep = () => {
+  const handleNextStep1 = () => {
     if (!taskTitle.trim()) {
       Alert.alert('Required Field', 'Please enter an assignment title.');
       return;
@@ -120,20 +131,23 @@ export default function TeacherAssignmentsScreen() {
     setModalStep(2);
   };
 
-  const handleSubmit = () => {
+  const handleNextStep2 = () => {
     if (selectedClassNames.length === 0 && classes.length > 0) {
       Alert.alert('Select Class', 'Please select at least one class checkbox to assign this task.');
       return;
     }
+    setModalStep(3);
+  };
 
+  const handleSubmit = () => {
     const firstSelected = classes.find((c) => selectedClassNames.includes(c.name)) || classes[0];
 
     createAssignmentMutation.mutate({
       title: taskTitle.trim(),
       description: taskDesc.trim(),
-      classGrade: firstSelected?.name?.split(' ')?.[0] || firstSelected?.name || '',
-      section: firstSelected?.section || '',
-      dueDate: taskDueDate.trim() || '',
+      classGrade: firstSelected?.class_grade || firstSelected?.name?.split(' ')?.[0] || 'Class 10',
+      section: firstSelected?.section || 'A',
+      dueDate: taskDueDate.trim() || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
       totalMarks: Number(taskTotalMarks) || 100,
     });
   };
@@ -188,7 +202,12 @@ export default function TeacherAssignmentsScreen() {
         {assignments.length > 0 ? (
           <View style={styles.assignmentList}>
             {assignments.map((item) => (
-              <View key={item.id} style={styles.assignmentCard}>
+              <TouchableOpacity
+                key={item.id}
+                style={styles.assignmentCard}
+                activeOpacity={0.75}
+                onPress={() => setSelectedAssignment(item)}
+              >
                 <View style={styles.assignmentCardTop}>
                   <View
                     style={[
@@ -202,17 +221,22 @@ export default function TeacherAssignmentsScreen() {
                         item.status === 'EVALUATED' && { color: '#D97706' },
                       ]}
                     >
-                      {item.status || '—'}
+                      {item.status || 'ASSIGNED'}
                     </Text>
                   </View>
-                  <Text style={styles.assignmentDueText}>
-                    {item.due_date || item.dueDate ? `Due: ${item.due_date || item.dueDate}` : 'Open task'}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.assignmentDueText}>
+                      {item.due_date || item.dueDate ? `Due: ${item.due_date || item.dueDate}` : 'Open task'}
+                    </Text>
+                    <ChevronRight size={14} color="#94A3B8" />
+                  </View>
                 </View>
 
                 <Text style={styles.assignmentTitle}>{item.title}</Text>
                 {Boolean(item.description) && (
-                  <Text style={styles.assignmentDesc}>{item.description}</Text>
+                  <Text style={styles.assignmentDesc} numberOfLines={2}>
+                    {item.description}
+                  </Text>
                 )}
 
                 <View style={styles.assignmentFooter}>
@@ -225,7 +249,7 @@ export default function TeacherAssignmentsScreen() {
                     {item.submissions_count ? `${item.submissions_count} Submissions` : '0 Submitted'}
                   </Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         ) : (
@@ -241,7 +265,7 @@ export default function TeacherAssignmentsScreen() {
         <View style={{ height: 110 }} />
       </ScrollView>
 
-      {/* Multi-Step Task Creation Modal */}
+      {/* 3-Step Task Creation Wizard Modal */}
       <Modal visible={isModalOpen} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -249,7 +273,7 @@ export default function TeacherAssignmentsScreen() {
               <View>
                 <Text style={styles.modalTitle}>New Classroom Task</Text>
                 <Text style={styles.modalStepIndicator}>
-                  Step {modalStep} of 2: {modalStep === 1 ? 'Task Details' : 'Assign to Classes'}
+                  Step {modalStep} of 3: {modalStep === 1 ? 'Task Details' : modalStep === 2 ? 'Assign to Classes' : 'Review & Publish'}
                 </Text>
               </View>
               <Pressable
@@ -297,14 +321,14 @@ export default function TeacherAssignmentsScreen() {
                     <TextInput
                       style={styles.textInput}
                       keyboardType="numeric"
-                      placeholder="e.g. 50"
+                      placeholder="e.g. 100"
                       value={taskTotalMarks}
                       onChangeText={setTaskTotalMarks}
                     />
                   </View>
                 </View>
 
-                <Pressable onPress={handleNextStep} style={styles.modalNextBtn}>
+                <Pressable onPress={handleNextStep1} style={styles.modalNextBtn}>
                   <Text style={styles.modalNextBtnText}>Next: Select Classes</Text>
                   <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.5} />
                 </Pressable>
@@ -369,18 +393,165 @@ export default function TeacherAssignmentsScreen() {
                   </Pressable>
 
                   <Pressable
+                    onPress={handleNextStep2}
+                    style={styles.stepSubmitBtn}
+                  >
+                    <Text style={styles.stepSubmitBtnText}>Next: Review</Text>
+                    <ArrowRight size={15} color="#FFFFFF" strokeWidth={2.5} />
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {/* STEP 3: Review & Confirmation */}
+            {modalStep === 3 && (
+              <View style={styles.modalForm}>
+                <Text style={styles.inputLabel}>Review Assignment Plan</Text>
+                <View style={styles.reviewCard}>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewLabel}>Title:</Text>
+                    <Text style={styles.reviewVal}>{taskTitle}</Text>
+                  </View>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewLabel}>Due Date:</Text>
+                    <Text style={styles.reviewVal}>{taskDueDate || 'Open'}</Text>
+                  </View>
+                  <View style={styles.reviewRow}>
+                    <Text style={styles.reviewLabel}>Max Marks:</Text>
+                    <Text style={styles.reviewVal}>{taskTotalMarks || '100'} Marks</Text>
+                  </View>
+                  <View style={[styles.reviewRow, { borderBottomWidth: 0 }]}>
+                    <Text style={styles.reviewLabel}>Classes:</Text>
+                    <Text style={styles.reviewVal}>
+                      {selectedClassNames.join(', ') || 'All Assigned'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.step2Actions}>
+                  <Pressable
+                    onPress={() => setModalStep(2)}
+                    style={styles.stepBackBtn}
+                  >
+                    <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
+                    <Text style={styles.stepBackBtnText}>Back</Text>
+                  </Pressable>
+
+                  <Pressable
                     onPress={handleSubmit}
                     style={styles.stepSubmitBtn}
                   >
                     {createAssignmentMutation.isPending ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.stepSubmitBtnText}>Publish Assignment</Text>
+                      <Text style={styles.stepSubmitBtnText}>Confirm & Publish</Text>
                     )}
                   </Pressable>
                 </View>
               </View>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Assignment Detail & Evaluation Dossier Modal */}
+      <Modal
+        visible={Boolean(selectedAssignment)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedAssignment(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalBackdropPressable}
+            onPress={() => setSelectedAssignment(null)}
+          />
+          <View style={styles.modalSheetContainer}>
+            <View style={styles.modalHandle} />
+
+            <View style={styles.dossierHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dossierTitle}>{selectedAssignment?.title || 'Assignment'}</Text>
+                <Text style={styles.dossierSubtitle}>
+                  Due: {selectedAssignment?.due_date || selectedAssignment?.dueDate || 'Open Task'}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setSelectedAssignment(null)}
+                style={styles.dossierCloseBtn}
+                hitSlop={10}
+              >
+                <X size={18} color="#64748B" strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.dossierScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
+            >
+              {/* Metrics */}
+              <View style={styles.dossierMetricsCard}>
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>MAX MARKS</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedAssignment?.total_marks || selectedAssignment?.totalMarks || '100'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>CLASS</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedAssignment?.class_grade || selectedAssignment?.classGrade || '—'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>SUBMISSIONS</Text>
+                  <Text style={[styles.dossierMetricVal, { color: '#059669' }]}>
+                    {selectedAssignment?.submissions_count ?? 0}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Instructions / Description */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Instructions & Guidelines</Text>
+                <Text style={styles.dossierBodyText}>
+                  {selectedAssignment?.description ||
+                    'Students are required to complete all assigned questions and upload their responses prior to the stated deadline.'}
+                </Text>
+              </View>
+
+              {/* Status Details */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Publishing & Audit Log</Text>
+                <View style={styles.dossierRow}>
+                  <Text style={styles.dossierRowLabel}>Status</Text>
+                  <Text style={[styles.dossierRowVal, { color: '#059669', fontWeight: '800' }]}>
+                    {selectedAssignment?.status || 'ASSIGNED'}
+                  </Text>
+                </View>
+                <View style={[styles.dossierRow, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.dossierRowLabel}>Grading Mechanism</Text>
+                  <Text style={styles.dossierRowVal}>Institutional Gradebook</Text>
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.dossierActionRow}>
+              <TouchableOpacity
+                style={styles.dossierPrimaryBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setSelectedAssignment(null);
+                  router.push('/(teacher)/(tabs)/evaluation');
+                }}
+              >
+                <Text style={styles.dossierPrimaryBtnText}>Grade Submissions</Text>
+                <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.5} />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -701,6 +872,179 @@ const styles = StyleSheet.create({
   },
   stepSubmitBtnText: {
     fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  reviewCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 8,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EDF2F7',
+  },
+  reviewLabel: {
+    fontSize: 12.5,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  reviewVal: {
+    fontSize: 12.5,
+    color: '#0F172A',
+    fontWeight: '700',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalBackdropPressable: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 12,
+    paddingBottom: 32,
+    paddingHorizontal: 20,
+    maxHeight: '85%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 20,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  dossierHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dossierTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierSubtitle: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginTop: 4,
+  },
+  dossierCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dossierScroll: {
+    marginTop: 16,
+    marginBottom: 12,
+  },
+  dossierMetricsCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+  },
+  dossierMetricItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  dossierMetricLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+  dossierMetricVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierMetricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#E2E8F0',
+  },
+  dossierSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  dossierSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 10,
+  },
+  dossierBodyText: {
+    fontSize: 13,
+    color: '#334155',
+    lineHeight: 20,
+  },
+  dossierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dossierRowLabel: {
+    fontSize: 12.5,
+    color: '#64748B',
+  },
+  dossierRowVal: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  dossierActionRow: {
+    marginTop: 8,
+  },
+  dossierPrimaryBtn: {
+    flexDirection: 'row',
+    backgroundColor: '#059669',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  dossierPrimaryBtnText: {
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#FFFFFF',
   },

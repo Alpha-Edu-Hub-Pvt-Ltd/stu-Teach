@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
+  Linking,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,11 +20,18 @@ import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Calendar,
+  ChevronRight,
   GraduationCap,
+  Heart,
+  Mail,
+  MapPin,
   Phone,
   Search,
+  User,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
@@ -30,25 +40,34 @@ export default function TeacherStudentsScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState<any>(null);
 
   const handleBack = useCallback(() => {
+    if (selectedStudent) {
+      setSelectedStudent(null);
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(teacher)/(tabs)/home');
     }
-  }, [router]);
+  }, [router, selectedStudent]);
 
   // Handle hardware back press on Android
   useEffect(() => {
     const onBackPress = () => {
+      if (selectedStudent) {
+        setSelectedStudent(null);
+        return true;
+      }
       handleBack();
       return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [handleBack]);
+  }, [handleBack, selectedStudent]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -68,16 +87,13 @@ export default function TeacherStudentsScreen() {
       (s.class_grade || '').toLowerCase().includes(q)
   );
 
-  const handleContactStudent = useCallback((name: string, code: string) => {
-    Alert.alert(
-      'Guardian Contact',
-      `Student: ${name} (${code})\nContact details available via institutional administration records.`
-    );
-  }, []);
-
   const renderStudentItem = useCallback(
     ({ item: st }: { item: (typeof students)[0] }) => (
-      <View style={styles.studentCard}>
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={() => setSelectedStudent(st)}
+        style={styles.studentCard}
+      >
         <View style={styles.studentTopRow}>
           <View style={styles.avatarBox}>
             <Text style={styles.avatarText}>
@@ -95,7 +111,13 @@ export default function TeacherStudentsScreen() {
           </View>
 
           <Pressable
-            onPress={() => handleContactStudent(st.full_name, st.student_code)}
+            onPress={() => {
+              if (st.parent_phone) {
+                void Linking.openURL(`tel:${st.parent_phone.replace(/\s+/g, '')}`);
+              } else {
+                setSelectedStudent(st);
+              }
+            }}
             style={styles.contactBtn}
             accessibilityLabel="Contact guardian"
           >
@@ -111,16 +133,19 @@ export default function TeacherStudentsScreen() {
             </Text>
           </View>
 
-          <View style={styles.attendanceRateBadge}>
-            <UserCheck size={12} color="#059669" strokeWidth={2.5} />
-            <Text style={styles.attendanceRateText}>
-              {st.attendance_percentage ? `${st.attendance_percentage}% Attendance` : '—'}
-            </Text>
+          <View style={styles.studentFooterRight}>
+            <View style={styles.attendanceRateBadge}>
+              <UserCheck size={12} color="#059669" strokeWidth={2.5} />
+              <Text style={styles.attendanceRateText}>
+                {st.attendance_percentage ? `${st.attendance_percentage}%` : '—'}
+              </Text>
+            </View>
+            <ChevronRight size={15} color="#94A3B8" />
           </View>
         </View>
-      </View>
+      </TouchableOpacity>
     ),
-    [handleContactStudent]
+    []
   );
 
   const keyExtractor = useCallback((item: (typeof students)[0]) => item.id, []);
@@ -219,6 +244,171 @@ export default function TeacherStudentsScreen() {
           />
         }
       />
+
+      {/* STUDENT PROFILE & ACADEMIC DOSSIER MODAL */}
+      <Modal
+        visible={Boolean(selectedStudent)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedStudent(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalBackdropPressable}
+            onPress={() => setSelectedStudent(null)}
+          />
+          <View style={styles.modalSheetContainer}>
+            <View style={styles.modalHandle} />
+
+            {/* Header */}
+            <View style={styles.modalHeaderRow}>
+              <View style={styles.modalStudentAvatarBox}>
+                <Text style={styles.modalStudentAvatarText}>
+                  {selectedStudent?.full_name ? selectedStudent.full_name.charAt(0).toUpperCase() : 'S'}
+                </Text>
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalStudentName}>{selectedStudent?.full_name || '—'}</Text>
+                <Text style={styles.modalStudentCode}>
+                  ID: {selectedStudent?.student_code || '—'} • Roll: {selectedStudent?.roll_number || '—'}
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={() => setSelectedStudent(null)}
+                style={styles.modalCloseBtn}
+                hitSlop={10}
+              >
+                <X size={18} color="#64748B" strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.modalScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
+            >
+              {/* Quick Academic Indicators */}
+              <View style={styles.dossierMetricsCard}>
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>ATTENDANCE</Text>
+                  <Text style={[styles.dossierMetricVal, { color: '#059669' }]}>
+                    {selectedStudent?.attendance_percentage !== undefined
+                      ? `${selectedStudent.attendance_percentage}%`
+                      : '—'}
+                  </Text>
+                </View>
+
+                <View style={styles.dossierMetricDivider} />
+
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>CLASS</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedStudent?.class_grade
+                      ? `Class ${selectedStudent.class_grade}${selectedStudent.section ? `-${selectedStudent.section}` : ''}`
+                      : '—'}
+                  </Text>
+                </View>
+
+                <View style={styles.dossierMetricDivider} />
+
+                <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>FEES</Text>
+                  <Text
+                    style={[
+                      styles.dossierMetricVal,
+                      { color: selectedStudent?.fee_status === 'Paid' ? '#059669' : '#D97706' },
+                    ]}
+                  >
+                    {selectedStudent?.fee_status || '—'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Guardian & Emergency Contacts */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Family & Guardian Records</Text>
+
+                <View style={styles.dossierRow}>
+                  <User size={15} color="#64748B" />
+                  <Text style={styles.dossierRowLabel}>Parent / Guardian</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.parent_name || '—'}</Text>
+                </View>
+
+                <View style={styles.dossierRow}>
+                  <Phone size={15} color="#059669" />
+                  <Text style={styles.dossierRowLabel}>Phone</Text>
+                  {selectedStudent?.parent_phone ? (
+                    <TouchableOpacity
+                      onPress={() => {
+                        const phone = selectedStudent.parent_phone;
+                        if (phone) {
+                          void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`);
+                        }
+                      }}
+                      style={styles.phoneCallPill}
+                    >
+                      <Text style={styles.phoneCallText}>{selectedStudent.parent_phone}</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.dossierRowVal}>—</Text>
+                  )}
+                </View>
+
+                <View style={styles.dossierRow}>
+                  <Mail size={15} color="#64748B" />
+                  <Text style={styles.dossierRowLabel}>Parent Email</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.parent_email || '—'}</Text>
+                </View>
+
+                <View style={[styles.dossierRow, { borderBottomWidth: 0 }]}>
+                  <Phone size={15} color="#DC2626" />
+                  <Text style={styles.dossierRowLabel}>Emergency</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.emergency_contact || '—'}</Text>
+                </View>
+              </View>
+
+              {/* Personal Attributes */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Personal Attributes</Text>
+
+                <View style={styles.dossierRow}>
+                  <Calendar size={15} color="#64748B" />
+                  <Text style={styles.dossierRowLabel}>Date of Birth</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.dob || '—'}</Text>
+                </View>
+
+                <View style={styles.dossierRow}>
+                  <User size={15} color="#64748B" />
+                  <Text style={styles.dossierRowLabel}>Gender</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.gender || '—'}</Text>
+                </View>
+
+                <View style={styles.dossierRow}>
+                  <Heart size={15} color="#DC2626" />
+                  <Text style={styles.dossierRowLabel}>Blood Group</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.blood_group || '—'}</Text>
+                </View>
+
+                <View style={[styles.dossierRow, { borderBottomWidth: 0 }]}>
+                  <MapPin size={15} color="#64748B" />
+                  <Text style={styles.dossierRowLabel}>Residential Address</Text>
+                  <Text style={styles.dossierRowVal}>{selectedStudent?.address || '—'}</Text>
+                </View>
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setSelectedStudent(null)}
+              style={styles.modalDoneBtn}
+            >
+              <Text style={styles.modalDoneBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -434,5 +624,178 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
     maxWidth: 280,
+  },
+  studentFooterRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalBackdropPressable: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 12,
+    paddingBottom: 32,
+    paddingHorizontal: 20,
+    maxHeight: '85%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 20,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  modalStudentAvatarBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalStudentAvatarText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  modalStudentName: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalStudentCode: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalScroll: {
+    marginTop: 16,
+    marginBottom: 12,
+  },
+  dossierMetricsCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+  },
+  dossierMetricItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  dossierMetricLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+  dossierMetricVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dossierMetricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#E2E8F0',
+  },
+  dossierSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  dossierSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 12,
+  },
+  dossierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    gap: 10,
+  },
+  dossierRowLabel: {
+    fontSize: 13,
+    color: '#64748B',
+    flex: 1,
+  },
+  dossierRowVal: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+    maxWidth: '55%',
+    textAlign: 'right',
+  },
+  phoneCallPill: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  phoneCallText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  modalDoneBtn: {
+    backgroundColor: '#059669',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  modalDoneBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });
