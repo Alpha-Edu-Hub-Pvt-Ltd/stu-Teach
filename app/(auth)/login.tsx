@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -24,11 +25,13 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  FileText,
   GraduationCap,
   Lock,
   ShieldCheck,
   Sparkles,
   User,
+  X,
 } from 'lucide-react-native';
 import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
@@ -36,6 +39,7 @@ import { registerForPushNotificationsAsync } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
 
 type RoleTab = 'STUDENT' | 'TEACHER';
+type LegalModalType = 'privacy' | 'terms' | null;
 
 const loginSchema = z.object({
   identifier: z
@@ -55,7 +59,9 @@ export default function LoginScreen() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [focusedInput, setFocusedInput] = useState<'identifier' | 'password' | null>(null);
+  const [legalModalType, setLegalModalType] = useState<LegalModalType>(null);
 
+  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const setSession = useAuthStore((s) => s.setSession);
 
   const {
@@ -121,7 +127,7 @@ export default function LoginScreen() {
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Decorative Subtle Background Filler Shapes */}
+      {/* Decorative Background Filler Shapes */}
       <View style={styles.backgroundShapesContainer} pointerEvents="none">
         {/* Top-Right Glowing Orb */}
         <LinearGradient
@@ -157,17 +163,19 @@ export default function LoginScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
+            ref={scrollViewRef}
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
+            automaticallyAdjustKeyboardInsets={true}
             bounces={true}
           >
             <View style={styles.contentWrapper}>
-              {/* Institution Brand Header */}
+              {/* Institution Brand Header - Shifted Up & Compact */}
               <View style={styles.headerSection}>
                 <View style={styles.emblemBadge}>
-                  <GraduationCap size={32} color="#0066FF" strokeWidth={2.4} />
+                  <GraduationCap size={28} color="#0066FF" strokeWidth={2.4} />
                 </View>
 
                 <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
@@ -193,7 +201,7 @@ export default function LoginScreen() {
                   accessibilityState={{ selected: selectedRole === 'STUDENT' }}
                 >
                   <GraduationCap
-                    size={17}
+                    size={16}
                     color={selectedRole === 'STUDENT' ? '#0066FF' : '#64748B'}
                     strokeWidth={2.4}
                   />
@@ -217,7 +225,7 @@ export default function LoginScreen() {
                   accessibilityState={{ selected: selectedRole === 'TEACHER' }}
                 >
                   <BookOpen
-                    size={17}
+                    size={16}
                     color={selectedRole === 'TEACHER' ? '#0066FF' : '#64748B'}
                     strokeWidth={2.4}
                   />
@@ -289,7 +297,10 @@ export default function LoginScreen() {
                                 if (serverError) setServerError(null);
                                 onChange(text);
                               }}
-                              onFocus={() => setFocusedInput('identifier')}
+                              onFocus={() => {
+                                setFocusedInput('identifier');
+                                scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+                              }}
                               onBlur={() => {
                                 setFocusedInput(null);
                                 onBlur();
@@ -368,7 +379,10 @@ export default function LoginScreen() {
                                 if (serverError) setServerError(null);
                                 onChange(text);
                               }}
-                              onFocus={() => setFocusedInput('password')}
+                              onFocus={() => {
+                                setFocusedInput('password');
+                                scrollViewRef.current?.scrollTo({ y: 120, animated: true });
+                              }}
                               onBlur={() => {
                                 setFocusedInput(null);
                                 onBlur();
@@ -403,7 +417,7 @@ export default function LoginScreen() {
                   />
                 </View>
 
-                {/* GUARANTEED SOLID PRIMARY SIGN IN BUTTON */}
+                {/* SOLID PRIMARY SIGN IN BUTTON */}
                 <TouchableOpacity
                   activeOpacity={0.82}
                   onPress={() => void handleSubmit(onSubmit)()}
@@ -442,15 +456,144 @@ export default function LoginScreen() {
 
               {/* Institutional Security Notice */}
               <View style={styles.securityFooter}>
-                <ShieldCheck size={15} color="#64748B" strokeWidth={2.2} />
+                <ShieldCheck size={14} color="#64748B" strokeWidth={2.2} />
                 <Text style={styles.securityText}>
                   256-bit SSL Protected • Authorized Institutional Access Only
                 </Text>
+              </View>
+
+              {/* Privacy Policy & Terms of Service Bottom Row */}
+              <View style={styles.legalFooterRow}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setLegalModalType('privacy')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 6 }}
+                >
+                  <Text style={styles.legalLinkText}>Privacy Policy</Text>
+                </TouchableOpacity>
+                <Text style={styles.legalDividerText}>•</Text>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setLegalModalType('terms')}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+                >
+                  <Text style={styles.legalLinkText}>Terms & Conditions</Text>
+                </TouchableOpacity>
               </View>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      {/* Elegant Bottom Sheet Modal for Privacy Policy & Terms */}
+      <Modal
+        visible={Boolean(legalModalType)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setLegalModalType(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalBackdropPressable}
+            onPress={() => setLegalModalType(null)}
+          />
+          <View style={styles.modalSheetContainer}>
+            {/* Grab handle */}
+            <View style={styles.modalHandle} />
+
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleRow}>
+                <View style={styles.modalIconBox}>
+                  {legalModalType === 'privacy' ? (
+                    <ShieldCheck size={20} color="#0066FF" strokeWidth={2.2} />
+                  ) : (
+                    <FileText size={20} color="#0066FF" strokeWidth={2.2} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle}>
+                    {legalModalType === 'privacy' ? 'Privacy Policy' : 'Terms & Conditions'}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>
+                    Alpha Edu Hub Institutional Governance
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                onPress={() => setLegalModalType(null)}
+                style={styles.modalCloseBtn}
+                hitSlop={10}
+                accessibilityLabel="Close"
+              >
+                <X size={18} color="#64748B" strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            {/* Modal Body Content */}
+            <ScrollView
+              style={styles.modalBodyScroll}
+              contentContainerStyle={styles.modalBodyContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {legalModalType === 'privacy' ? (
+                <View style={styles.legalContentGroup}>
+                  <Text style={styles.legalSectionHeading}>1. Scope & Student Protection</Text>
+                  <Text style={styles.legalParagraph}>
+                    Alpha Edu Hub adheres strictly to institutional data governance regulations (including FERPA and global academic privacy standards). Student educational records, attendance registers, and grade histories are strictly confidential.
+                  </Text>
+
+                  <Text style={styles.legalSectionHeading}>2. Role-Based Access Controls</Text>
+                  <Text style={styles.legalParagraph}>
+                    All institutional data is compartmentalized using multi-tenant security headers (`x-institution-id`). Faculty members have access solely to assigned classes, and students may only inspect their personal academic evaluations and notices.
+                  </Text>
+
+                  <Text style={styles.legalSectionHeading}>3. Data Encryption & Security</Text>
+                  <Text style={styles.legalParagraph}>
+                    All communications between the mobile application and institutional cloud servers are transmitted over HTTPS / TLS 1.3 with 256-bit encryption. Session tokens and biometric credentials are stored exclusively in device hardware security modules via SecureStore.
+                  </Text>
+
+                  <Text style={styles.legalSectionHeading}>4. Data Retention & Account Management</Text>
+                  <Text style={styles.legalParagraph}>
+                    Academic logs and examination marks are archived under institutional retention policies. Inquiries regarding account updates or record corrections should be routed to your institution&apos;s administrative office.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.legalContentGroup}>
+                  <Text style={styles.legalSectionHeading}>1. Authorized Institutional Use</Text>
+                  <Text style={styles.legalParagraph}>
+                    Access to Alpha Edu Hub is granted solely to enrolled students, verified faculty, and authorized school administrators. Unauthorized credential sharing or automated scraping of institutional courseware is strictly prohibited.
+                  </Text>
+
+                  <Text style={styles.legalSectionHeading}>2. Academic Code of Conduct</Text>
+                  <Text style={styles.legalParagraph}>
+                    Users agree to uphold academic honesty across digital examination submissions, homework registers, and interactive study forums. Any fraudulent activity or tampering will be escalated to the institutional disciplinary board.
+                  </Text>
+
+                  <Text style={styles.legalSectionHeading}>3. Intellectual Property Rights</Text>
+                  <Text style={styles.legalParagraph}>
+                    All curriculum blueprints, lecture notes, study materials, and examination frameworks published via Alpha Edu Hub remain the proprietary intellectual property of the institution and authoring faculty.
+                  </Text>
+
+                  <Text style={styles.legalSectionHeading}>4. Service Availability & Maintenance</Text>
+                  <Text style={styles.legalParagraph}>
+                    While the platform targets 99.9% uptime for daily roll calls and schedule syncs, scheduled maintenance windows are coordinated outside active instruction hours whenever feasible.
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+
+            {/* Bottom Modal CTA */}
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={() => setLegalModalType(null)}
+              style={styles.modalActionBtn}
+            >
+              <Text style={styles.modalActionBtnText}>I Understand & Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -474,7 +617,7 @@ const styles = StyleSheet.create({
   },
   pillTopLeft: {
     position: 'absolute',
-    top: 50,
+    top: 45,
     left: -40,
     width: 140,
     height: 56,
@@ -486,7 +629,7 @@ const styles = StyleSheet.create({
   },
   orbCenterLeft: {
     position: 'absolute',
-    top: 300,
+    top: 290,
     left: -90,
     width: 250,
     height: 250,
@@ -506,7 +649,7 @@ const styles = StyleSheet.create({
   },
   floatingAccent: {
     position: 'absolute',
-    top: 190,
+    top: 170,
     right: 28,
     width: 32,
     height: 32,
@@ -528,9 +671,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingVertical: 20,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 40,
   },
   contentWrapper: {
     width: '100%',
@@ -539,34 +682,34 @@ const styles = StyleSheet.create({
   },
   headerSection: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 16,
   },
   emblemBadge: {
-    width: 68,
-    height: 68,
-    borderRadius: 20,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 10,
     borderWidth: 1.5,
     borderColor: '#DBEAFE',
     shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 2,
   },
   brandTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: '#0F172A',
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
   },
   brandSubtitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#64748B',
-    marginTop: 4,
+    marginTop: 3,
     textAlign: 'center',
     fontWeight: '500',
   },
@@ -574,10 +717,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 10,
+    marginTop: 8,
     backgroundColor: 'rgba(240, 253, 244, 0.9)',
-    paddingHorizontal: 11,
-    paddingVertical: 4.5,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: '#DCFCE7',
@@ -599,7 +742,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(241, 245, 249, 0.85)',
     borderRadius: 14,
     padding: 4,
-    marginBottom: 20,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.8)',
   },
@@ -608,8 +751,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 11,
+    gap: 7,
+    paddingVertical: 10,
     borderRadius: 11,
   },
   roleTabActive: {
@@ -621,7 +764,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   roleTabText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: '#64748B',
   },
@@ -638,8 +781,8 @@ const styles = StyleSheet.create({
     borderColor: '#FECACA',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 18,
+    paddingVertical: 10,
+    marginBottom: 14,
   },
   errorAlertText: {
     flex: 1,
@@ -657,8 +800,8 @@ const styles = StyleSheet.create({
     borderColor: '#A7F3D0',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 18,
+    paddingVertical: 10,
+    marginBottom: 14,
   },
   successAlertText: {
     flex: 1,
@@ -668,22 +811,22 @@ const styles = StyleSheet.create({
   },
   formCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
-    padding: 20,
+    padding: 18,
     shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.07,
-    shadowRadius: 18,
+    shadowRadius: 16,
     elevation: 3,
-    gap: 18,
+    gap: 16,
   },
   fieldGroup: {
-    gap: 7,
+    gap: 6,
   },
   fieldLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
     color: '#1E293B',
   },
@@ -693,19 +836,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   forgotLinkText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
     color: '#0066FF',
   },
   inputContainer: {
-    height: 52,
+    height: 50,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F8FAFC',
     borderRadius: 13,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     gap: 10,
   },
   inputFocused: {
@@ -745,20 +888,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#DC2626',
     fontWeight: '500',
-    marginTop: 4,
+    marginTop: 3,
   },
   primaryButton: {
     width: '100%',
-    height: 54,
-    minHeight: 54,
-    borderRadius: 15,
+    height: 52,
+    minHeight: 52,
+    borderRadius: 14,
     overflow: 'hidden',
-    marginTop: 6,
+    marginTop: 4,
     shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 3,
   },
   buttonGradient: {
     width: '100%',
@@ -773,10 +916,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 8,
   },
   primaryButtonText: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.2,
@@ -786,11 +929,137 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 22,
+    marginTop: 18,
   },
   securityText: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#64748B',
     fontWeight: '500',
+  },
+  legalFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  legalLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0066FF',
+    textDecorationLine: 'underline',
+  },
+  legalDividerText: {
+    fontSize: 12,
+    color: '#94A3B8',
+  },
+  /* Bottom Sheet Modal Styles */
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+  },
+  modalBackdropPressable: {
+    ...StyleSheet.absoluteFill,
+  },
+  modalSheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 28,
+    paddingHorizontal: 22,
+    maxHeight: '82%',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4.5,
+    borderRadius: 2.5,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  modalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  modalIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalSubtitle: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBodyScroll: {
+    marginTop: 14,
+    marginBottom: 16,
+  },
+  modalBodyContent: {
+    paddingBottom: 10,
+  },
+  legalContentGroup: {
+    gap: 12,
+  },
+  legalSectionHeading: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginTop: 4,
+  },
+  legalParagraph: {
+    fontSize: 12.5,
+    lineHeight: 19,
+    color: '#475569',
+  },
+  modalActionBtn: {
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: '#0066FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  modalActionBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });
