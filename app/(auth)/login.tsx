@@ -105,11 +105,10 @@ export default function LoginScreen() {
 
       setSuccessMessage('Authentication successful! Loading portal...');
 
-      const targetRoute = response.user.mustChangePassword
-        ? '/(auth)/change-password'
-        : response.user.role === 'TEACHER'
-        ? '/(teacher)/(tabs)/home'
-        : '/(student)/home';
+      const targetRoute =
+        response.user.role === 'TEACHER'
+          ? '/(teacher)/(tabs)/home'
+          : '/(student)/home';
 
       setTimeout(() => {
         router.replace(targetRoute);

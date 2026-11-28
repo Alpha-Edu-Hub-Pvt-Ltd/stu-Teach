@@ -36,6 +36,7 @@ import {
 } from 'lucide-react-native';
 import { studentService, teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 
 type TeacherRoute =
   | 'home'
@@ -145,6 +146,8 @@ export default function TeacherHomeScreen() {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [isPasswordNoticeDismissed, setIsPasswordNoticeDismissed] = useState(false);
+  const showPasswordNotice = Boolean(user?.mustChangePassword) && !isPasswordNoticeDismissed;
 
   // Smooth scroll to top when re-tapping active Home navigation tab
   useEffect(() => {
@@ -678,6 +681,17 @@ export default function TeacherHomeScreen() {
         {/* Extra Bottom Clearance for Floating Tab Bar */}
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      {/* Password Change Guidance Modal */}
+      <PasswordNoticeModal
+        visible={showPasswordNotice}
+        onClose={() => setIsPasswordNoticeDismissed(true)}
+        onGoToProfile={() => {
+          setIsPasswordNoticeDismissed(true);
+          router.push('/(teacher)/(tabs)/profile');
+        }}
+        role="TEACHER"
+      />
     </View>
   );
 }

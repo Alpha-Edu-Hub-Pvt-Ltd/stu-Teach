@@ -37,6 +37,7 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 
 interface AdminBanner {
   id: string;
@@ -132,6 +133,8 @@ export default function StudentHomeScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const noticesYRef = useRef<number>(0);
+  const [isPasswordNoticeDismissed, setIsPasswordNoticeDismissed] = useState(false);
+  const showPasswordNotice = Boolean(user?.mustChangePassword) && !isPasswordNoticeDismissed;
 
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
@@ -655,6 +658,17 @@ export default function StudentHomeScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Password Change Guidance Modal */}
+      <PasswordNoticeModal
+        visible={showPasswordNotice}
+        onClose={() => setIsPasswordNoticeDismissed(true)}
+        onGoToProfile={() => {
+          setIsPasswordNoticeDismissed(true);
+          router.push('/(student)/profile');
+        }}
+        role="STUDENT"
+      />
     </View>
   );
 }

@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { KeyRound, Lock } from 'lucide-react-native';
+import { ArrowLeft, KeyRound, Lock } from 'lucide-react-native';
 import { FormInput } from '@/components/ui/FormInput';
 import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
@@ -68,7 +68,9 @@ export default function ChangePasswordScreen() {
       }
 
       await markPasswordChanged();
-      if (user.role === 'TEACHER') {
+      if (router.canGoBack()) {
+        router.back();
+      } else if (user.role === 'TEACHER') {
         router.replace('/(teacher)/(tabs)/home');
       } else {
         router.replace('/(student)/home');
@@ -91,6 +93,17 @@ export default function ChangePasswordScreen() {
         >
           <View className="w-full max-w-[440px] self-center flex-1 px-6 pt-8 pb-8 justify-between">
             <View>
+              <View className="flex-row items-center justify-between mb-4">
+                <Pressable
+                  onPress={() => (router.canGoBack() ? router.back() : router.replace('/(teacher)/(tabs)/home'))}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  className="w-10 h-10 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
+                  accessibilityLabel="Back"
+                >
+                  <ArrowLeft size={20} color="#334155" />
+                </Pressable>
+              </View>
+
               <View className="h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
                 <KeyRound size={28} color="#0066FF" />
               </View>
