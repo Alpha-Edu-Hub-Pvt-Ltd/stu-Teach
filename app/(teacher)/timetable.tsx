@@ -158,7 +158,7 @@ export default function TeacherTimetableScreen() {
                   <View style={styles.roomTag}>
                     <MapPin size={12} color="#64748B" />
                     <Text style={styles.roomTagText}>
-                      {slot.room || 'Room 101'}
+                      {slot.room || '—'}
                     </Text>
                   </View>
                 </View>
@@ -170,7 +170,7 @@ export default function TeacherTimetableScreen() {
                   <View style={styles.subjectInfoCol}>
                     <Text style={styles.subjectTitle}>{slot.subject}</Text>
                     <Text style={styles.subjectClassMeta}>
-                      {slot.classTitle || 'Classroom Lecture'}
+                      {slot.classTitle || '—'}
                     </Text>
                   </View>
                 </View>

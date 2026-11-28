@@ -202,7 +202,7 @@ export default function TeacherAssignmentsScreen() {
                         item.status === 'EVALUATED' && { color: '#D97706' },
                       ]}
                     >
-                      {item.status || 'ACTIVE'}
+                      {item.status || '—'}
                     </Text>
                   </View>
                   <Text style={styles.assignmentDueText}>

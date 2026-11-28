@@ -25,7 +25,7 @@ export default function StudentAcademicScreen() {
             </Text>
           </View>
           <Text className="mt-1 text-sm text-slate-500">
-            Academic Year {timetableQuery.data?.academicYear || '2026-2027'}
+            {timetableQuery.data?.academicYear ? `Academic Year ${timetableQuery.data.academicYear}` : '—'}
           </Text>
 
           {timetableQuery.isLoading ? (

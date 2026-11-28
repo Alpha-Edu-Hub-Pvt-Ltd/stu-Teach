@@ -110,7 +110,7 @@ export default function StudentProfileScreen() {
   const rollNo = student?.roll_number || 'Not assigned yet';
   const campusName =
     student?.institution_name || user?.tenantId || 'Not assigned yet';
-  const academicYear = timetable?.academicYear ? `AY ${timetable.academicYear}` : 'AY 2026–27';
+  const academicYear = timetable?.academicYear ? `AY ${timetable.academicYear}` : '—';
 
   // Extract unique subject faculty from the backend timetable
   const subjectFacultyList: { subject: string; teacher: string }[] = [];
@@ -497,7 +497,7 @@ export default function StudentProfileScreen() {
                     <InfoRow
                       icon={<MapPin size={15} color="#64748B" />}
                       label="Campus Address"
-                      value={student?.address || 'Main Campus Branch'}
+                      value={student?.address || '—'}
                     />
                     <InfoRow
                       icon={<Phone size={15} color="#64748B" />}
@@ -563,7 +563,7 @@ export default function StudentProfileScreen() {
                               : styles.statusDueText,
                           ]}
                         >
-                          {student?.fee_status || 'Pending'}
+                          {student?.fee_status || '—'}
                         </Text>
                       </View>
                     </View>

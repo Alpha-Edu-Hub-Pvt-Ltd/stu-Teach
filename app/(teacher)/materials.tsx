@@ -109,9 +109,9 @@ export default function TeacherMaterialsScreen() {
     uploadMaterialMutation.mutate({
       title: materialTitle.trim(),
       description: materialDescription.trim() || undefined,
-      subject: materialSubject.trim() || classes[0]?.subject || 'Academics',
-      classGrade: materialClass.trim() || classes[0]?.name?.split(' ')?.[0] || 'All',
-      section: materialSection.trim() || classes[0]?.section || 'All',
+      subject: materialSubject.trim() || classes[0]?.subject || '—',
+      classGrade: materialClass.trim() || classes[0]?.name?.split(' ')?.[0] || '—',
+      section: materialSection.trim() || classes[0]?.section || '—',
       staff_id: user?.userId || '',
       fileUrl:
         'https://storage.institution.edu/courseware/' +
@@ -222,7 +222,7 @@ export default function TeacherMaterialsScreen() {
                       {mat.title}
                     </Text>
                     <Text style={styles.matMeta}>
-                      {mat.subject || 'Subject'} • Class {mat.classGrade || 'All'}{' '}
+                      {mat.subject || '—'} • Class {mat.classGrade || '—'}{' '}
                       {mat.section ? `(${mat.section})` : ''}
                     </Text>
                   </View>

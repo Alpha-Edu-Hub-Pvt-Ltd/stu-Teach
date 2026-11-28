@@ -21,6 +21,85 @@ import {
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 
+interface RollCallRowProps {
+  id: string;
+  fullName: string;
+  studentCode: string;
+  rollNumber?: string | null;
+  status: 'present' | 'absent' | 'late';
+  onToggle: (id: string, status: 'present' | 'absent' | 'late') => void;
+}
+
+const RollCallRow = React.memo(function RollCallRow({
+  id,
+  fullName,
+  studentCode,
+  rollNumber,
+  status,
+  onToggle,
+}: RollCallRowProps) {
+  return (
+    <View style={styles.studentRollCard}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.studentRollName}>{fullName}</Text>
+        <Text style={styles.studentRollMeta}>
+          {studentCode} • Roll {rollNumber || '—'}
+        </Text>
+      </View>
+      <View style={styles.toggleGroup}>
+        <Pressable
+          onPress={() => onToggle(id, 'present')}
+          style={[
+            styles.toggleBtn,
+            status === 'present' && styles.toggleBtnPresent,
+          ]}
+        >
+          <Text
+            style={[
+              styles.toggleBtnText,
+              status === 'present' && styles.toggleBtnTextActive,
+            ]}
+          >
+            P
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => onToggle(id, 'absent')}
+          style={[
+            styles.toggleBtn,
+            status === 'absent' && styles.toggleBtnAbsent,
+          ]}
+        >
+          <Text
+            style={[
+              styles.toggleBtnText,
+              status === 'absent' && styles.toggleBtnTextActive,
+            ]}
+          >
+            A
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => onToggle(id, 'late')}
+          style={[
+            styles.toggleBtn,
+            status === 'late' && styles.toggleBtnLate,
+          ]}
+        >
+          <Text
+            style={[
+              styles.toggleBtnText,
+              status === 'late' && styles.toggleBtnTextActive,
+            ]}
+          >
+            L
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+});
+
 export default function TeacherHomeClassScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
@@ -59,15 +138,15 @@ export default function TeacherHomeClassScreen() {
     return () => sub.remove();
   }, [handleBack]);
 
-  const handleToggleAttendance = (
-    studentId: string,
-    status: 'present' | 'absent' | 'late'
-  ) => {
-    setAttendanceRecords((prev) => ({
-      ...prev,
-      [studentId]: status,
-    }));
-  };
+  const handleToggleAttendance = useCallback(
+    (studentId: string, status: 'present' | 'absent' | 'late') => {
+      setAttendanceRecords((prev) => ({
+        ...prev,
+        [studentId]: status,
+      }));
+    },
+    []
+  );
 
   const handleSubmitAttendance = () => {
     const totalMarked = Object.keys(attendanceRecords).length;
@@ -161,69 +240,17 @@ export default function TeacherHomeClassScreen() {
 
         {students.length > 0 ? (
           <View style={styles.studentList}>
-            {students.map((student) => {
-              const currentStatus = attendanceRecords[student.id] || 'present';
-              return (
-                <View key={student.id} style={styles.studentRollCard}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.studentRollName}>{student.full_name}</Text>
-                    <Text style={styles.studentRollMeta}>
-                      {student.student_code} • Roll {student.roll_number}
-                    </Text>
-                  </View>
-                  <View style={styles.toggleGroup}>
-                    <Pressable
-                      onPress={() => handleToggleAttendance(student.id, 'present')}
-                      style={[
-                        styles.toggleBtn,
-                        currentStatus === 'present' && styles.toggleBtnPresent,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.toggleBtnText,
-                          currentStatus === 'present' && styles.toggleBtnTextActive,
-                        ]}
-                      >
-                        P
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => handleToggleAttendance(student.id, 'absent')}
-                      style={[
-                        styles.toggleBtn,
-                        currentStatus === 'absent' && styles.toggleBtnAbsent,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.toggleBtnText,
-                          currentStatus === 'absent' && styles.toggleBtnTextActive,
-                        ]}
-                      >
-                        A
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => handleToggleAttendance(student.id, 'late')}
-                      style={[
-                        styles.toggleBtn,
-                        currentStatus === 'late' && styles.toggleBtnLate,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.toggleBtnText,
-                          currentStatus === 'late' && styles.toggleBtnTextActive,
-                        ]}
-                      >
-                        L
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            })}
+            {students.map((student) => (
+              <RollCallRow
+                key={student.id}
+                id={student.id}
+                fullName={student.full_name}
+                studentCode={student.student_code}
+                rollNumber={student.roll_number}
+                status={attendanceRecords[student.id] || 'present'}
+                onToggle={handleToggleAttendance}
+              />
+            ))}
           </View>
         ) : (
           <View style={styles.emptyContainer}>

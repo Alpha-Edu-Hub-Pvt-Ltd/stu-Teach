@@ -24,6 +24,57 @@ import {
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 
+interface ScoreRowProps {
+  id: string;
+  fullName: string;
+  studentCode: string;
+  rollNumber?: string | null;
+  score: string;
+  onChangeScore: (id: string, val: string) => void;
+}
+
+const ScoreRow = React.memo(function ScoreRow({
+  id,
+  fullName,
+  studentCode,
+  rollNumber,
+  score,
+  onChangeScore,
+}: ScoreRowProps) {
+  const hasScore = score.trim() !== '';
+
+  return (
+    <View style={styles.scoreCard}>
+      <View style={styles.studentInfoCol}>
+        <View style={styles.studentNameRow}>
+          <Text style={styles.studentName} numberOfLines={1}>
+            {fullName}
+          </Text>
+          {hasScore && (
+            <CheckCircle2 size={14} color="#059669" strokeWidth={2.5} />
+          )}
+        </View>
+        <Text style={styles.studentMeta}>
+          ID: {studentCode} • Roll {rollNumber || '—'}
+        </Text>
+      </View>
+
+      <View style={styles.scoreInputWrapper}>
+        <TextInput
+          style={[styles.scoreInput, hasScore && styles.scoreInputFilled]}
+          keyboardType="numeric"
+          placeholder="0"
+          placeholderTextColor="#94A3B8"
+          maxLength={3}
+          value={score}
+          onChangeText={(val) => onChangeScore(id, val)}
+        />
+        <Text style={styles.maxScoreLabel}>/ 100</Text>
+      </View>
+    </View>
+  );
+});
+
 export default function TeacherEnterMarksScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
@@ -80,14 +131,14 @@ export default function TeacherEnterMarksScreen() {
   const students = dashboard?.students ?? [];
   const activeClass = dashboard?.classes?.[0];
 
-  const handleScoreChange = (studentId: string, val: string) => {
+  const handleScoreChange = useCallback((studentId: string, val: string) => {
     const cleaned = val.replace(/[^0-9]/g, '');
     if (Number(cleaned) > 100) return;
     setScores((prev) => ({
       ...prev,
       [studentId]: cleaned,
     }));
-  };
+  }, []);
 
   const handleSaveMarks = () => {
     const marksPayload = students
@@ -109,8 +160,8 @@ export default function TeacherEnterMarksScreen() {
     submitMarksMutation.mutate({
       examId: 'term-assessment',
       subject: activeClass?.subject || 'Academics',
-      classGrade: activeClass?.name?.split(' ')?.[0] || '10',
-      section: activeClass?.section || 'A',
+      classGrade: activeClass?.name?.split(' ')?.[0] || activeClass?.class_grade || '—',
+      section: activeClass?.section || '—',
       marks: marksPayload,
     });
   };
@@ -172,10 +223,10 @@ export default function TeacherEnterMarksScreen() {
             <View>
               <Text style={styles.assessmentBadge}>ACTIVE EXAMINATION</Text>
               <Text style={styles.assessmentTitle}>
-                {activeClass?.subject ? `${activeClass.subject} Term Assessment` : 'Term 2 Assessment'}
+                {activeClass?.subject ? `${activeClass.subject} Term Assessment` : 'Assessment'}
               </Text>
               <Text style={styles.assessmentSubtitle}>
-                Class: {activeClass?.name || 'Class 10'} • Section: {activeClass?.section || 'A'} • Max: 100 Marks
+                Class: {activeClass?.name || '—'} • Section: {activeClass?.section || '—'} • Max: 100 Marks
               </Text>
             </View>
             <View style={styles.assessmentIconBox}>
@@ -206,44 +257,17 @@ export default function TeacherEnterMarksScreen() {
           </View>
         ) : students.length > 0 ? (
           <View style={styles.studentsList}>
-            {students.map((st) => {
-              const currentScore = scores[st.id] ?? '';
-              const hasScore = currentScore.trim() !== '';
-
-              return (
-                <View key={st.id} style={styles.scoreCard}>
-                  <View style={styles.studentInfoCol}>
-                    <View style={styles.studentNameRow}>
-                      <Text style={styles.studentName} numberOfLines={1}>
-                        {st.full_name}
-                      </Text>
-                      {hasScore && (
-                        <CheckCircle2 size={14} color="#059669" strokeWidth={2.5} />
-                      )}
-                    </View>
-                    <Text style={styles.studentMeta}>
-                      ID: {st.student_code} • Roll {st.roll_number || '—'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.scoreInputWrapper}>
-                    <TextInput
-                      style={[
-                        styles.scoreInput,
-                        hasScore && styles.scoreInputFilled,
-                      ]}
-                      keyboardType="numeric"
-                      placeholder="0"
-                      placeholderTextColor="#94A3B8"
-                      maxLength={3}
-                      value={currentScore}
-                      onChangeText={(val) => handleScoreChange(st.id, val)}
-                    />
-                    <Text style={styles.maxScoreLabel}>/ 100</Text>
-                  </View>
-                </View>
-              );
-            })}
+            {students.map((st) => (
+              <ScoreRow
+                key={st.id}
+                id={st.id}
+                fullName={st.full_name}
+                studentCode={st.student_code}
+                rollNumber={st.roll_number}
+                score={scores[st.id] ?? ''}
+                onChangeScore={handleScoreChange}
+              />
+            ))}
           </View>
         ) : (
           <View style={styles.emptyContainer}>

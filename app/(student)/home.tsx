@@ -194,7 +194,7 @@ export default function StudentHomeScreen() {
 
   const classAndSection = student?.class_grade && student?.section
     ? `${student.class_grade} - Section ${student.section}`
-    : student?.class_grade || 'Class 10 - Section A';
+    : student?.class_grade || '—';
 
   const attendanceValue = student?.attendance_percentage
     ? `${student.attendance_percentage}%`

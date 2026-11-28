@@ -71,7 +71,7 @@ export default function TeacherStudentsScreen() {
   const handleContactStudent = useCallback((name: string, code: string) => {
     Alert.alert(
       'Guardian Contact',
-      `Student: ${name} (${code})\nContact: guardian@institution.edu\nPhone: +91 98765 43210`
+      `Student: ${name} (${code})\nContact details available via institutional administration records.`
     );
   }, []);
 
@@ -114,7 +114,7 @@ export default function TeacherStudentsScreen() {
           <View style={styles.attendanceRateBadge}>
             <UserCheck size={12} color="#059669" strokeWidth={2.5} />
             <Text style={styles.attendanceRateText}>
-              {st.attendance_percentage || '95%'} Attendance
+              {st.attendance_percentage ? `${st.attendance_percentage}% Attendance` : '—'}
             </Text>
           </View>
         </View>
