@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -27,6 +28,7 @@ import {
   EyeOff,
   FileText,
   GraduationCap,
+  HelpCircle,
   Lock,
   ShieldCheck,
   Sparkles,
@@ -83,6 +85,14 @@ export default function LoginScreen() {
     setServerError(null);
   };
 
+  const handleHelpPress = () => {
+    Alert.alert(
+      'Campus IT Helpdesk',
+      'For credential recovery, classroom enrollment, or institutional login issues, please contact your school administration office or email it-support@alphaeduhub.in.',
+      [{ text: 'Close', style: 'cancel' }]
+    );
+  };
+
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
@@ -127,7 +137,7 @@ export default function LoginScreen() {
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Decorative Background Filler Shapes */}
+      {/* Decorative Subtle Background Filler Shapes */}
       <View style={styles.backgroundShapesContainer} pointerEvents="none">
         {/* Top-Right Glowing Orb */}
         <LinearGradient
@@ -172,313 +182,355 @@ export default function LoginScreen() {
             bounces={true}
           >
             <View style={styles.contentWrapper}>
-              {/* Institution Brand Header - Shifted Up & Compact */}
-              <View style={styles.headerSection}>
-                <View style={styles.emblemBadge}>
-                  <GraduationCap size={28} color="#0066FF" strokeWidth={2.4} />
-                </View>
-
-                <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
-                <Text style={styles.brandSubtitle}>
-                  Institutional Academic & Management Gateway
-                </Text>
-
-                <View style={styles.gatewayStatusRow}>
-                  <View style={styles.statusDot} />
-                  <Text style={styles.statusText}>Live Gateway Connected</Text>
-                </View>
-              </View>
-
-              {/* Role Switcher Tab */}
-              <View style={styles.roleTabContainer}>
-                <Pressable
-                  onPress={() => handleRoleChange('STUDENT')}
-                  style={[
-                    styles.roleTab,
-                    selectedRole === 'STUDENT' && styles.roleTabActive,
-                  ]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: selectedRole === 'STUDENT' }}
-                >
-                  <GraduationCap
-                    size={16}
-                    color={selectedRole === 'STUDENT' ? '#0066FF' : '#64748B'}
-                    strokeWidth={2.4}
-                  />
-                  <Text
-                    style={[
-                      styles.roleTabText,
-                      selectedRole === 'STUDENT' && styles.roleTabTextActive,
-                    ]}
-                  >
-                    Student Portal
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => handleRoleChange('TEACHER')}
-                  style={[
-                    styles.roleTab,
-                    selectedRole === 'TEACHER' && styles.roleTabActive,
-                  ]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: selectedRole === 'TEACHER' }}
-                >
-                  <BookOpen
-                    size={16}
-                    color={selectedRole === 'TEACHER' ? '#0066FF' : '#64748B'}
-                    strokeWidth={2.4}
-                  />
-                  <Text
-                    style={[
-                      styles.roleTabText,
-                      selectedRole === 'TEACHER' && styles.roleTabTextActive,
-                    ]}
-                  >
-                    Faculty Portal
-                  </Text>
-                </Pressable>
-              </View>
-
-              {/* Server Error Alert */}
-              {serverError ? (
-                <View style={styles.errorAlert}>
-                  <AlertCircle size={18} color="#DC2626" strokeWidth={2.2} />
-                  <Text style={styles.errorAlertText}>{serverError}</Text>
-                </View>
-              ) : null}
-
-              {/* Success Alert */}
-              {successMessage ? (
-                <View style={styles.successAlert}>
-                  <CheckCircle2 size={18} color="#059669" strokeWidth={2.2} />
-                  <Text style={styles.successAlertText}>{successMessage}</Text>
-                </View>
-              ) : null}
-
-              {/* Elevated Form Fields Card */}
-              <View style={styles.formCard}>
-                {/* Field 1: Identifier */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    {selectedRole === 'STUDENT' ? 'Student ID or Email' : 'Faculty ID or Email'}
-                  </Text>
-                  <Controller
-                    control={control}
-                    name="identifier"
-                    render={({ field: { onChange, onBlur, value } }) => {
-                      const isFocused = focusedInput === 'identifier';
-                      const hasError = Boolean(errors.identifier);
-
-                      return (
-                        <View>
-                          <View
-                            style={[
-                              styles.inputContainer,
-                              isFocused && styles.inputFocused,
-                              hasError && styles.inputError,
-                            ]}
-                          >
-                            <User
-                              size={18}
-                              color={isFocused ? '#0066FF' : '#94A3B8'}
-                              strokeWidth={2}
-                            />
-                            <TextInput
-                              style={styles.textInput}
-                              placeholder={
-                                selectedRole === 'STUDENT'
-                                  ? 'e.g. STU-2026-101 or your email'
-                                  : 'e.g. faculty@alphaeduhub.in'
-                              }
-                              placeholderTextColor="#94A3B8"
-                              value={value}
-                              onChangeText={(text) => {
-                                if (serverError) setServerError(null);
-                                onChange(text);
-                              }}
-                              onFocus={() => {
-                                setFocusedInput('identifier');
-                                scrollViewRef.current?.scrollTo({ y: 0, animated: true });
-                              }}
-                              onBlur={() => {
-                                setFocusedInput(null);
-                                onBlur();
-                              }}
-                              autoCapitalize="none"
-                              autoCorrect={false}
-                              keyboardType="email-address"
-                              textContentType="username"
-                              returnKeyType="next"
-                            />
-                            {Boolean(value) && (
-                              <Pressable
-                                onPress={() => {
-                                  setValue('identifier', '');
-                                  if (serverError) setServerError(null);
-                                }}
-                                hitSlop={8}
-                                style={styles.clearBtn}
-                              >
-                                <View style={styles.clearBadge}>
-                                  <Text style={styles.clearBadgeText}>✕</Text>
-                                </View>
-                              </Pressable>
-                            )}
-                          </View>
-                          {hasError && (
-                            <Text style={styles.fieldErrorText}>
-                              {errors.identifier?.message}
-                            </Text>
-                          )}
-                        </View>
-                      );
-                    }}
-                  />
-                </View>
-
-                {/* Field 2: Password */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.passwordLabelRow}>
-                    <Text style={styles.fieldLabel}>Password</Text>
-                    <Link href="/(auth)/forgot-password" asChild>
-                      <Pressable hitSlop={8}>
-                        <Text style={styles.forgotLinkText}>Forgot?</Text>
-                      </Pressable>
-                    </Link>
+              {/* TOP SECTION: Branding, Portal Switcher & Form Card */}
+              <View style={styles.topSection}>
+                {/* Institution Brand Header */}
+                <View style={styles.headerSection}>
+                  <View style={styles.emblemBadge}>
+                    <GraduationCap size={28} color="#0066FF" strokeWidth={2.4} />
                   </View>
 
-                  <Controller
-                    control={control}
-                    name="password"
-                    render={({ field: { onChange, onBlur, value } }) => {
-                      const isFocused = focusedInput === 'password';
-                      const hasError = Boolean(errors.password);
+                  <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
+                  <Text style={styles.brandSubtitle}>
+                    Institutional Academic & Management Gateway
+                  </Text>
 
-                      return (
-                        <View>
-                          <View
-                            style={[
-                              styles.inputContainer,
-                              isFocused && styles.inputFocused,
-                              hasError && styles.inputError,
-                            ]}
-                          >
-                            <Lock
-                              size={18}
-                              color={isFocused ? '#0066FF' : '#94A3B8'}
-                              strokeWidth={2}
-                            />
-                            <TextInput
-                              style={styles.textInput}
-                              placeholder="Enter your security password"
-                              placeholderTextColor="#94A3B8"
-                              secureTextEntry={!showPassword}
-                              value={value}
-                              onChangeText={(text) => {
-                                if (serverError) setServerError(null);
-                                onChange(text);
-                              }}
-                              onFocus={() => {
-                                setFocusedInput('password');
-                                scrollViewRef.current?.scrollTo({ y: 120, animated: true });
-                              }}
-                              onBlur={() => {
-                                setFocusedInput(null);
-                                onBlur();
-                              }}
-                              autoCapitalize="none"
-                              autoCorrect={false}
-                              textContentType="password"
-                              returnKeyType="go"
-                              onSubmitEditing={() => void handleSubmit(onSubmit)()}
-                            />
-                            <Pressable
-                              onPress={() => setShowPassword((prev) => !prev)}
-                              hitSlop={10}
-                              style={styles.eyeBtn}
-                              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                            >
-                              {showPassword ? (
-                                <Eye size={19} color="#475569" strokeWidth={2} />
-                              ) : (
-                                <EyeOff size={19} color="#94A3B8" strokeWidth={2} />
-                              )}
-                            </Pressable>
-                          </View>
-                          {hasError && (
-                            <Text style={styles.fieldErrorText}>
-                              {errors.password?.message}
-                            </Text>
-                          )}
-                        </View>
-                      );
-                    }}
-                  />
+                  <View style={styles.gatewayStatusRow}>
+                    <View style={styles.statusDot} />
+                    <Text style={styles.statusText}>Live Gateway Connected</Text>
+                  </View>
                 </View>
 
-                {/* SOLID PRIMARY SIGN IN BUTTON */}
-                <TouchableOpacity
-                  activeOpacity={0.82}
-                  onPress={() => void handleSubmit(onSubmit)()}
-                  disabled={isSubmitting || Boolean(successMessage)}
-                  style={[
-                    styles.primaryButton,
-                    (isSubmitting || Boolean(successMessage)) ? styles.primaryButtonDisabled : null,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Sign In"
-                >
-                  <LinearGradient
-                    colors={['#0052CC', '#0066FF', '#2684FF']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.buttonGradient}
+                {/* Role Switcher Tab */}
+                <View style={styles.roleTabContainer}>
+                  <Pressable
+                    onPress={() => handleRoleChange('STUDENT')}
+                    style={[
+                      styles.roleTab,
+                      selectedRole === 'STUDENT' && styles.roleTabActive,
+                    ]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: selectedRole === 'STUDENT' }}
                   >
-                    {isSubmitting ? (
-                      <View style={styles.buttonInner}>
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                        <Text style={styles.primaryButtonText}>Authenticating...</Text>
-                      </View>
-                    ) : (
-                      <View style={styles.buttonInner}>
-                        <Text style={styles.primaryButtonText}>
-                          {selectedRole === 'STUDENT'
-                            ? 'Sign In as Student'
-                            : 'Sign In as Faculty'}
-                        </Text>
-                        <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.6} />
-                      </View>
-                    )}
-                  </LinearGradient>
-                </TouchableOpacity>
+                    <GraduationCap
+                      size={16}
+                      color={selectedRole === 'STUDENT' ? '#0066FF' : '#64748B'}
+                      strokeWidth={2.4}
+                    />
+                    <Text
+                      style={[
+                        styles.roleTabText,
+                        selectedRole === 'STUDENT' && styles.roleTabTextActive,
+                      ]}
+                    >
+                      Student Portal
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => handleRoleChange('TEACHER')}
+                    style={[
+                      styles.roleTab,
+                      selectedRole === 'TEACHER' && styles.roleTabActive,
+                    ]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: selectedRole === 'TEACHER' }}
+                  >
+                    <BookOpen
+                      size={16}
+                      color={selectedRole === 'TEACHER' ? '#0066FF' : '#64748B'}
+                      strokeWidth={2.4}
+                    />
+                    <Text
+                      style={[
+                        styles.roleTabText,
+                        selectedRole === 'TEACHER' && styles.roleTabTextActive,
+                      ]}
+                    >
+                      Faculty Portal
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {/* Server Error Alert */}
+                {serverError ? (
+                  <View style={styles.errorAlert}>
+                    <AlertCircle size={18} color="#DC2626" strokeWidth={2.2} />
+                    <Text style={styles.errorAlertText}>{serverError}</Text>
+                  </View>
+                ) : null}
+
+                {/* Success Alert */}
+                {successMessage ? (
+                  <View style={styles.successAlert}>
+                    <CheckCircle2 size={18} color="#059669" strokeWidth={2.2} />
+                    <Text style={styles.successAlertText}>{successMessage}</Text>
+                  </View>
+                ) : null}
+
+                {/* Elevated Form Fields Card */}
+                <View style={styles.formCard}>
+                  {/* Field 1: Identifier */}
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>
+                      {selectedRole === 'STUDENT' ? 'Student ID or Email' : 'Faculty ID or Email'}
+                    </Text>
+                    <Controller
+                      control={control}
+                      name="identifier"
+                      render={({ field: { onChange, onBlur, value } }) => {
+                        const isFocused = focusedInput === 'identifier';
+                        const hasError = Boolean(errors.identifier);
+
+                        return (
+                          <View>
+                            <View
+                              style={[
+                                styles.inputContainer,
+                                isFocused && styles.inputFocused,
+                                hasError && styles.inputError,
+                              ]}
+                            >
+                              <User
+                                size={18}
+                                color={isFocused ? '#0066FF' : '#94A3B8'}
+                                strokeWidth={2}
+                              />
+                              <TextInput
+                                style={styles.textInput}
+                                placeholder={
+                                  selectedRole === 'STUDENT'
+                                    ? 'e.g. STU-2026-101 or your email'
+                                    : 'e.g. faculty@alphaeduhub.in'
+                                }
+                                placeholderTextColor="#94A3B8"
+                                value={value}
+                                onChangeText={(text) => {
+                                  if (serverError) setServerError(null);
+                                  onChange(text);
+                                }}
+                                onFocus={() => {
+                                  setFocusedInput('identifier');
+                                  scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+                                }}
+                                onBlur={() => {
+                                  setFocusedInput(null);
+                                  onBlur();
+                                }}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                keyboardType="email-address"
+                                textContentType="username"
+                                returnKeyType="next"
+                              />
+                              {Boolean(value) && (
+                                <Pressable
+                                  onPress={() => {
+                                    setValue('identifier', '');
+                                    if (serverError) setServerError(null);
+                                  }}
+                                  hitSlop={8}
+                                  style={styles.clearBtn}
+                                >
+                                  <View style={styles.clearBadge}>
+                                    <Text style={styles.clearBadgeText}>✕</Text>
+                                  </View>
+                                </Pressable>
+                              )}
+                            </View>
+                            {hasError && (
+                              <Text style={styles.fieldErrorText}>
+                                {errors.identifier?.message}
+                              </Text>
+                            )}
+                          </View>
+                        );
+                      }}
+                    />
+                  </View>
+
+                  {/* Field 2: Password */}
+                  <View style={styles.fieldGroup}>
+                    <View style={styles.passwordLabelRow}>
+                      <Text style={styles.fieldLabel}>Password</Text>
+                      <Link href="/(auth)/forgot-password" asChild>
+                        <Pressable hitSlop={8}>
+                          <Text style={styles.forgotLinkText}>Forgot?</Text>
+                        </Pressable>
+                      </Link>
+                    </View>
+
+                    <Controller
+                      control={control}
+                      name="password"
+                      render={({ field: { onChange, onBlur, value } }) => {
+                        const isFocused = focusedInput === 'password';
+                        const hasError = Boolean(errors.password);
+
+                        return (
+                          <View>
+                            <View
+                              style={[
+                                styles.inputContainer,
+                                isFocused && styles.inputFocused,
+                                hasError && styles.inputError,
+                              ]}
+                            >
+                              <Lock
+                                size={18}
+                                color={isFocused ? '#0066FF' : '#94A3B8'}
+                                strokeWidth={2}
+                              />
+                              <TextInput
+                                style={styles.textInput}
+                                placeholder="Enter your security password"
+                                placeholderTextColor="#94A3B8"
+                                secureTextEntry={!showPassword}
+                                value={value}
+                                onChangeText={(text) => {
+                                  if (serverError) setServerError(null);
+                                  onChange(text);
+                                }}
+                                onFocus={() => {
+                                  setFocusedInput('password');
+                                  scrollViewRef.current?.scrollTo({ y: 120, animated: true });
+                                }}
+                                onBlur={() => {
+                                  setFocusedInput(null);
+                                  onBlur();
+                                }}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                textContentType="password"
+                                returnKeyType="go"
+                                onSubmitEditing={() => void handleSubmit(onSubmit)()}
+                              />
+                              <Pressable
+                                onPress={() => setShowPassword((prev) => !prev)}
+                                hitSlop={10}
+                                style={styles.eyeBtn}
+                                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                              >
+                                {showPassword ? (
+                                  <Eye size={19} color="#475569" strokeWidth={2} />
+                                ) : (
+                                  <EyeOff size={19} color="#94A3B8" strokeWidth={2} />
+                                )}
+                              </Pressable>
+                            </View>
+                            {hasError && (
+                              <Text style={styles.fieldErrorText}>
+                                {errors.password?.message}
+                              </Text>
+                            )}
+                          </View>
+                        );
+                      }}
+                    />
+                  </View>
+
+                  {/* SOLID PRIMARY SIGN IN BUTTON */}
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    onPress={() => void handleSubmit(onSubmit)()}
+                    disabled={isSubmitting || Boolean(successMessage)}
+                    style={[
+                      styles.primaryButton,
+                      (isSubmitting || Boolean(successMessage)) ? styles.primaryButtonDisabled : null,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Sign In"
+                  >
+                    <LinearGradient
+                      colors={['#0052CC', '#0066FF', '#2684FF']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.buttonGradient}
+                    >
+                      {isSubmitting ? (
+                        <View style={styles.buttonInner}>
+                          <ActivityIndicator color="#FFFFFF" size="small" />
+                          <Text style={styles.primaryButtonText}>Authenticating...</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.buttonInner}>
+                          <Text style={styles.primaryButtonText}>
+                            {selectedRole === 'STUDENT'
+                              ? 'Sign In as Student'
+                              : 'Sign In as Faculty'}
+                          </Text>
+                          <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.6} />
+                        </View>
+                      )}
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
               </View>
 
-              {/* Institutional Security Notice */}
-              <View style={styles.securityFooter}>
-                <ShieldCheck size={14} color="#64748B" strokeWidth={2.2} />
-                <Text style={styles.securityText}>
-                  256-bit SSL Protected • Authorized Institutional Access Only
-                </Text>
-              </View>
+              {/* LOWER SECTION: Fills lower space elegantly, leans legal footer to the bottom */}
+              <View style={styles.bottomSection}>
+                {/* Institutional IT Helpdesk Card */}
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={handleHelpPress}
+                  style={styles.helpDeskCard}
+                  accessibilityRole="button"
+                  accessibilityLabel="Institutional IT Helpdesk"
+                >
+                  <View style={styles.helpDeskIconBox}>
+                    <HelpCircle size={16} color="#0066FF" strokeWidth={2.2} />
+                  </View>
+                  <View style={styles.helpDeskTextCol}>
+                    <Text style={styles.helpDeskTitle}>Need login assistance?</Text>
+                    <Text style={styles.helpDeskSubtitle}>Campus IT Helpdesk & Support</Text>
+                  </View>
+                  <ArrowRight size={14} color="#94A3B8" strokeWidth={2} />
+                </TouchableOpacity>
 
-              {/* Privacy Policy & Terms of Service Bottom Row */}
-              <View style={styles.legalFooterRow}>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setLegalModalType('privacy')}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 6 }}
-                >
-                  <Text style={styles.legalLinkText}>Privacy Policy</Text>
-                </TouchableOpacity>
-                <Text style={styles.legalDividerText}>•</Text>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setLegalModalType('terms')}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
-                >
-                  <Text style={styles.legalLinkText}>Terms & Conditions</Text>
-                </TouchableOpacity>
+                {/* Institutional Trust Badges */}
+                <View style={styles.trustBadgesRow}>
+                  <View style={styles.trustBadgeItem}>
+                    <ShieldCheck size={12} color="#059669" strokeWidth={2.4} />
+                    <Text style={styles.trustBadgeText}>256-Bit SSL</Text>
+                  </View>
+                  <View style={styles.trustDot} />
+                  <View style={styles.trustBadgeItem}>
+                    <Lock size={12} color="#0066FF" strokeWidth={2.4} />
+                    <Text style={styles.trustBadgeText}>FERPA Compliant</Text>
+                  </View>
+                  <View style={styles.trustDot} />
+                  <View style={styles.trustBadgeItem}>
+                    <CheckCircle2 size={12} color="#6366F1" strokeWidth={2.4} />
+                    <Text style={styles.trustBadgeText}>Verified Tenant</Text>
+                  </View>
+                </View>
+
+                {/* Pinned Faded Grey Legal Footer */}
+                <View style={styles.legalFooterGroup}>
+                  <Text style={styles.legalNoticeText}>
+                    By signing in, you agree to Alpha Edu Hub&apos;s
+                  </Text>
+                  <View style={styles.legalLinksRow}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => setLegalModalType('privacy')}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    >
+                      <Text style={styles.legalLinkText}>Privacy Policy</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.legalDividerText}>•</Text>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => setLegalModalType('terms')}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    >
+                      <Text style={styles.legalLinkText}>Terms & Conditions</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.copyrightText}>
+                    Alpha Edu Hub • Academic Year 2026–27
+                  </Text>
+                </View>
               </View>
             </View>
           </ScrollView>
@@ -673,25 +725,30 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 40,
+    paddingBottom: 20,
   },
   contentWrapper: {
+    flex: 1,
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
+    justifyContent: 'space-between',
+  },
+  topSection: {
+    width: '100%',
   },
   headerSection: {
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   emblemBadge: {
-    width: 58,
-    height: 58,
+    width: 56,
+    height: 56,
     borderRadius: 18,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
     borderWidth: 1.5,
     borderColor: '#DBEAFE',
     shadowColor: '#0066FF',
@@ -701,15 +758,15 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   brandTitle: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.3,
   },
   brandSubtitle: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
-    marginTop: 3,
+    marginTop: 2,
     textAlign: 'center',
     fontWeight: '500',
   },
@@ -717,10 +774,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 8,
+    marginTop: 7,
     backgroundColor: 'rgba(240, 253, 244, 0.9)',
     paddingHorizontal: 10,
-    paddingVertical: 3.5,
+    paddingVertical: 3,
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: '#DCFCE7',
@@ -732,7 +789,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#16A34A',
   },
   statusText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
     color: '#16A34A',
     letterSpacing: 0.2,
@@ -742,7 +799,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(241, 245, 249, 0.85)',
     borderRadius: 14,
     padding: 4,
-    marginBottom: 14,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.8)',
   },
@@ -752,7 +809,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    paddingVertical: 10,
+    paddingVertical: 9.5,
     borderRadius: 11,
   },
   roleTabActive: {
@@ -782,7 +839,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   errorAlertText: {
     flex: 1,
@@ -801,7 +858,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   successAlertText: {
     flex: 1,
@@ -820,7 +877,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.07,
     shadowRadius: 16,
     elevation: 3,
-    gap: 16,
+    gap: 15,
   },
   fieldGroup: {
     gap: 6,
@@ -924,34 +981,103 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     letterSpacing: -0.2,
   },
-  securityFooter: {
+  /* BOTTOM SECTION: Fills empty space & pins legal text in subtle faded grey */
+  bottomSection: {
+    width: '100%',
+    marginTop: 18,
+    gap: 14,
+  },
+  helpDeskCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.85)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
   },
-  securityText: {
+  helpDeskIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpDeskTextCol: {
+    flex: 1,
+  },
+  helpDeskTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  helpDeskSubtitle: {
     fontSize: 11,
     color: '#64748B',
-    fontWeight: '500',
+    marginTop: 1,
   },
-  legalFooterRow: {
+  trustBadgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    marginTop: 10,
+    gap: 8,
+  },
+  trustBadgeItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  trustBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  trustDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#CBD5E1',
+  },
+  legalFooterGroup: {
+    alignItems: 'center',
+    gap: 3,
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
+  legalNoticeText: {
+    fontSize: 11.5,
+    color: '#94A3B8',
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  legalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   legalLinkText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: '#0066FF',
+    color: '#64748B',
     textDecorationLine: 'underline',
   },
   legalDividerText: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#94A3B8',
+  },
+  copyrightText: {
+    fontSize: 10.5,
+    color: '#94A3B8',
+    marginTop: 2,
   },
   /* Bottom Sheet Modal Styles */
   modalBackdrop: {
