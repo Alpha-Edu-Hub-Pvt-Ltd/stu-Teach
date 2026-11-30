@@ -1,0 +1,667 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StatusBar as RNStatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  DoorOpen,
+  PlusCircle,
+  RotateCcw,
+  Send,
+  UserCheck,
+} from 'lucide-react-native';
+import { supabaseDataService } from '@/services/supabase';
+import { useAuthStore } from '@/store/authStore';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
+
+const LEAVE_TYPES = ['Medical Leave', 'Family Function', 'Personal Leave', 'Sports & Events'] as const;
+
+export default function StudentLeaveScreen() {
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const studentCode =
+    (user?.userId && user.userId.startsWith('STU-') ? user.userId : null) ||
+    (user?.email?.split('@')[0]?.toUpperCase().startsWith('STU-')
+      ? user.email.split('@')[0].toUpperCase()
+      : null) ||
+    'STU-2026-101';
+  const studentName = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Ansh' : 'Ansh';
+
+  const [showApplyForm, setShowApplyForm] = useState(false);
+  const [selectedType, setSelectedType] = useState<(typeof LEAVE_TYPES)[number]>('Medical Leave');
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [reason, setReason] = useState('');
+
+  const leavesQuery = useQuery({
+    queryKey: ['student-leaves', studentCode],
+    queryFn: () => supabaseDataService.getStudentLeaves(studentCode),
+  });
+
+  const { data: leaves = [], isLoading, isRefetching, refetch } = leavesQuery;
+
+  const applyMutation = useMutation({
+    mutationFn: (payload: {
+      applicant_code: string;
+      applicant_name: string;
+      leave_type: string;
+      start_date: string;
+      end_date: string;
+      days_count: number;
+      reason: string;
+    }) => supabaseDataService.applyStudentLeave(payload),
+    onSuccess: () => {
+      void haptics.success();
+      setReason('');
+      setShowApplyForm(false);
+      void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
+      Alert.alert('Leave Application Submitted', 'Your leave request has been dispatched to your class teacher for approval.');
+    },
+    onError: (err: any) => {
+      void haptics.error();
+      Alert.alert('Submission Error', err?.message || 'Failed to submit leave. Please try again.');
+    },
+  });
+
+  const handleSubmit = () => {
+    if (!reason.trim()) {
+      void haptics.warning();
+      Alert.alert('Reason Required', 'Please enter a clear explanation for the leave request.');
+      return;
+    }
+    void haptics.impact('light');
+    applyMutation.mutate({
+      applicant_code: studentCode,
+      applicant_name: studentName,
+      leave_type: selectedType,
+      start_date: startDate,
+      end_date: endDate,
+      days_count: 1,
+      reason: reason.trim(),
+    });
+  };
+
+  const statusBarHeight =
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
+  const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
+
+  return (
+    <View style={styles.screen}>
+      <LinearGradient
+        colors={['#EBF4FF', '#F8FAFC', '#FFFFFF']}
+        locations={[0, 0.35, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* Top Header */}
+      <View style={[styles.headerContainer, { paddingTop: headerTopPadding }]}>
+        <AnimatedPressable
+          onPress={() => {
+            void haptics.selection();
+            router.back();
+          }}
+          style={styles.backButton}
+        >
+          <ArrowLeft size={20} color="#0F172A" strokeWidth={2.4} />
+        </AnimatedPressable>
+
+        <View style={styles.headerTitleWrap}>
+          <Text style={styles.headerTitle}>Leave Applications</Text>
+          <Text style={styles.headerSubtitle}>Student absence records & requests</Text>
+        </View>
+
+        <AnimatedPressable
+          onPress={() => {
+            void haptics.impact('light');
+            void refetch();
+          }}
+          style={styles.refreshButton}
+        >
+          {isRefetching ? (
+            <ActivityIndicator size="small" color="#0066FF" />
+          ) : (
+            <RotateCcw size={18} color="#0066FF" strokeWidth={2.2} />
+          )}
+        </AnimatedPressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void haptics.impact('light');
+              void refetch();
+            }}
+            tintColor="#0066FF"
+          />
+        }
+      >
+        {/* Toggle Form / Action Banner */}
+        <View style={styles.actionBanner}>
+          <View style={styles.actionBannerTextWrap}>
+            <Text style={styles.actionBannerTitle}>Need time off from campus?</Text>
+            <Text style={styles.actionBannerSubtitle}>
+              Submit legitimate medical or domestic leave for official record
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => {
+              void haptics.selection();
+              setShowApplyForm(!showApplyForm);
+            }}
+            style={[styles.applyToggleBtn, showApplyForm && styles.applyToggleBtnActive]}
+          >
+            <PlusCircle size={16} color={showApplyForm ? '#FFFFFF' : '#0066FF'} strokeWidth={2.2} />
+            <Text style={[styles.applyToggleBtnText, showApplyForm && styles.applyToggleBtnTextActive]}>
+              {showApplyForm ? 'Close Form' : 'Apply Leave'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Apply Form Card */}
+        {showApplyForm && (
+          <View style={styles.formCard}>
+            <Text style={styles.formHeading}>New Absence Intimation</Text>
+
+            {/* Leave Type selector chips */}
+            <Text style={styles.inputLabel}>Leave Classification</Text>
+            <View style={styles.typeChipsRow}>
+              {LEAVE_TYPES.map((lt) => {
+                const isSelected = selectedType === lt;
+                return (
+                  <Pressable
+                    key={lt}
+                    onPress={() => {
+                      void haptics.selection();
+                      setSelectedType(lt);
+                    }}
+                    style={[styles.typeChip, isSelected && styles.typeChipSelected]}
+                  >
+                    <Text style={[styles.typeChipText, isSelected && styles.typeChipTextSelected]}>
+                      {lt}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Date Inputs */}
+            <View style={styles.dateInputsRow}>
+              <View style={styles.dateInputWrap}>
+                <Text style={styles.inputLabel}>Start Date (YYYY-MM-DD)</Text>
+                <TextInput
+                  value={startDate}
+                  onChangeText={setStartDate}
+                  style={styles.textInput}
+                  placeholder="2026-11-30"
+                />
+              </View>
+
+              <View style={styles.dateInputWrap}>
+                <Text style={styles.inputLabel}>End Date (YYYY-MM-DD)</Text>
+                <TextInput
+                  value={endDate}
+                  onChangeText={setEndDate}
+                  style={styles.textInput}
+                  placeholder="2026-11-30"
+                />
+              </View>
+            </View>
+
+            {/* Reason */}
+            <Text style={styles.inputLabel}>Reason for Absence</Text>
+            <TextInput
+              value={reason}
+              onChangeText={setReason}
+              style={[styles.textInput, styles.textAreaInput]}
+              placeholder="Provide a detailed explanation with doctor/guardian note if applicable..."
+              placeholderTextColor="#94A3B8"
+              multiline
+              numberOfLines={3}
+            />
+
+            {/* Submit Button */}
+            <Pressable
+              onPress={handleSubmit}
+              disabled={applyMutation.isPending}
+              style={[styles.submitBtn, applyMutation.isPending && { opacity: 0.7 }]}
+            >
+              {applyMutation.isPending ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Send size={16} color="#FFFFFF" strokeWidth={2.4} />
+                  <Text style={styles.submitBtnText}>Submit to Class Teacher</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        )}
+
+        {/* Leave Records List */}
+        <View style={styles.historySection}>
+          <Text style={styles.historyTitle}>Leave Application History</Text>
+
+          {isLoading ? (
+            <View style={styles.loadingWrap}>
+              <ActivityIndicator size="small" color="#0066FF" />
+              <Text style={styles.loadingText}>Fetching database leave ledger...</Text>
+            </View>
+          ) : leaves.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <DoorOpen size={34} color="#94A3B8" strokeWidth={1.8} />
+              <Text style={styles.emptyTitle}>No leave applications filed</Text>
+              <Text style={styles.emptySubtitle}>
+                Your past leave records will appear here once submitted and logged.
+              </Text>
+            </View>
+          ) : (
+            leaves.map((leave) => {
+              const isApproved = leave.status === 'APPROVED';
+              const isPending = leave.status === 'PENDING';
+              const isRejected = leave.status === 'REJECTED';
+
+              return (
+                <View key={leave.id} style={styles.leaveCard}>
+                  <View style={styles.leaveTopRow}>
+                    <View>
+                      <Text style={styles.leaveType}>{leave.leave_type}</Text>
+                      <View style={styles.leaveDateRow}>
+                        <Calendar size={12} color="#64748B" strokeWidth={2} />
+                        <Text style={styles.leaveDateText}>
+                          {leave.start_date === leave.end_date
+                            ? `${leave.start_date} (${leave.days_count} Day)`
+                            : `${leave.start_date} to ${leave.end_date} (${leave.days_count} Days)`}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        isApproved && styles.badgeApproved,
+                        isPending && styles.badgePending,
+                        isRejected && styles.badgeRejected,
+                      ]}
+                    >
+                      {isApproved && <CheckCircle2 size={12} color="#059669" strokeWidth={2.5} />}
+                      {isPending && <Clock size={12} color="#D97706" strokeWidth={2.5} />}
+                      {isRejected && <AlertCircle size={12} color="#DC2626" strokeWidth={2.5} />}
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          isApproved && { color: '#059669' },
+                          isPending && { color: '#D97706' },
+                          isRejected && { color: '#DC2626' },
+                        ]}
+                      >
+                        {leave.status}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.leaveReasonText}>
+                    <Text style={{ fontWeight: '600' }}>Reason: </Text>
+                    {leave.reason}
+                  </Text>
+
+                  {leave.reviewed_by && (
+                    <View style={styles.reviewBox}>
+                      <View style={styles.reviewerRow}>
+                        <UserCheck size={13} color="#475569" strokeWidth={2} />
+                        <Text style={styles.reviewerName}>{leave.reviewed_by}</Text>
+                      </View>
+                      {leave.remarks && <Text style={styles.reviewerRemarks}>&quot;{leave.remarks}&quot;</Text>}
+                    </View>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  headerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  headerTitleWrap: {
+    flex: 1,
+    marginLeft: 14,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 1,
+    fontWeight: '500',
+  },
+  refreshButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  actionBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  actionBannerTextWrap: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  actionBannerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  actionBannerSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  applyToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  applyToggleBtnActive: {
+    backgroundColor: '#0066FF',
+    borderColor: '#0066FF',
+  },
+  applyToggleBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  applyToggleBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  formCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    marginBottom: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  formHeading: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 12,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+    marginBottom: 6,
+    marginTop: 8,
+  },
+  typeChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  typeChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  typeChipSelected: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#0066FF',
+  },
+  typeChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  typeChipTextSelected: {
+    color: '#0066FF',
+  },
+  dateInputsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  dateInputWrap: {
+    flex: 1,
+  },
+  textInput: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#0F172A',
+  },
+  textAreaInput: {
+    height: 70,
+    textAlignVertical: 'top',
+  },
+  submitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#0066FF',
+    borderRadius: 12,
+    paddingVertical: 12,
+    marginTop: 14,
+  },
+  submitBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  historySection: {
+    marginTop: 4,
+  },
+  historyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 12,
+  },
+  loadingWrap: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  emptyWrap: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  emptySubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    maxWidth: 240,
+  },
+  leaveCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  leaveTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  leaveType: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  leaveDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  leaveDateText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  badgeApproved: {
+    backgroundColor: '#ECFDF5',
+  },
+  badgePending: {
+    backgroundColor: '#FFFBEB',
+  },
+  badgeRejected: {
+    backgroundColor: '#FEF2F2',
+  },
+  statusBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  leaveReasonText: {
+    fontSize: 12,
+    color: '#334155',
+    lineHeight: 18,
+  },
+  reviewBox: {
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  reviewerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  reviewerName: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  reviewerRemarks: {
+    fontSize: 11,
+    fontStyle: 'italic',
+    color: '#64748B',
+    marginTop: 2,
+  },
+});

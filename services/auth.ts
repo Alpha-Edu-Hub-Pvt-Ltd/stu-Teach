@@ -4,6 +4,7 @@ import {
   StudentSubmission,
 } from '@/features/assignments';
 import { apiClient } from '@/services/api';
+import { supabaseDataService } from '@/services/supabase';
 import {
   ApplyLeaveRequest,
   ChangePasswordRequest,
@@ -61,10 +62,43 @@ export const studentService = {
   },
 
   async getNotices(): Promise<NoticeItem[]> {
-    const res = await apiClient.get<{ success: boolean; notices: NoticeItem[] }>(
-      '/api/institution/notices'
-    );
-    return res.data.notices;
+    try {
+      const res = await apiClient.get<{ success: boolean; notices: NoticeItem[] }>(
+        '/api/institution/notices'
+      );
+      if (res.data?.notices && res.data.notices.length > 0) {
+        return res.data.notices;
+      }
+    } catch {
+      // Direct Supabase database fallback
+    }
+    const dbNotices = await supabaseDataService.getNotices();
+    return dbNotices.map((n) => ({
+      id: n.id,
+      title: n.title,
+      content: n.content,
+      category: n.category || 'Academic',
+      targetAudience: (n.target_audience as any) || 'all',
+      priority: (n.priority as any) || 'normal',
+      date: n.created_at ? n.created_at.split('T')[0] : '',
+      createdAt: n.created_at,
+    }));
+  },
+
+  async getAttendance(studentCode: string) {
+    return supabaseDataService.getStudentAttendance(studentCode);
+  },
+
+  async getFeeOverview(studentCode: string, classGrade?: string) {
+    return supabaseDataService.getStudentFeeOverview(studentCode, classGrade);
+  },
+
+  async getLeaves(studentCode: string) {
+    return supabaseDataService.getStudentLeaves(studentCode);
+  },
+
+  async applyLeave(payload: Parameters<typeof supabaseDataService.applyStudentLeave>[0]) {
+    return supabaseDataService.applyStudentLeave(payload);
   },
 
   async getReportCard(studentId: string): Promise<unknown> {

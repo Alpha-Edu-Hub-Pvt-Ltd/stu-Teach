@@ -45,8 +45,14 @@ interface AdminBanner {
   id: string;
   category: string;
   title: string;
-  chipsTop: { label: string; target: 'academic' | 'examination' | 'profile' | 'notices' }[];
-  chipBottom: { label: string; target: 'academic' | 'examination' | 'profile' | 'notices' };
+  chipsTop: {
+    label: string;
+    target: 'academic' | 'examination' | 'profile' | 'notices' | 'fees' | 'attendance' | 'leave';
+  }[];
+  chipBottom: {
+    label: string;
+    target: 'academic' | 'examination' | 'profile' | 'notices' | 'fees' | 'attendance' | 'leave';
+  };
   accentColor: string;
   badgeBg: string;
   badgeBorder: string;
@@ -93,10 +99,10 @@ const ADMIN_BANNERS: AdminBanner[] = [
     category: 'ACADEMIC SERVICES',
     title: 'Term 2 Fee Clearance & Receipts Live',
     chipsTop: [
-      { label: 'Pay Balance', target: 'profile' },
-      { label: 'Fee Ledger', target: 'profile' },
+      { label: 'Pay Balance', target: 'fees' },
+      { label: 'Fee Ledger', target: 'fees' },
     ],
-    chipBottom: { label: 'Download official receipts', target: 'profile' },
+    chipBottom: { label: 'Download official receipts', target: 'fees' },
     accentColor: '#059669',
     badgeBg: '#D1FAE5',
     badgeBorder: '#A7F3D0',
@@ -111,7 +117,7 @@ interface QuickActionItem {
   label: string;
   badge?: number;
   icon: React.ReactNode;
-  target: 'academic' | 'examination' | 'profile' | 'notices';
+  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave';
 }
 
 function formatFeeStatus(status?: string): string {
@@ -157,15 +163,28 @@ export default function StudentHomeScreen() {
 
   const handleQuickAction = useCallback((target: QuickActionItem['target'], key?: string) => {
     void haptics.selection();
-    if (target === 'notices') {
-      scrollRef.current?.scrollTo({
-        y: Math.max(noticesYRef.current - 12, 0),
-        animated: true,
-      });
+    if (key === 'attendance' || target === 'attendance') {
+      router.push('/(student)/attendance');
+      return;
+    }
+    if (key === 'notices' || target === 'notices') {
+      router.push('/(student)/notices');
+      return;
+    }
+    if (key === 'fees' || target === 'fees') {
+      router.push('/(student)/fees');
+      return;
+    }
+    if (key === 'leave' || target === 'leave') {
+      router.push('/(student)/leave');
       return;
     }
     if (key === 'assignments') {
       router.push({ pathname: '/(student)/academic', params: { tab: 'assignments' } });
+      return;
+    }
+    if (key === 'timetable') {
+      router.push({ pathname: '/(student)/academic', params: { tab: 'timetable' } });
       return;
     }
     router.push(`/(student)/${target}`);
@@ -218,7 +237,7 @@ export default function StudentHomeScreen() {
         key: 'attendance',
         label: 'Attendance',
         icon: <ClipboardCheck size={22} color="#1D6FE8" strokeWidth={2} />,
-        target: 'academic',
+        target: 'attendance',
       },
       {
         key: 'assignments',
@@ -249,7 +268,7 @@ export default function StudentHomeScreen() {
         key: 'fees',
         label: 'Fees',
         icon: <IndianRupee size={22} color="#1D6FE8" strokeWidth={2} />,
-        target: 'profile',
+        target: 'fees',
       },
       {
         key: 'notices',
@@ -262,7 +281,7 @@ export default function StudentHomeScreen() {
         key: 'leave',
         label: 'Leave',
         icon: <DoorOpen size={22} color="#1D6FE8" strokeWidth={2} />,
-        target: 'academic',
+        target: 'leave',
       },
       {
         key: 'profile',
@@ -631,11 +650,18 @@ export default function StudentHomeScreen() {
               <Text style={styles.noticesTitle}>
                 Recent Notices
               </Text>
-              {notices.length > 0 && (
-                <Text style={styles.noticesBadge}>
-                  {notices.length} active
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  router.push('/(student)/notices');
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#0066FF' }}>
+                  View All ({notices.length})
                 </Text>
-              )}
+                <ArrowRight size={14} color="#0066FF" strokeWidth={2.4} />
+              </Pressable>
             </View>
 
             {noticesQuery.isLoading ? (
@@ -649,7 +675,14 @@ export default function StudentHomeScreen() {
             ) : (
               <View style={styles.noticesList}>
                 {notices.slice(0, 5).map((notice) => (
-                  <View key={notice.id} style={styles.noticeCard}>
+                  <Pressable
+                    key={notice.id}
+                    style={styles.noticeCard}
+                    onPress={() => {
+                      void haptics.selection();
+                      router.push('/(student)/notices');
+                    }}
+                  >
                     <View style={styles.noticeCardTop}>
                       <Text style={styles.noticeCategory}>
                         {notice.category}
@@ -664,7 +697,7 @@ export default function StudentHomeScreen() {
                     <Text style={styles.noticeContent}>
                       {notice.content}
                     </Text>
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             )}

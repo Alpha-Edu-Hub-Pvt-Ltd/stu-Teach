@@ -34,6 +34,34 @@ export default function StudentLayout() {
           title: 'Profile',
         }}
       />
+      <Tabs.Screen
+        name="attendance"
+        options={{
+          title: 'Attendance',
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="notices"
+        options={{
+          title: 'Notices',
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="fees"
+        options={{
+          title: 'Fees',
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="leave"
+        options={{
+          title: 'Leave',
+          href: null,
+        }}
+      />
     </Tabs>
   );
 }

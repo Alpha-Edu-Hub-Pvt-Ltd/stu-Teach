@@ -67,6 +67,19 @@ export function FloatingTabBar({
   const bottomMargin = Math.max(insets.bottom + 14, 28);
   const lastTapRef = React.useRef<{ key: string; time: number }>({ key: '', time: 0 });
 
+  const activeRouteName = state.routes[state.index]?.name;
+  const isSubScreen = ['attendance', 'notices', 'fees', 'leave'].includes(activeRouteName);
+  if (isSubScreen) {
+    return null;
+  }
+
+  // Filter out non-tab sub-screens
+  const visibleRoutes = state.routes.filter((route) => {
+    const descriptor = descriptors[route.key];
+    if ((descriptor?.options as any)?.href === null) return false;
+    return Boolean(TAB_LABELS[route.name]);
+  });
+
   return (
     <View
       pointerEvents="box-none"
@@ -85,9 +98,9 @@ export function FloatingTabBar({
           style={StyleSheet.absoluteFill}
         />
 
-        {state.routes.map((route, index) => {
+        {visibleRoutes.map((route) => {
           const descriptor = descriptors[route.key];
-          const isFocused = state.index === index;
+          const isFocused = state.routes[state.index]?.key === route.key;
           const routeName = route.name;
           const label = TAB_LABELS[routeName] ?? descriptor?.options?.title ?? routeName;
           const renderIcon = TAB_ICONS[routeName] ?? TAB_ICONS.home;
