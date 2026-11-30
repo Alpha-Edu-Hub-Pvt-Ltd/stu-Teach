@@ -322,4 +322,100 @@ export const supabaseDataService = {
     );
     return records[0];
   },
+
+  /**
+   * Save homeroom daily attendance marked by faculty into Supabase.
+   */
+  async saveHomeroomAttendance(
+    entries: {
+      student_code: string;
+      date: string;
+      status: 'PRESENT' | 'ABSENT' | 'LEAVE';
+      remarks?: string;
+    }[]
+  ): Promise<void> {
+    try {
+      for (const entry of entries) {
+        await supabaseFetch('institutional_attendance_records', {
+          method: 'POST',
+          headers: {
+            Prefer: 'resolution=merge-duplicates,return=representation',
+          },
+          body: {
+            student_code: entry.student_code,
+            date: entry.date,
+            status: entry.status,
+            session: 'FULL_DAY',
+            remarks: entry.remarks || (entry.status === 'PRESENT' ? 'Present - On time' : 'Absent - Homeroom Roll Call'),
+          },
+        });
+      }
+    } catch (err) {
+      console.warn('Error saving homeroom attendance to Supabase:', err);
+    }
+  },
+
+  /**
+   * Fetch active institutional assignments from Supabase.
+   */
+  async getAssignments(classTarget?: string): Promise<any[]> {
+    try {
+      let query = 'institutional_assignments?select=*&order=created_at.desc';
+      if (classTarget && classTarget !== 'All Classes') {
+        query += `&class_target=eq.${encodeURIComponent(classTarget)}`;
+      }
+      const data = await supabaseFetch<any[]>(query);
+      return data;
+    } catch (err) {
+      console.warn('Error fetching assignments from Supabase:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Publish new assignment or Groq AI quiz to Supabase.
+   */
+  async createAssignment(assignment: {
+    title: string;
+    description: string;
+    class_target: string;
+    class_grade?: string;
+    section?: string;
+    subject: string;
+    assignment_type: string;
+    due_date: string;
+    max_marks: number;
+    time_limit_minutes?: number;
+    questions?: any[];
+    teacher_name?: string;
+  }): Promise<any> {
+    try {
+      const records = await supabaseFetch<any[]>('institutional_assignments', {
+        method: 'POST',
+        body: {
+          title: assignment.title,
+          description: assignment.description,
+          class_target: assignment.class_target,
+          class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || 'Class 10',
+          section: assignment.section || assignment.class_target.split('-')[1] || 'A',
+          subject: assignment.subject,
+          assignment_type: assignment.assignment_type,
+          due_date: assignment.due_date,
+          max_marks: assignment.max_marks,
+          time_limit_minutes: assignment.time_limit_minutes || null,
+          total_students: 38,
+          total_submissions: 0,
+          evaluated_count: 0,
+          status: 'ACTIVE',
+          teacher_name: assignment.teacher_name || 'Faculty',
+          questions: assignment.questions || [],
+          submissions: [],
+        },
+      });
+      return records[0];
+    } catch (err) {
+      console.warn('Error publishing assignment to Supabase:', err);
+      return null;
+    }
+  },
 };

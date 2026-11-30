@@ -1,4 +1,5 @@
 import { secureStorage } from '@/utils/storage';
+import { supabaseDataService } from '@/services/supabase';
 
 export type AssignmentType = 'HOMEWORK' | 'ONLINE_TEST' | 'PROJECT';
 export type AssignmentStatus = 'ACTIVE' | 'DUE_SOON' | 'EVALUATED' | 'CLOSED';
@@ -184,6 +185,39 @@ class AssignmentRepository {
 
   async getAssignments(): Promise<AssignmentItem[]> {
     if (this.assignmentsCache) return this.assignmentsCache;
+
+    // First attempt loading live institutional assignments from Supabase
+    try {
+      const dbItems = await supabaseDataService.getAssignments();
+      if (dbItems && dbItems.length > 0) {
+        const mapped: AssignmentItem[] = dbItems.map((db) => ({
+          id: db.id,
+          title: db.title,
+          description: db.description || '',
+          subject: db.subject || 'General',
+          classGrade: db.class_grade || 'Class 10',
+          section: db.section || 'A',
+          targetClass: db.class_target || 'Class 10-A',
+          teacherId: db.teacher_id || 'fac-uuid',
+          teacherName: db.teacher_name || 'Faculty',
+          dueDate: db.due_date,
+          totalMarks: db.max_marks || 100,
+          type: (db.assignment_type as any) || 'ONLINE_TEST',
+          timeLimitMinutes: db.time_limit_minutes || undefined,
+          status: (db.status as any) || 'ACTIVE',
+          questions: db.questions || [],
+          submissionsCount: db.total_submissions || 0,
+          evaluatedCount: db.evaluated_count || 0,
+          createdAt: db.created_at || new Date().toISOString(),
+        }));
+        this.assignmentsCache = mapped;
+        await this.persistAssignments();
+        return this.assignmentsCache;
+      }
+    } catch {
+      // Fall through to storage
+    }
+
     try {
       const stored = await secureStorage.getItem(STORAGE_ASSIGNMENTS_KEY);
       if (stored) {
@@ -223,6 +257,23 @@ class AssignmentRepository {
       submissionsCount: 0,
       evaluatedCount: 0,
     };
+
+    // Synchronize to Supabase institutional_assignments
+    void supabaseDataService.createAssignment({
+      title: newAssignment.title,
+      description: newAssignment.description,
+      class_target: newAssignment.targetClass,
+      class_grade: newAssignment.classGrade,
+      section: newAssignment.section,
+      subject: newAssignment.subject,
+      assignment_type: newAssignment.type,
+      due_date: newAssignment.dueDate,
+      max_marks: newAssignment.totalMarks,
+      time_limit_minutes: newAssignment.timeLimitMinutes,
+      questions: newAssignment.questions,
+      teacher_name: newAssignment.teacherName,
+    });
+
     this.assignmentsCache = [newAssignment, ...assignments];
     await this.persistAssignments();
     return newAssignment;

@@ -25,6 +25,7 @@ import {
   Users,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 interface RollCallRowProps {
@@ -196,6 +197,20 @@ export default function TeacherHomeClassScreen() {
   }, [attendanceRecords, students]);
 
   const handleFinalSave = () => {
+    // Sync marked attendance directly into Supabase institutional_attendance_records
+    const todayStr = new Date().toISOString().split('T')[0];
+    const entries = students.map((s) => {
+      const st = attendanceRecords[s.id];
+      const isAbs = st === 'absent';
+      return {
+        student_code: s.student_code,
+        date: todayStr,
+        status: (isAbs ? 'ABSENT' : 'PRESENT') as 'PRESENT' | 'ABSENT',
+        remarks: isAbs ? 'Absent marked by homeroom teacher' : 'Present - On time',
+      };
+    });
+    void supabaseDataService.saveHomeroomAttendance(entries);
+
     Alert.alert(
       'Homeroom Attendance Saved',
       `Daily attendance for ${homeroom} officially synchronized.\nPresent: ${presentCount} • Absent: ${absentCount} • Late: ${lateCount}`,
