@@ -35,6 +35,8 @@ import {
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 export default function TeacherAssignedClassesScreen() {
   const router = useRouter();
@@ -93,14 +95,16 @@ export default function TeacherAssignedClassesScreen() {
       {/* Top Header */}
       <View style={styles.topHeader}>
         <View style={styles.headerLeftCol}>
-          <Pressable
+          <AnimatedPressable
             onPress={handleBack}
+            scaleTo={0.88}
+            haptic="selection"
             style={styles.headerBackCircle}
             accessibilityLabel="Go back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
-          </Pressable>
+          </AnimatedPressable>
           <View style={styles.headerTitleTextGroup}>
             <Text style={styles.headerTitle}>Assigned Classes</Text>
             <Text style={styles.headerSubtitle}>Allocated sections & classroom tools</Text>
@@ -137,9 +141,14 @@ export default function TeacherAssignedClassesScreen() {
               {classes.map((cls, idx) => {
                 const isSelected = idx === selectedClassIndex;
                 return (
-                  <Pressable
+                  <AnimatedPressable
                     key={`${cls.name}-${idx}`}
-                    onPress={() => setSelectedClassIndex(idx)}
+                    onPress={() => {
+                      void haptics.selection();
+                      setSelectedClassIndex(idx);
+                    }}
+                    scaleTo={0.94}
+                    haptic="selection"
                     style={[
                       styles.classPill,
                       isSelected && styles.classPillActive,
@@ -173,7 +182,7 @@ export default function TeacherAssignedClassesScreen() {
                         {cls.studentCount}
                       </Text>
                     </View>
-                  </Pressable>
+                  </AnimatedPressable>
                 );
               })}
             </ScrollView>
@@ -193,45 +202,53 @@ export default function TeacherAssignedClassesScreen() {
                 {/* Different Tools Shown at the Top of Selected Class */}
                 <Text style={styles.toolsSubheading}>Classroom Operations & Actions</Text>
                 <View style={styles.toolsRow}>
-                  <Pressable
+                  <AnimatedPressable
                     onPress={() => router.push('/(teacher)/assignments')}
+                    scaleTo={0.92}
+                    haptic="medium"
                     style={styles.toolBtn}
                   >
                     <View style={[styles.toolIconBox, { backgroundColor: '#FEF3C7' }]}>
                       <FilePlus2 size={18} color="#D97706" strokeWidth={2.2} />
                     </View>
                     <Text style={styles.toolBtnText}>Assignment</Text>
-                  </Pressable>
+                  </AnimatedPressable>
 
-                  <Pressable
+                  <AnimatedPressable
                     onPress={() => router.push('/(teacher)/home-class')}
+                    scaleTo={0.92}
+                    haptic="medium"
                     style={styles.toolBtn}
                   >
                     <View style={[styles.toolIconBox, { backgroundColor: '#ECFDF5' }]}>
                       <CalendarCheck size={18} color="#059669" strokeWidth={2.2} />
                     </View>
                     <Text style={styles.toolBtnText}>Attendance</Text>
-                  </Pressable>
+                  </AnimatedPressable>
 
-                  <Pressable
+                  <AnimatedPressable
                     onPress={() => router.push('/(teacher)/materials')}
+                    scaleTo={0.92}
+                    haptic="medium"
                     style={styles.toolBtn}
                   >
                     <View style={[styles.toolIconBox, { backgroundColor: '#EFF6FF' }]}>
                       <BookOpen size={18} color="#2563EB" strokeWidth={2.2} />
                     </View>
                     <Text style={styles.toolBtnText}>Materials</Text>
-                  </Pressable>
+                  </AnimatedPressable>
 
-                  <Pressable
+                  <AnimatedPressable
                     onPress={() => router.push('/(teacher)/enter-marks')}
+                    scaleTo={0.92}
+                    haptic="medium"
                     style={styles.toolBtn}
                   >
                     <View style={[styles.toolIconBox, { backgroundColor: '#F5F3FF' }]}>
                       <Award size={18} color="#7C3AED" strokeWidth={2.2} />
                     </View>
                     <Text style={styles.toolBtnText}>Marks</Text>
-                  </Pressable>
+                  </AnimatedPressable>
                 </View>
               </View>
             )}
@@ -256,11 +273,15 @@ export default function TeacherAssignedClassesScreen() {
             {filteredStudents.length > 0 ? (
               <View style={styles.studentList}>
                 {filteredStudents.map((student) => (
-                  <TouchableOpacity
+                  <AnimatedPressable
                     key={student.id}
-                    onPress={() => setSelectedStudent(student)}
+                    onPress={() => {
+                      void haptics.selection();
+                      setSelectedStudent(student);
+                    }}
+                    scaleTo={0.97}
+                    haptic="light"
                     style={styles.studentCard}
-                    activeOpacity={0.7}
                   >
                     <View style={styles.studentAvatar}>
                       <Text style={styles.studentAvatarText}>
@@ -284,7 +305,7 @@ export default function TeacherAssignedClassesScreen() {
                       </View>
                       <ChevronRight size={16} color="#94A3B8" />
                     </View>
-                  </TouchableOpacity>
+                  </AnimatedPressable>
                 ))}
               </View>
             ) : (
@@ -340,13 +361,18 @@ export default function TeacherAssignedClassesScreen() {
                 </Text>
               </View>
 
-              <Pressable
-                onPress={() => setSelectedStudent(null)}
+              <AnimatedPressable
+                onPress={() => {
+                  void haptics.selection();
+                  setSelectedStudent(null);
+                }}
+                scaleTo={0.88}
+                haptic="selection"
                 style={styles.modalCloseBtn}
                 hitSlop={10}
               >
                 <X size={18} color="#64748B" strokeWidth={2.4} />
-              </Pressable>
+              </AnimatedPressable>
             </View>
 
             <ScrollView
@@ -462,13 +488,17 @@ export default function TeacherAssignedClassesScreen() {
               </View>
             </ScrollView>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSelectedStudent(null)}
+            <AnimatedPressable
+              onPress={() => {
+                void haptics.selection();
+                setSelectedStudent(null);
+              }}
+              scaleTo={0.96}
+              haptic="selection"
               style={styles.modalDoneBtn}
             >
               <Text style={styles.modalDoneBtnText}>Done</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
         </View>
       </Modal>

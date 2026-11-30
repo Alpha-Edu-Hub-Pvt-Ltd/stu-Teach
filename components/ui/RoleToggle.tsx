@@ -1,6 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { BookOpen, GraduationCap } from 'lucide-react-native';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 export type LoginRoleTab = 'STUDENT' | 'TEACHER';
 
@@ -23,15 +25,24 @@ const TABS: { label: string; value: LoginRoleTab; icon: (color: string) => React
 ];
 
 export function RoleToggle({ value, onChange }: RoleToggleProps) {
+  const handleTabPress = (tabValue: LoginRoleTab) => {
+    if (tabValue !== value) {
+      void haptics.selection();
+      onChange(tabValue);
+    }
+  };
+
   return (
     <View style={styles.container} accessibilityRole="tablist">
       {TABS.map((tab) => {
         const isActive = value === tab.value;
         const color = isActive ? '#FFFFFF' : '#64748B';
         return (
-          <Pressable
+          <AnimatedPressable
             key={tab.value}
-            onPress={() => onChange(tab.value)}
+            onPress={() => handleTabPress(tab.value)}
+            scaleTo={0.95}
+            haptic="selection"
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             style={[styles.tab, isActive && styles.tabActive]}
@@ -40,7 +51,7 @@ export function RoleToggle({ value, onChange }: RoleToggleProps) {
             <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
               {tab.label}
             </Text>
-          </Pressable>
+          </AnimatedPressable>
         );
       })}
     </View>

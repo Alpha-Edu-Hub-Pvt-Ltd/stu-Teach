@@ -46,6 +46,7 @@ import {
 import { useLogout } from '@/hooks/useLogout';
 import { authService, studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { haptics } from '@/utils/haptics';
 
 if (
   Platform.OS === 'android' &&
@@ -94,6 +95,7 @@ export default function StudentProfileScreen() {
   });
 
   const togglePill = (key: string) => {
+    void haptics.selection();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedPill((prev) => (prev === key ? null : key));
   };
@@ -157,14 +159,17 @@ export default function StudentProfileScreen() {
     setPasswordSuccess(null);
 
     if (!oldPassword.trim()) {
+      void haptics.error();
       setPasswordError('Please enter your current password');
       return;
     }
     if (newPassword.length < 8) {
+      void haptics.error();
       setPasswordError('New password must be at least 8 characters long');
       return;
     }
     if (newPassword !== confirmPassword) {
+      void haptics.error();
       setPasswordError('Passwords do not match');
       return;
     }
@@ -178,6 +183,7 @@ export default function StudentProfileScreen() {
       });
 
       if (res.success) {
+        void haptics.success();
         setPasswordSuccess('Password changed successfully!');
         setOldPassword('');
         setNewPassword('');
@@ -187,9 +193,11 @@ export default function StudentProfileScreen() {
           setPasswordSuccess(null);
         }, 1200);
       } else {
+        void haptics.error();
         setPasswordError(res.error || 'Failed to update password.');
       }
     } catch {
+      void haptics.error();
       setPasswordError('Network error. Please try again.');
     } finally {
       setIsChangingPassword(false);

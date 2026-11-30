@@ -38,6 +38,8 @@ import {
 import { studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 interface AdminBanner {
   id: string;
@@ -154,6 +156,7 @@ export default function StudentHomeScreen() {
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
   const handleQuickAction = useCallback((target: QuickActionItem['target']) => {
+    void haptics.selection();
     if (target === 'notices') {
       scrollRef.current?.scrollTo({
         y: Math.max(noticesYRef.current - 12, 0),
@@ -304,23 +307,27 @@ export default function StudentHomeScreen() {
               </View>
 
               <View style={styles.actionButtonsRow}>
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleQuickAction('notices')}
+                  scaleTo={0.88}
+                  haptic="selection"
                   style={styles.bellButton}
                   accessibilityLabel="View notices"
                 >
                   <Bell size={19} color="#FFFFFF" strokeWidth={2.2} />
-                </Pressable>
+                </AnimatedPressable>
 
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleQuickAction('profile')}
+                  scaleTo={0.88}
+                  haptic="selection"
                   style={styles.avatarButton}
                   accessibilityLabel="Open profile"
                 >
                   <Text style={styles.avatarText}>
                     {initialLetter}
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
               </View>
             </View>
 
@@ -584,9 +591,11 @@ export default function StudentHomeScreen() {
           {/* 3x3 Quick Action Grid */}
           <View style={styles.gridContainer}>
             {quickActions.map((item) => (
-              <Pressable
+              <AnimatedPressable
                 key={item.key}
                 onPress={() => handleQuickAction(item.target)}
+                scaleTo={0.93}
+                haptic="selection"
                 style={styles.gridItem}
               >
                 {item.badge !== undefined && (
@@ -603,7 +612,7 @@ export default function StudentHomeScreen() {
                 <Text numberOfLines={1} style={styles.gridLabel}>
                   {item.label}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             ))}
           </View>
 

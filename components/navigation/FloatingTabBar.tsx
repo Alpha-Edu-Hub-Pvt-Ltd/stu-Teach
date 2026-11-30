@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -9,6 +8,8 @@ import {
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Award, BookOpen, Calendar, GraduationCap, Home, User } from 'lucide-react-native';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 export interface FloatingTabBarProps {
   state: {
@@ -112,23 +113,27 @@ export function FloatingTabBar({
             });
 
             if (!isFocused && !event?.defaultPrevented) {
+              void haptics.selection();
               if (navigation) {
                 navigation.navigate(route.name);
               } else if (navigateToTab) {
                 navigateToTab(route.key);
               }
+            } else if (isFocused) {
+              void haptics.impact('light');
             }
           };
 
           return (
-            <Pressable
+            <AnimatedPressable
               key={route.key}
               onPress={onPress}
-              android_ripple={{ color: 'transparent' }}
+              scaleTo={0.88}
+              haptic="none"
               accessibilityRole="tab"
               accessibilityState={{ selected: isFocused }}
               accessibilityLabel={label}
-              style={({ pressed }) => [styles.tabItem, pressed && { opacity: 0.72 }]}
+              style={styles.tabItem}
             >
               <View
                 style={[
@@ -148,7 +153,7 @@ export function FloatingTabBar({
               >
                 {label}
               </Text>
-            </Pressable>
+            </AnimatedPressable>
           );
         })}
       </View>

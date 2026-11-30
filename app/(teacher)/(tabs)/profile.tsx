@@ -41,6 +41,7 @@ import {
 import { useLogout } from '@/hooks/useLogout';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { haptics } from '@/utils/haptics';
 
 if (
   Platform.OS === 'android' &&
@@ -177,6 +178,7 @@ export default function TeacherProfileScreen() {
   };
 
   const togglePill = (key: string) => {
+    void haptics.selection();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedPill((prev) => (prev === key ? null : key));
   };

@@ -40,6 +40,8 @@ import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 import { registerForPushNotificationsAsync } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 type RoleTab = 'STUDENT' | 'TEACHER';
 type LegalModalType = 'privacy' | 'terms' | null;
@@ -83,6 +85,7 @@ export default function LoginScreen() {
 
   const handleRoleChange = (role: RoleTab) => {
     if (role === selectedRole) return;
+    void haptics.selection();
     setSelectedRole(role);
     setServerError(null);
   };
@@ -96,10 +99,12 @@ export default function LoginScreen() {
       });
 
       if (!response.success || !response.token || !response.user) {
+        void haptics.error();
         setServerError(response.error || 'Invalid credentials. Please verify and try again.');
         return;
       }
 
+      void haptics.success();
       await setSession(response.token, response.user);
       void registerForPushNotificationsAsync();
 
@@ -114,6 +119,7 @@ export default function LoginScreen() {
         router.replace(targetRoute);
       }, 350);
     } catch (error) {
+      void haptics.error();
       setServerError(
         getApiErrorMessage(error, 'Unable to sign in. Please verify your credentials.')
       );
@@ -195,8 +201,10 @@ export default function LoginScreen() {
 
               {/* ROLE SWITCHER PILLS */}
               <View style={styles.roleTabsRow}>
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleRoleChange('STUDENT')}
+                  scaleTo={0.95}
+                  haptic="selection"
                   style={[
                     styles.rolePill,
                     selectedRole === 'STUDENT'
@@ -221,10 +229,12 @@ export default function LoginScreen() {
                   >
                     Student Portal
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
 
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleRoleChange('TEACHER')}
+                  scaleTo={0.95}
+                  haptic="selection"
                   style={[
                     styles.rolePill,
                     selectedRole === 'TEACHER'
@@ -249,7 +259,7 @@ export default function LoginScreen() {
                   >
                     Faculty Portal
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
               </View>
 
               {/* Server Error Alert */}
@@ -332,18 +342,20 @@ export default function LoginScreen() {
                               returnKeyType="next"
                             />
                             {Boolean(value) && (
-                              <Pressable
+                              <AnimatedPressable
                                 onPress={() => {
                                   setValue('identifier', '');
                                   if (serverError) setServerError(null);
                                 }}
+                                scaleTo={0.88}
+                                haptic="selection"
                                 hitSlop={8}
                                 style={styles.clearBtn}
                               >
                                 <View style={styles.clearBadge}>
                                   <Text style={styles.clearBadgeText}>✕</Text>
                                 </View>
-                              </Pressable>
+                              </AnimatedPressable>
                             )}
                           </View>
                           {hasError && (
@@ -409,8 +421,10 @@ export default function LoginScreen() {
                               returnKeyType="go"
                               onSubmitEditing={() => void handleSubmit(onSubmit)()}
                             />
-                            <Pressable
+                            <AnimatedPressable
                               onPress={() => setShowPassword((prev) => !prev)}
+                              scaleTo={0.9}
+                              haptic="selection"
                               hitSlop={10}
                               style={styles.eyeBtn}
                               accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
@@ -420,7 +434,7 @@ export default function LoginScreen() {
                               ) : (
                                 <EyeOff size={18} color="#94A3B8" strokeWidth={2} />
                               )}
-                            </Pressable>
+                            </AnimatedPressable>
                           </View>
                           {hasError && (
                             <Text style={styles.fieldErrorText}>
@@ -435,16 +449,17 @@ export default function LoginScreen() {
                   {/* Forgot Password Link */}
                   <View style={styles.forgotPassWrapper}>
                     <Link href="/(auth)/forgot-password" asChild>
-                      <Pressable hitSlop={8}>
+                      <AnimatedPressable scaleTo={0.96} haptic="selection" hitSlop={8}>
                         <Text style={styles.forgotLinkText}>Forgot password?</Text>
-                      </Pressable>
+                      </AnimatedPressable>
                     </Link>
                   </View>
                 </View>
 
                 {/* SIGN IN BUTTON */}
-                <TouchableOpacity
-                  activeOpacity={0.82}
+                <AnimatedPressable
+                  scaleTo={0.97}
+                  haptic="medium"
                   onPress={() => void handleSubmit(onSubmit)()}
                   disabled={isSubmitting || Boolean(successMessage)}
                   style={[
@@ -476,10 +491,12 @@ export default function LoginScreen() {
                       </View>
                     )}
                   </LinearGradient>
-                </TouchableOpacity>
+                </AnimatedPressable>
 
                 {/* Keep Me Signed In Checkbox */}
-                <Pressable
+                <AnimatedPressable
+                  scaleTo={0.96}
+                  haptic="selection"
                   onPress={() => setKeepSignedIn((prev) => !prev)}
                   style={styles.keepSignedRow}
                   hitSlop={6}
@@ -488,7 +505,7 @@ export default function LoginScreen() {
                     {keepSignedIn && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
                   </View>
                   <Text style={styles.keepSignedText}>Keep me signed in for 30 days</Text>
-                </Pressable>
+                </AnimatedPressable>
               </View>
 
               {/* THREE MICRO TRUST BADGES WITH VERTICAL DIVIDERS */}
@@ -525,21 +542,23 @@ export default function LoginScreen() {
               {/* PINNED FADED GREY LEGAL FOOTER */}
               <View style={styles.legalFooterGroup}>
                 <View style={styles.legalLinksRow}>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
+                  <AnimatedPressable
+                    scaleTo={0.94}
+                    haptic="selection"
                     onPress={() => setLegalModalType('privacy')}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   >
                     <Text style={styles.legalLinkText}>Privacy Policy</Text>
-                  </TouchableOpacity>
+                  </AnimatedPressable>
                   <Text style={styles.legalDividerText}>•</Text>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
+                  <AnimatedPressable
+                    scaleTo={0.94}
+                    haptic="selection"
                     onPress={() => setLegalModalType('terms')}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                   >
                     <Text style={styles.legalLinkText}>Terms & Conditions</Text>
-                  </TouchableOpacity>
+                  </AnimatedPressable>
                 </View>
               </View>
             </View>
@@ -582,14 +601,16 @@ export default function LoginScreen() {
                   </Text>
                 </View>
               </View>
-              <Pressable
+              <AnimatedPressable
+                scaleTo={0.88}
+                haptic="selection"
                 onPress={() => setLegalModalType(null)}
                 style={styles.modalCloseBtn}
                 hitSlop={10}
                 accessibilityLabel="Close"
               >
                 <X size={18} color="#64748B" strokeWidth={2.4} />
-              </Pressable>
+              </AnimatedPressable>
             </View>
 
             {/* Modal Body Content */}

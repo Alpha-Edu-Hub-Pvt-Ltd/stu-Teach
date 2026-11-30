@@ -4,7 +4,6 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   StatusBar as RNStatusBar,
@@ -37,6 +36,8 @@ import {
 import { studentService, teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 type TeacherRoute =
   | 'home'
@@ -278,6 +279,7 @@ export default function TeacherHomeScreen() {
 
   const handleQuickAction = useCallback(
     (target: TeacherRoute) => {
+      void haptics.selection();
       if (['home', 'academic', 'evaluation', 'profile'].includes(target)) {
         router.navigate(`/(teacher)/(tabs)/${target}` as never);
       } else {
@@ -324,23 +326,27 @@ export default function TeacherHomeScreen() {
               </View>
 
               <View style={styles.actionButtonsRow}>
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleQuickAction('academic')}
+                  scaleTo={0.88}
+                  haptic="selection"
                   style={styles.bellButton}
                   accessibilityLabel="View notices"
                 >
                   <Bell size={19} color="#FFFFFF" strokeWidth={2.2} />
-                </Pressable>
+                </AnimatedPressable>
 
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleQuickAction('profile')}
+                  scaleTo={0.88}
+                  haptic="selection"
                   style={styles.avatarButton}
                   accessibilityLabel="Open profile"
                 >
                   <Text style={styles.avatarText}>
                     {initialLetter}
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
               </View>
             </View>
 
@@ -454,10 +460,12 @@ export default function TeacherHomeScreen() {
 
                       {/* Top Row Action Chips with Arrow */}
                       <View style={styles.bannerChipRow}>
-                        <Pressable
+                        <AnimatedPressable
                           onPress={() =>
                             handleQuickAction(banner.chipsTop[0].target)
                           }
+                          scaleTo={0.93}
+                          haptic="selection"
                           style={[
                             styles.bannerChip,
                             { borderColor: banner.badgeBorder },
@@ -472,16 +480,18 @@ export default function TeacherHomeScreen() {
                           >
                             {banner.chipsTop[0].label}
                           </Text>
-                        </Pressable>
+                        </AnimatedPressable>
                         <ArrowRight
                           size={12}
                           color="#94A3B8"
                           style={{ marginHorizontal: 4 }}
                         />
-                        <Pressable
+                        <AnimatedPressable
                           onPress={() =>
                             handleQuickAction(banner.chipsTop[1].target)
                           }
+                          scaleTo={0.93}
+                          haptic="selection"
                           style={[
                             styles.bannerChip,
                             { borderColor: banner.badgeBorder },
@@ -496,14 +506,16 @@ export default function TeacherHomeScreen() {
                           >
                             {banner.chipsTop[1].label}
                           </Text>
-                        </Pressable>
+                        </AnimatedPressable>
                       </View>
 
                       {/* Bottom Row Action Chip */}
-                      <Pressable
+                      <AnimatedPressable
                         onPress={() =>
                           handleQuickAction(banner.chipBottom.target)
                         }
+                        scaleTo={0.93}
+                        haptic="selection"
                         style={[
                           styles.bannerChipBottom,
                           { borderColor: banner.badgeBorder },
@@ -518,7 +530,7 @@ export default function TeacherHomeScreen() {
                         >
                           {banner.chipBottom.label}
                         </Text>
-                      </Pressable>
+                      </AnimatedPressable>
                     </View>
 
                     {/* Right Column: Stylized 3D Graphic */}
@@ -610,12 +622,13 @@ export default function TeacherHomeScreen() {
           <View style={styles.gridContainer}>
             {quickActions.map((action) => (
               <View key={action.key} style={styles.gridItem}>
-                <Pressable
+                <AnimatedPressable
                   onPress={() => handleQuickAction(action.target)}
+                  scaleTo={0.92}
+                  haptic="selection"
                   style={styles.gridPressable}
                   accessibilityRole="button"
                   accessibilityLabel={action.label}
-                  android_ripple={{ color: '#F1F5F9' }}
                 >
                   {Boolean(action.badge) && (
                     <View style={styles.badge}>
@@ -626,7 +639,7 @@ export default function TeacherHomeScreen() {
                   <Text style={styles.gridLabel} numberOfLines={1}>
                     {action.label}
                   </Text>
-                </Pressable>
+                </AnimatedPressable>
               </View>
             ))}
           </View>
@@ -636,17 +649,23 @@ export default function TeacherHomeScreen() {
         <View style={styles.cardContainer}>
           <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
             <Text style={styles.sectionTitle}>Assigned Classes</Text>
-            <Pressable onPress={() => router.push('/(teacher)/assigned-classes')}>
+            <AnimatedPressable
+              scaleTo={0.94}
+              haptic="selection"
+              onPress={() => router.push('/(teacher)/assigned-classes')}
+            >
               <Text style={styles.sectionLink}>View All ({classesCount})</Text>
-            </Pressable>
+            </AnimatedPressable>
           </View>
 
           <View style={styles.classesListContainer}>
             {(dashboard?.classes && dashboard.classes.length > 0) ? (
               dashboard.classes.map((cls) => (
-                <Pressable
+                <AnimatedPressable
                   key={`${cls.name}-${cls.subject}`}
                   onPress={() => router.push('/(teacher)/assigned-classes')}
+                  scaleTo={0.97}
+                  haptic="light"
                   style={styles.classCard}
                 >
                   <View style={styles.classCardLeft}>
@@ -664,7 +683,7 @@ export default function TeacherHomeScreen() {
                     </Text>
                     <ChevronRight size={16} color="#94A3B8" />
                   </View>
-                </Pressable>
+                </AnimatedPressable>
               ))
             ) : (
               <View style={styles.emptyCard}>

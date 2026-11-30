@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,6 +27,8 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { TimetableSlot } from '@/types/api';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 export default function StudentAcademicScreen() {
   const router = useRouter();
@@ -139,11 +140,15 @@ export default function StudentAcademicScreen() {
                       </View>
 
                       {slots.map((slot) => (
-                        <TouchableOpacity
+                        <AnimatedPressable
                           key={`${day}-${slot.period}`}
                           style={styles.slotRow}
-                          activeOpacity={0.7}
-                          onPress={() => setSelectedSlot({ slot, day, className })}
+                          scaleTo={0.97}
+                          haptic="light"
+                          onPress={() => {
+                            void haptics.selection();
+                            setSelectedSlot({ slot, day, className });
+                          }}
                         >
                           <View style={styles.slotLeftInfo}>
                             <Text style={styles.slotSubject}>{slot.subject}</Text>
@@ -161,7 +166,7 @@ export default function StudentAcademicScreen() {
                             </View>
                             <ChevronRight size={14} color="#94A3B8" />
                           </View>
-                        </TouchableOpacity>
+                        </AnimatedPressable>
                       ))}
                     </View>
                   ))}
@@ -201,13 +206,18 @@ export default function StudentAcademicScreen() {
                   {selectedSlot?.day} • Period {selectedSlot?.slot.period} • {selectedSlot?.className}
                 </Text>
               </View>
-              <Pressable
-                onPress={() => setSelectedSlot(null)}
+              <AnimatedPressable
+                onPress={() => {
+                  void haptics.selection();
+                  setSelectedSlot(null);
+                }}
+                scaleTo={0.88}
+                haptic="selection"
                 style={styles.dossierCloseBtn}
                 hitSlop={10}
               >
                 <X size={18} color="#64748B" strokeWidth={2.4} />
-              </Pressable>
+              </AnimatedPressable>
             </View>
 
             <ScrollView
@@ -268,13 +278,17 @@ export default function StudentAcademicScreen() {
               </View>
             </ScrollView>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSelectedSlot(null)}
+            <AnimatedPressable
+              scaleTo={0.96}
+              haptic="selection"
+              onPress={() => {
+                void haptics.selection();
+                setSelectedSlot(null);
+              }}
               style={styles.dossierPrimaryBtn}
             >
               <Text style={styles.dossierPrimaryBtnText}>Done</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
         </View>
       </Modal>

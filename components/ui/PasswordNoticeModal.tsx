@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import { KeyRound, X } from 'lucide-react-native';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 interface PasswordNoticeModalProps {
   visible: boolean;
@@ -59,18 +61,20 @@ export function PasswordNoticeModal({
             </View>
 
             {/* Crossbar Close Button */}
-            <Pressable
-              onPress={onClose}
+            <AnimatedPressable
+              onPress={() => {
+                void haptics.selection();
+                onClose();
+              }}
+              scaleTo={0.88}
+              haptic="selection"
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              style={({ pressed }) => [
-                styles.crossbarButton,
-                pressed && styles.crossbarButtonPressed,
-              ]}
+              style={styles.crossbarButton}
               accessibilityRole="button"
               accessibilityLabel="Close notification"
             >
               <X size={18} color="#64748B" strokeWidth={2.2} />
-            </Pressable>
+            </AnimatedPressable>
           </View>
 
           {/* Modal Content */}
@@ -83,30 +87,34 @@ export function PasswordNoticeModal({
 
           {/* Action Buttons */}
           <View style={styles.actionRow}>
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => [
-                styles.dismissButton,
-                pressed && styles.dismissButtonPressed,
-              ]}
+            <AnimatedPressable
+              onPress={() => {
+                void haptics.selection();
+                onClose();
+              }}
+              scaleTo={0.96}
+              haptic="selection"
+              style={styles.dismissButton}
             >
               <Text style={styles.dismissButtonText}>Got It</Text>
-            </Pressable>
+            </AnimatedPressable>
 
             {onGoToProfile ? (
-              <Pressable
+              <AnimatedPressable
                 onPress={() => {
+                  void haptics.impact('medium');
                   onClose();
                   onGoToProfile();
                 }}
-                style={({ pressed }) => [
+                scaleTo={0.96}
+                haptic="medium"
+                style={[
                   styles.profileButton,
                   { backgroundColor: effectiveAccent },
-                  pressed && styles.profileButtonPressed,
                 ]}
               >
                 <Text style={styles.profileButtonText}>Go to Profile</Text>
-              </Pressable>
+              </AnimatedPressable>
             ) : null}
           </View>
         </View>

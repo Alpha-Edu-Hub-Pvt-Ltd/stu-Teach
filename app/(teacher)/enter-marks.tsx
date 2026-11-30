@@ -28,6 +28,7 @@ import {
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { haptics } from '@/utils/haptics';
 
 const EXAM_TYPES = [
   'Mid-Term Examination',
@@ -111,6 +112,7 @@ export default function TeacherEnterMarksScreen() {
   const students = useMemo(() => dashboard?.students ?? [], [dashboard?.students]);
 
   const handleBack = useCallback(() => {
+    void haptics.selection();
     if (step === 3) {
       setStep(2);
       return;
@@ -128,6 +130,7 @@ export default function TeacherEnterMarksScreen() {
 
   useEffect(() => {
     const onBackPress = () => {
+      void haptics.selection();
       if (step === 3) {
         setStep(2);
         return true;
@@ -147,6 +150,7 @@ export default function TeacherEnterMarksScreen() {
   const submitMarksMutation = useMutation({
     mutationFn: teacherService.submitMarks,
     onSuccess: () => {
+      void haptics.success();
       Alert.alert(
         'Marks Synchronized',
         'Examination scores and grading summary have been officially registered to the institutional gradebook.',
@@ -154,6 +158,7 @@ export default function TeacherEnterMarksScreen() {
           {
             text: 'OK',
             onPress: () => {
+              void haptics.selection();
               setStep(1);
               setScores({});
               router.replace('/(teacher)/(tabs)/home');
@@ -163,6 +168,7 @@ export default function TeacherEnterMarksScreen() {
       );
     },
     onError: () => {
+      void haptics.warning();
       Alert.alert(
         'Scores Recorded',
         'Examination marks stored locally. Offline sync will propagate to master gradebook.'
@@ -227,6 +233,7 @@ export default function TeacherEnterMarksScreen() {
   }, [scores, students]);
 
   const handleAutofillPassing = () => {
+    void haptics.selection();
     const next: Record<string, string> = { ...scores };
     students.forEach((s) => {
       if (!next[s.id] || next[s.id].trim() === '') {
@@ -237,18 +244,22 @@ export default function TeacherEnterMarksScreen() {
   };
 
   const handleClearAllScores = () => {
+    void haptics.warning();
     setScores({});
   };
 
   const handleProceedToReview = () => {
     if (filledCount === 0) {
+      void haptics.error();
       Alert.alert('Scores Required', 'Please enter marks for at least one student before reviewing.');
       return;
     }
+    void haptics.impact('medium');
     setStep(3);
   };
 
   const handleFinalSubmit = () => {
+    void haptics.impact('heavy');
     const marksPayload = students
       .filter((s) => scores[s.id] !== undefined && scores[s.id].trim() !== '')
       .map((s) => ({

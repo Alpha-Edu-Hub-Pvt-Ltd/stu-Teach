@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +25,8 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { haptics } from '@/utils/haptics';
 
 interface TermReportCard {
   termId: string;
@@ -167,10 +168,14 @@ export default function StudentExaminationScreen() {
         }
       >
         {/* Active Performance Hero Card */}
-        <TouchableOpacity
+        <AnimatedPressable
           style={styles.heroCard}
-          activeOpacity={0.88}
-          onPress={() => setSelectedReport(activeReport)}
+          scaleTo={0.97}
+          haptic="selection"
+          onPress={() => {
+            void haptics.selection();
+            setSelectedReport(activeReport);
+          }}
         >
           <View style={styles.heroTopRow}>
             <View>
@@ -210,7 +215,7 @@ export default function StudentExaminationScreen() {
             <Text style={styles.heroActionText}>Tap to inspect full official report card</Text>
             <ChevronRight size={14} color="#0066FF" />
           </View>
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         {/* Term Reports List */}
         <View style={styles.sectionHeaderRow}>
@@ -220,11 +225,15 @@ export default function StudentExaminationScreen() {
 
         <View style={styles.reportsList}>
           {reports.map((rep) => (
-            <TouchableOpacity
+            <AnimatedPressable
               key={rep.termId}
               style={styles.reportCardRow}
-              activeOpacity={0.75}
-              onPress={() => setSelectedReport(rep)}
+              scaleTo={0.97}
+              haptic="selection"
+              onPress={() => {
+                void haptics.selection();
+                setSelectedReport(rep);
+              }}
             >
               <View style={styles.reportIconCircle}>
                 <FileText size={18} color="#0066FF" strokeWidth={2.2} />
@@ -243,7 +252,7 @@ export default function StudentExaminationScreen() {
                 </View>
                 <ChevronRight size={15} color="#94A3B8" />
               </View>
-            </TouchableOpacity>
+            </AnimatedPressable>
           ))}
         </View>
 
@@ -289,13 +298,18 @@ export default function StudentExaminationScreen() {
                   Academic Year {selectedReport?.academicYear} • Official Transcripts
                 </Text>
               </View>
-              <Pressable
-                onPress={() => setSelectedReport(null)}
+              <AnimatedPressable
+                onPress={() => {
+                  void haptics.selection();
+                  setSelectedReport(null);
+                }}
+                scaleTo={0.88}
+                haptic="selection"
                 style={styles.dossierCloseBtn}
                 hitSlop={10}
               >
                 <X size={18} color="#64748B" strokeWidth={2.4} />
-              </Pressable>
+              </AnimatedPressable>
             </View>
 
             <ScrollView
@@ -378,9 +392,11 @@ export default function StudentExaminationScreen() {
               </View>
             </ScrollView>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
+            <AnimatedPressable
+              scaleTo={0.96}
+              haptic="success"
               onPress={() => {
+                void haptics.success();
                 Alert.alert(
                   'Report Card Downloaded',
                   `Official signed PDF for ${selectedReport?.termTitle} downloaded to device.`
@@ -391,7 +407,7 @@ export default function StudentExaminationScreen() {
             >
               <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
               <Text style={styles.dossierPrimaryBtnText}>Download Official PDF Report</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
         </View>
       </Modal>
