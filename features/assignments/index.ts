@@ -175,61 +175,8 @@ export const INITIAL_ASSIGNMENTS: AssignmentItem[] = [
   },
 ];
 
-// Initial submissions matching student STU-2026-101 and peers
-export const INITIAL_SUBMISSIONS: StudentSubmission[] = [
-  {
-    id: 'sub-001',
-    assignmentId: 'asg-math-01',
-    studentId: 'd748f2c3-88bc-4613-ba14-5b4d7904001a',
-    studentName: 'Anupam Yadav',
-    studentCode: 'STU-2026-101',
-    rollNumber: '101',
-    classGrade: 'Class 10',
-    section: 'A',
-    submittedAt: '2026-11-29T16:20:00Z',
-    status: 'EVALUATED',
-    submissionType: 'ONLINE_TEST',
-    selectedAnswers: { q1: 0, q2: 0, q3: 0, q4: 0 },
-    obtainedMarks: 20,
-    maxMarks: 20,
-    feedback: 'Outstanding mastery of quadratic relations and root characteristics!',
-    gradedBy: 'Dr. Anand Ramanujan',
-    gradedAt: '2026-11-29T18:00:00Z',
-  },
-  {
-    id: 'sub-002',
-    assignmentId: 'asg-math-01',
-    studentId: 'stu-peer-102',
-    studentName: 'Priya Sharma',
-    studentCode: 'STU-2026-102',
-    rollNumber: '102',
-    classGrade: 'Class 10',
-    section: 'A',
-    submittedAt: '2026-11-30T11:15:00Z',
-    status: 'SUBMITTED',
-    submissionType: 'ONLINE_TEST',
-    selectedAnswers: { q1: 0, q2: 1, q3: 0, q4: 0 },
-    obtainedMarks: 15,
-    maxMarks: 20,
-  },
-  {
-    id: 'sub-003',
-    assignmentId: 'asg-math-02',
-    studentId: 'stu-peer-103',
-    studentName: 'Rohit Verma',
-    studentCode: 'STU-2026-103',
-    rollNumber: '103',
-    classGrade: 'Class 10',
-    section: 'A',
-    submittedAt: '2026-11-30T14:40:00Z',
-    status: 'SUBMITTED',
-    submissionType: 'HOMEWORK',
-    writtenAnswer: 'Completed questions 1 to 12. Attached handwritten solution sheet scanned via CamScanner.',
-    attachedFileName: 'rohit_geometry_worksheet.pdf',
-    attachedFileSize: '1.8 MB',
-    maxMarks: 25,
-  },
-];
+// Initial submissions empty by default - populated strictly by real student activity in database
+export const INITIAL_SUBMISSIONS: StudentSubmission[] = [];
 
 class AssignmentRepository {
   private assignmentsCache: AssignmentItem[] | null = null;

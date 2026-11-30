@@ -21,6 +21,7 @@ import {
   Award,
   BookOpen,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -76,6 +77,7 @@ export default function StudentAcademicScreen() {
     correctCount: number;
     totalCount: number;
     assignment: AssignmentItem;
+    selectedAnswers: Record<string, number>;
   } | null>(null);
 
   // Homework Submission Modal State
@@ -310,7 +312,7 @@ export default function StudentAcademicScreen() {
               gradedAt: new Date().toISOString(),
             });
 
-            // Show result dialog
+            // Show result dialog with revealed solutions
             setTestResultSummary({
               obtainedMarks: totalObtained,
               maxMarks: max,
@@ -318,6 +320,7 @@ export default function StudentAcademicScreen() {
               correctCount,
               totalCount: questions.length,
               assignment: activeTestAssignment,
+              selectedAnswers: { ...selectedAnswers },
             });
 
             setActiveTestAssignment(null);
@@ -897,29 +900,138 @@ export default function StudentAcademicScreen() {
       <Modal
         visible={Boolean(testResultSummary)}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={() => setTestResultSummary(null)}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.resultDialogCard}>
-            <View style={styles.trophyCircle}>
-              <Trophy size={36} color="#059669" strokeWidth={2.2} />
+            <View style={styles.resultHeader}>
+              <View style={styles.trophyCircle}>
+                <Trophy size={32} color="#059669" strokeWidth={2.2} />
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.resultTitle}>Test Completed & Scored!</Text>
+                <Text style={styles.resultSubtitle}>
+                  Correct solutions and explanations are now revealed below.
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  setTestResultSummary(null);
+                }}
+                style={styles.closeCircleBtn}
+              >
+                <X size={18} color="#475569" strokeWidth={2.4} />
+              </Pressable>
             </View>
 
-            <Text style={styles.resultTitle}>Test Submitted Successfully!</Text>
-            <Text style={styles.resultSubtitle}>
-              Your objective performance has been evaluated and logged.
-            </Text>
-
+            {/* Score & Accuracy Box */}
             <View style={styles.resultScoreBox}>
-              <Text style={styles.resultScoreValue}>
-                {testResultSummary?.obtainedMarks} / {testResultSummary?.maxMarks} Marks
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={styles.resultScoreValue}>
+                  {testResultSummary?.obtainedMarks} / {testResultSummary?.maxMarks} Marks
+                </Text>
+                <View style={styles.accuracyPill}>
+                  <Text style={styles.accuracyPillText}>
+                    {testResultSummary?.percentage}% Accuracy
+                  </Text>
+                </View>
+              </View>
               <Text style={styles.resultAccuracyText}>
-                {testResultSummary?.percentage}% Overall Accuracy (
-                {testResultSummary?.correctCount} of {testResultSummary?.totalCount} Correct)
+                {testResultSummary?.correctCount} of {testResultSummary?.totalCount} Questions Answered Correctly
               </Text>
             </View>
+
+            {/* REVEALED SOLUTIONS BREAKDOWN RIGHT HERE */}
+            <View style={styles.solutionsHeaderRow}>
+              <Sparkles size={15} color="#0066FF" />
+              <Text style={styles.solutionsHeaderTitle}>
+                Revealed Solution Key ({testResultSummary?.assignment.questions?.length ?? 0} Questions)
+              </Text>
+            </View>
+
+            <ScrollView
+              style={{ maxHeight: 360, width: '100%' }}
+              contentContainerStyle={{ gap: 10, paddingBottom: 12 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {testResultSummary?.assignment.questions?.map((q, idx) => {
+                const studentAns = testResultSummary.selectedAnswers?.[q.id];
+                const isCorrect = studentAns === q.correctOptionIndex;
+                const letters = ['A', 'B', 'C', 'D'];
+
+                return (
+                  <View key={q.id} style={styles.solutionCard}>
+                    <View style={styles.solutionCardTop}>
+                      <Text style={styles.solutionQNum}>Question {idx + 1}</Text>
+                      <View
+                        style={[
+                          styles.solutionBadge,
+                          isCorrect ? { backgroundColor: '#ECFDF5' } : { backgroundColor: '#FEF2F2' },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.solutionBadgeText,
+                            isCorrect ? { color: '#059669' } : { color: '#DC2626' },
+                          ]}
+                        >
+                          {isCorrect ? `+${q.marks} Marks` : '0 Marks'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.solutionPrompt}>{q.question}</Text>
+
+                    {/* Student Selection */}
+                    <View
+                      style={[
+                        styles.studentChoiceRow,
+                        isCorrect ? styles.studentChoiceCorrect : styles.studentChoiceWrong,
+                      ]}
+                    >
+                      {isCorrect ? (
+                        <CheckCircle2 size={15} color="#059669" />
+                      ) : (
+                        <X size={15} color="#DC2626" />
+                      )}
+                      <Text
+                        style={[
+                          styles.studentChoiceText,
+                          isCorrect ? { color: '#065F46' } : { color: '#991B1B' },
+                        ]}
+                      >
+                        Your Answer:{' '}
+                        {studentAns !== undefined
+                          ? `(${letters[studentAns]}) ${q.options[studentAns]}`
+                          : 'Unanswered'}
+                      </Text>
+                    </View>
+
+                    {/* Correct Answer Display */}
+                    {!isCorrect && (
+                      <View style={styles.correctAnswerRow}>
+                        <Check size={14} color="#059669" strokeWidth={2.6} />
+                        <Text style={styles.correctAnswerText}>
+                          Correct Answer: ({letters[q.correctOptionIndex]}) {q.options[q.correctOptionIndex]}
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* Educational Explanation */}
+                    {Boolean(q.explanation) && (
+                      <View style={styles.solutionExplanationBox}>
+                        <Text style={styles.solutionExplanationLabel}>Rationale:</Text>
+                        <Text style={styles.solutionExplanationText}>{q.explanation}</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
 
             <Pressable
               onPress={() => {
@@ -1855,21 +1967,30 @@ const styles = StyleSheet.create({
   },
   resultDialogCard: {
     backgroundColor: '#FFFFFF',
-    margin: 20,
+    margin: 16,
     borderRadius: 24,
-    padding: 24,
-    alignItems: 'center',
-    gap: 12,
+    padding: 18,
+    gap: 10,
+    maxHeight: '85%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
     elevation: 5,
   },
+  resultHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
   trophyCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1877,35 +1998,143 @@ const styles = StyleSheet.create({
     borderColor: '#A7F3D0',
   },
   resultTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
-    textAlign: 'center',
   },
   resultSubtitle: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#64748B',
-    textAlign: 'center',
+    marginTop: 1,
   },
   resultScoreBox: {
     backgroundColor: '#F8FAFC',
     borderRadius: 14,
-    padding: 14,
+    padding: 12,
     width: '100%',
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     gap: 4,
   },
   resultScoreValue: {
-    fontSize: 20,
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  accuracyPill: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  accuracyPillText: {
+    fontSize: 12,
     fontWeight: '800',
     color: '#059669',
   },
   resultAccuracyText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
     color: '#475569',
+  },
+  solutionsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    width: '100%',
+    marginTop: 2,
+  },
+  solutionsHeaderTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  solutionCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 6,
+  },
+  solutionCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  solutionQNum: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  solutionBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  solutionBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  solutionPrompt: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    lineHeight: 18,
+  },
+  studentChoiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 2,
+  },
+  studentChoiceCorrect: {
+    backgroundColor: '#ECFDF5',
+  },
+  studentChoiceWrong: {
+    backgroundColor: '#FEF2F2',
+  },
+  studentChoiceText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  correctAnswerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDF4',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  correctAnswerText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  solutionExplanationBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    padding: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#0066FF',
+    marginTop: 2,
+    gap: 2,
+  },
+  solutionExplanationLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  solutionExplanationText: {
+    fontSize: 11,
+    color: '#475569',
+    lineHeight: 15,
   },
   closeResultBtn: {
     backgroundColor: '#0066FF',
