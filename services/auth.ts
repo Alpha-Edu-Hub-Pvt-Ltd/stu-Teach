@@ -1,3 +1,8 @@
+import {
+  AssignmentItem,
+  assignmentRepo,
+  StudentSubmission,
+} from '@/features/assignments';
 import { apiClient } from '@/services/api';
 import {
   ApplyLeaveRequest,
@@ -67,6 +72,61 @@ export const studentService = {
       `/api/institution/results/report-card?student_id=${encodeURIComponent(studentId)}`
     );
     return res.data;
+  },
+
+  async getAssignments(classGrade?: string, section?: string): Promise<AssignmentItem[]> {
+    try {
+      const queryParams = new URLSearchParams();
+      if (classGrade) queryParams.append('class_grade', classGrade);
+      if (section) queryParams.append('section', section);
+      const url = `/api/student/assignments${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
+      const res = await apiClient.get<{ success?: boolean; assignments?: AssignmentItem[] } | AssignmentItem[]>(url);
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        return res.data;
+      }
+      if ('assignments' in res.data && Array.isArray(res.data.assignments) && res.data.assignments.length > 0) {
+        return res.data.assignments;
+      }
+    } catch {
+      // Backend route pending or offline fallback
+    }
+    const all = await assignmentRepo.getAssignments();
+    if (!classGrade) return all;
+    return all.filter((a) => {
+      const matchGrade = !classGrade || a.classGrade.toLowerCase() === classGrade.toLowerCase();
+      const matchSec = !section || a.section.toLowerCase() === section.toLowerCase();
+      return matchGrade && matchSec;
+    });
+  },
+
+  async getSubmissions(studentId?: string): Promise<StudentSubmission[]> {
+    try {
+      if (studentId) {
+        const res = await apiClient.get<{ success?: boolean; submissions?: StudentSubmission[] } | StudentSubmission[]>(
+          `/api/student/submissions?student_id=${encodeURIComponent(studentId)}`
+        );
+        if (Array.isArray(res.data)) return res.data;
+        if ('submissions' in res.data && Array.isArray(res.data.submissions)) return res.data.submissions;
+      }
+    } catch {
+      // Fallback
+    }
+    const all = await assignmentRepo.getSubmissions();
+    if (studentId) {
+      return all.filter((s) => s.studentId === studentId);
+    }
+    return all;
+  },
+
+  async submitAssignment(
+    payload: Omit<StudentSubmission, 'id' | 'submittedAt'>
+  ): Promise<StudentSubmission> {
+    try {
+      await apiClient.post('/api/student/assignments/submit', payload);
+    } catch {
+      // Offline / local sync
+    }
+    return assignmentRepo.submitAssignment(payload);
   },
 };
 
@@ -151,19 +211,79 @@ export const teacherService = {
     return res.data;
   },
 
-  async getAssignments(teacherId: string): Promise<TeacherAssignmentItem[]> {
-    const res = await apiClient.get<
-      { success?: boolean; assignments?: TeacherAssignmentItem[] } | TeacherAssignmentItem[]
-    >(`/api/teacher/assignments?teacher_id=${encodeURIComponent(teacherId)}`);
-    if (Array.isArray(res.data)) {
-      return res.data;
+  async getAssignments(teacherId?: string): Promise<AssignmentItem[]> {
+    try {
+      if (teacherId) {
+        const res = await apiClient.get<
+          { success?: boolean; assignments?: AssignmentItem[] } | AssignmentItem[]
+        >(`/api/teacher/assignments?teacher_id=${encodeURIComponent(teacherId)}`);
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          return res.data;
+        }
+        if ('assignments' in res.data && Array.isArray(res.data.assignments) && res.data.assignments.length > 0) {
+          return res.data.assignments;
+        }
+      }
+    } catch {
+      // Backend pending or offline fallback
     }
-    return res.data?.assignments ?? [];
+    return assignmentRepo.getAssignments();
   },
 
-  async createAssignment(payload: CreateAssignmentRequest): Promise<unknown> {
-    const res = await apiClient.post('/api/teacher/assignments', payload);
-    return res.data;
+  async createAssignment(
+    payload: Omit<AssignmentItem, 'id' | 'createdAt'>
+  ): Promise<AssignmentItem> {
+    try {
+      await apiClient.post('/api/teacher/assignments', payload);
+    } catch {
+      // Backend pending or offline fallback
+    }
+    return assignmentRepo.createAssignment(payload);
+  },
+
+  async getSubmissions(assignmentId?: string): Promise<StudentSubmission[]> {
+    try {
+      if (assignmentId) {
+        const res = await apiClient.get<
+          { success?: boolean; submissions?: StudentSubmission[] } | StudentSubmission[]
+        >(`/api/teacher/assignments/${encodeURIComponent(assignmentId)}/submissions`);
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          return res.data;
+        }
+        if ('submissions' in res.data && Array.isArray(res.data.submissions) && res.data.submissions.length > 0) {
+          return res.data.submissions;
+        }
+      }
+    } catch {
+      // Fallback
+    }
+    const all = await assignmentRepo.getSubmissions();
+    if (assignmentId) {
+      return all.filter((s) => s.assignmentId === assignmentId);
+    }
+    return all;
+  },
+
+  async gradeSubmission(payload: {
+    submissionId: string;
+    obtainedMarks: number;
+    feedback: string;
+    gradedBy: string;
+  }): Promise<StudentSubmission> {
+    try {
+      await apiClient.post(
+        `/api/teacher/submissions/${encodeURIComponent(payload.submissionId)}/grade`,
+        payload
+      );
+    } catch {
+      // Fallback
+    }
+    return assignmentRepo.gradeSubmission(
+      payload.submissionId,
+      payload.obtainedMarks,
+      payload.feedback,
+      payload.gradedBy
+    );
   },
 
   async submitMarks(payload: SubmitMarksRequest): Promise<unknown> {

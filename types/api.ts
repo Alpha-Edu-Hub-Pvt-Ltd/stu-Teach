@@ -258,6 +258,15 @@ export interface TeacherPayrollResponse {
   salarySlips: SalarySlipItem[];
 }
 
+export type {
+  AssignmentItem,
+  AssignmentStatus,
+  AssignmentType,
+  StudentSubmission,
+  SubmissionStatus,
+  TestQuestion,
+} from '@/features/assignments';
+
 export interface TeacherAssignmentItem {
   id: string;
   title: string;

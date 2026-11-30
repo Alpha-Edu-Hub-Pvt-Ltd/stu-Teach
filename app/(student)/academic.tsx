@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   Modal,
   Pressable,
@@ -8,42 +9,192 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  ArrowRight,
+  Award,
   BookOpen,
   Calendar,
   CheckCircle2,
   ChevronRight,
   Clock,
+  FileCheck2,
+  FileText,
   GraduationCap,
-  MapPin,
-  User,
+  PenTool,
+  Send,
+  Sparkles,
+  Trophy,
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { useAuthStore } from '@/store/authStore';
+import {
+  AssignmentItem,
+  StudentSubmission,
+} from '@/features/assignments';
 import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
+type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS';
+
 export default function StudentAcademicScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
+
+  const [activeTab, setActiveTab] = useState<AcademicTab>(
+    params.tab === 'assignments' ? 'ASSIGNMENTS' : 'TIMETABLE'
+  );
+
+  // Timetable State
   const [selectedSlot, setSelectedSlot] = useState<{
     slot: TimetableSlot;
     day: string;
     className: string;
   } | null>(null);
 
+  // Assignments Filter State
+  const [assignmentFilter, setAssignmentFilter] = useState<'ALL' | 'PENDING' | 'SUBMITTED' | 'GRADED'>('ALL');
+
+  // Test Attempt Runner State
+  const [activeTestAssignment, setActiveTestAssignment] = useState<AssignmentItem | null>(null);
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const [testResultSummary, setTestResultSummary] = useState<{
+    obtainedMarks: number;
+    maxMarks: number;
+    percentage: number;
+    correctCount: number;
+    totalCount: number;
+    assignment: AssignmentItem;
+  } | null>(null);
+
+  // Homework Submission Modal State
+  const [activeHomeworkAssignment, setActiveHomeworkAssignment] = useState<AssignmentItem | null>(null);
+  const [homeworkAnswerText, setHomeworkAnswerText] = useState('');
+  const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
+
+  // View Submission / Feedback Modal State
+  const [reviewSubmission, setReviewSubmission] = useState<{
+    assignment: AssignmentItem;
+    submission?: StudentSubmission;
+  } | null>(null);
+
+  // Queries
+  const profileQuery = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
   const timetableQuery = useQuery({
     queryKey: ['timetable'],
     queryFn: () => studentService.getTimetable(),
   });
 
+  const student = profileQuery.data;
+  const studentGrade = student?.class_grade || 'Class 10';
+  const studentSection = student?.section || 'A';
+
+  const assignmentsQuery = useQuery({
+    queryKey: ['student-assignments', studentGrade, studentSection],
+    queryFn: () => studentService.getAssignments(studentGrade, studentSection),
+    enabled: Boolean(user?.userId),
+  });
+
+  const submissionsQuery = useQuery({
+    queryKey: ['student-submissions', user?.userId],
+    queryFn: () => studentService.getSubmissions(user?.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const schedule = timetableQuery.data?.schedule ?? {};
+  const classKeys = Object.keys(schedule);
+  const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
+  const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);
+
+  // Match assignments with student's submissions map
+  const submissionsMap = useMemo(() => {
+    const map = new Map<string, StudentSubmission>();
+    submissions.forEach((sub) => {
+      map.set(sub.assignmentId, sub);
+    });
+    return map;
+  }, [submissions]);
+
+  // Aggregated Task Status
+  const taskStats = useMemo(() => {
+    let pending = 0;
+    let submitted = 0;
+    let graded = 0;
+
+    assignments.forEach((asg) => {
+      const sub = submissionsMap.get(asg.id);
+      if (!sub) {
+        pending++;
+      } else if (sub.status === 'EVALUATED') {
+        graded++;
+      } else {
+        submitted++;
+      }
+    });
+
+    return { pending, submitted, graded, total: assignments.length };
+  }, [assignments, submissionsMap]);
+
+  // Filtered Assignments List
+  const filteredAssignments = useMemo(() => {
+    return assignments.filter((asg) => {
+      const sub = submissionsMap.get(asg.id);
+      if (assignmentFilter === 'PENDING') return !sub;
+      if (assignmentFilter === 'SUBMITTED') return sub && sub.status !== 'EVALUATED';
+      if (assignmentFilter === 'GRADED') return sub && sub.status === 'EVALUATED';
+      return true;
+    });
+  }, [assignments, assignmentFilter, submissionsMap]);
+
+  // Handle hardware & UI Back Navigation
   const handleBack = useCallback(() => {
+    if (testResultSummary) {
+      setTestResultSummary(null);
+      return;
+    }
+    if (activeTestAssignment) {
+      Alert.alert(
+        'Exit Test?',
+        'Your test progress will not be saved if you exit before submitting.',
+        [
+          { text: 'Continue Test', style: 'cancel' },
+          {
+            text: 'Exit',
+            style: 'destructive',
+            onPress: () => {
+              setActiveTestAssignment(null);
+              setSelectedAnswers({});
+              setActiveQuestionIndex(0);
+            },
+          },
+        ]
+      );
+      return;
+    }
+    if (activeHomeworkAssignment) {
+      setActiveHomeworkAssignment(null);
+      return;
+    }
+    if (reviewSubmission) {
+      setReviewSubmission(null);
+      return;
+    }
     if (selectedSlot) {
       setSelectedSlot(null);
       return;
@@ -51,22 +202,160 @@ export default function StudentAcademicScreen() {
     if (router.canGoBack()) {
       router.back();
     }
-  }, [router, selectedSlot]);
+  }, [
+    activeHomeworkAssignment,
+    activeTestAssignment,
+    reviewSubmission,
+    router,
+    selectedSlot,
+    testResultSummary,
+  ]);
 
   useEffect(() => {
     const onBackPress = () => {
-      if (selectedSlot) {
-        setSelectedSlot(null);
+      if (testResultSummary || activeTestAssignment || activeHomeworkAssignment || reviewSubmission || selectedSlot) {
+        handleBack();
         return true;
       }
       return false;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [selectedSlot]);
+  }, [activeHomeworkAssignment, activeTestAssignment, handleBack, reviewSubmission, selectedSlot, testResultSummary]);
 
-  const schedule = timetableQuery.data?.schedule ?? {};
-  const classKeys = Object.keys(schedule);
+  // Submit Assignment Mutation
+  const submitAssignmentMutation = useMutation({
+    mutationFn: studentService.submitAssignment,
+    onSuccess: () => {
+      void haptics.success();
+      void queryClient.invalidateQueries({ queryKey: ['student-submissions'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['assignment-submissions'] });
+    },
+    onError: () => {
+      Alert.alert('Error', 'Unable to submit task. Please try again.');
+    },
+  });
+
+  // Start Online Test
+  const handleStartTest = (asg: AssignmentItem) => {
+    void haptics.selection();
+    if (!asg.questions || asg.questions.length === 0) {
+      Alert.alert('Notice', 'No questions have been attached to this test yet.');
+      return;
+    }
+    setActiveTestAssignment(asg);
+    setActiveQuestionIndex(0);
+    setSelectedAnswers({});
+  };
+
+  // Select Option in Test
+  const handleSelectOption = (questionId: string, optionIndex: number) => {
+    void haptics.selection();
+    setSelectedAnswers((prev) => ({
+      ...prev,
+      [questionId]: optionIndex,
+    }));
+  };
+
+  // Submit Test Handler
+  const handleConfirmSubmitTest = () => {
+    if (!activeTestAssignment || !activeTestAssignment.questions) return;
+    const questions = activeTestAssignment.questions;
+    const answeredCount = Object.keys(selectedAnswers).length;
+
+    Alert.alert(
+      'Submit Online Test',
+      `You have answered ${answeredCount} of ${questions.length} questions. Are you ready to submit your test for evaluation?`,
+      [
+        { text: 'Review Answers', style: 'cancel' },
+        {
+          text: 'Confirm & Submit',
+          onPress: () => {
+            // Auto grade objective questions
+            let totalObtained = 0;
+            let correctCount = 0;
+
+            questions.forEach((q) => {
+              const studentAnswer = selectedAnswers[q.id];
+              if (studentAnswer === q.correctOptionIndex) {
+                totalObtained += q.marks;
+                correctCount++;
+              }
+            });
+
+            const max = activeTestAssignment.totalMarks || 20;
+            const percentage = Math.round((totalObtained / max) * 100);
+
+            // Record submission
+            submitAssignmentMutation.mutate({
+              assignmentId: activeTestAssignment.id,
+              studentId: user?.userId || 'd748f2c3-88bc-4613-ba14-5b4d7904001a',
+              studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+              studentCode: student?.student_code || 'STU-2026-101',
+              rollNumber: student?.roll_number || '101',
+              classGrade: studentGrade,
+              section: studentSection,
+              status: 'EVALUATED',
+              submissionType: 'ONLINE_TEST',
+              selectedAnswers,
+              obtainedMarks: totalObtained,
+              maxMarks: max,
+              feedback:
+                percentage >= 80
+                  ? 'Excellent analytical accuracy and rapid question resolution!'
+                  : 'Good attempt. Review the step-by-step rationales below.',
+              gradedBy: activeTestAssignment.teacherName || 'Faculty',
+              gradedAt: new Date().toISOString(),
+            });
+
+            // Show result dialog
+            setTestResultSummary({
+              obtainedMarks: totalObtained,
+              maxMarks: max,
+              percentage,
+              correctCount,
+              totalCount: questions.length,
+              assignment: activeTestAssignment,
+            });
+
+            setActiveTestAssignment(null);
+          },
+        },
+      ]
+    );
+  };
+
+  // Submit Homework Handler
+  const handleConfirmSubmitHomework = () => {
+    if (!activeHomeworkAssignment) return;
+    if (!homeworkAnswerText.trim() && !attachedFileName) {
+      Alert.alert('Required Content', 'Please provide a written response or attach a solution file.');
+      return;
+    }
+
+    submitAssignmentMutation.mutate({
+      assignmentId: activeHomeworkAssignment.id,
+      studentId: user?.userId || 'd748f2c3-88bc-4613-ba14-5b4d7904001a',
+      studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+      studentCode: student?.student_code || 'STU-2026-101',
+      rollNumber: student?.roll_number || '101',
+      classGrade: studentGrade,
+      section: studentSection,
+      status: 'SUBMITTED',
+      submissionType: 'HOMEWORK',
+      writtenAnswer: homeworkAnswerText.trim(),
+      attachedFileName: attachedFileName || undefined,
+      attachedFileSize: attachedFileName ? '1.8 MB' : undefined,
+      maxMarks: activeHomeworkAssignment.totalMarks || 25,
+    });
+
+    Alert.alert('Homework Submitted', 'Your response has been uploaded and routed to your subject faculty.');
+    setActiveHomeworkAssignment(null);
+    setHomeworkAnswerText('');
+    setAttachedFileName(null);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -84,102 +373,771 @@ export default function StudentAcademicScreen() {
             </Pressable>
           )}
           <View style={styles.headerIconCircle}>
-            <Calendar size={20} color="#0066FF" strokeWidth={2.4} />
+            {activeTab === 'TIMETABLE' ? (
+              <Calendar size={20} color="#0066FF" strokeWidth={2.4} />
+            ) : (
+              <PenTool size={20} color="#0066FF" strokeWidth={2.4} />
+            )}
           </View>
           <View style={styles.headerTitleTextGroup}>
-            <Text style={styles.headerTitle}>Academic Timetable</Text>
+            <Text style={styles.headerTitle}>
+              {activeTab === 'TIMETABLE' ? 'Academic Timetable' : 'Assignments & Tests'}
+            </Text>
             <Text style={styles.headerSubtitle}>
-              {timetableQuery.data?.academicYear
-                ? `Academic Year ${timetableQuery.data.academicYear}`
-                : 'Active Term Schedule'}
+              {studentGrade} - Section {studentSection} • Campus Portal
             </Text>
           </View>
         </View>
       </View>
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={timetableQuery.isRefetching}
-            onRefresh={() => void timetableQuery.refetch()}
+      {/* TOP SEGMENTED SWITCHER (Timetable vs Assignments & Tests) */}
+      <View style={styles.segmentedTrack}>
+        <Pressable
+          onPress={() => {
+            void haptics.selection();
+            setActiveTab('TIMETABLE');
+          }}
+          style={[styles.segmentBtn, activeTab === 'TIMETABLE' && styles.segmentBtnActive]}
+        >
+          <Calendar
+            size={15}
+            color={activeTab === 'TIMETABLE' ? '#0066FF' : '#64748B'}
+            strokeWidth={2.2}
           />
-        }
-      >
-        {timetableQuery.isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator color="#0066FF" size="small" />
-            <Text style={styles.loadingText}>Fetching academic schedule...</Text>
-          </View>
-        ) : classKeys.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Calendar size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No Timetable Published</Text>
-            <Text style={styles.emptyDesc}>
-              Institutional lecture slots have not been released for this term yet.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.classesContainer}>
-            {classKeys.map((className) => {
-              const days = schedule[className] ?? {};
-              return (
-                <View key={className} style={styles.classSection}>
-                  <View style={styles.classNameBadge}>
-                    <GraduationCap size={15} color="#0066FF" />
-                    <Text style={styles.classNameText}>{className}</Text>
-                  </View>
+          <Text style={[styles.segmentBtnText, activeTab === 'TIMETABLE' && styles.segmentBtnTextActive]}>
+            Lecture Schedule
+          </Text>
+        </Pressable>
 
-                  {Object.entries(days).map(([day, slots]) => (
-                    <View key={day} style={styles.dayCard}>
-                      <View style={styles.dayCardHeader}>
-                        <Text style={styles.dayTitle}>{day}</Text>
-                        <Text style={styles.slotsCountText}>{slots.length} Lectures</Text>
+        <Pressable
+          onPress={() => {
+            void haptics.selection();
+            setActiveTab('ASSIGNMENTS');
+          }}
+          style={[styles.segmentBtn, activeTab === 'ASSIGNMENTS' && styles.segmentBtnActive]}
+        >
+          <PenTool
+            size={15}
+            color={activeTab === 'ASSIGNMENTS' ? '#0066FF' : '#64748B'}
+            strokeWidth={2.2}
+          />
+          <Text style={[styles.segmentBtnText, activeTab === 'ASSIGNMENTS' && styles.segmentBtnTextActive]}>
+            Tasks & Tests
+          </Text>
+          {taskStats.pending > 0 && (
+            <View style={styles.segmentBadge}>
+              <Text style={styles.segmentBadgeText}>{taskStats.pending}</Text>
+            </View>
+          )}
+        </Pressable>
+      </View>
+
+      {/* ============================================================== */}
+      {/* TAB 1: ACADEMIC TIMETABLE                                      */}
+      {/* ============================================================== */}
+      {activeTab === 'TIMETABLE' && (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={timetableQuery.isRefetching}
+              onRefresh={() => void timetableQuery.refetch()}
+            />
+          }
+        >
+          {timetableQuery.isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator color="#0066FF" size="small" />
+              <Text style={styles.loadingText}>Fetching academic schedule...</Text>
+            </View>
+          ) : classKeys.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Calendar size={36} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Timetable Published</Text>
+              <Text style={styles.emptyDesc}>
+                Institutional lecture slots have not been released for this term yet.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.classesContainer}>
+              {classKeys.map((className) => {
+                const days = schedule[className] ?? {};
+                return (
+                  <View key={className} style={styles.classSection}>
+                    <View style={styles.classNameBadge}>
+                      <GraduationCap size={15} color="#0066FF" />
+                      <Text style={styles.classNameText}>{className}</Text>
+                    </View>
+
+                    {Object.entries(days).map(([day, slots]) => (
+                      <View key={day} style={styles.dayCard}>
+                        <View style={styles.dayCardHeader}>
+                          <Text style={styles.dayTitle}>{day}</Text>
+                          <Text style={styles.slotsCountText}>{slots.length} Lectures</Text>
+                        </View>
+
+                        {slots.map((slot) => (
+                          <AnimatedPressable
+                            key={`${day}-${slot.period}`}
+                            style={styles.slotRow}
+                            scaleTo={0.97}
+                            haptic="light"
+                            onPress={() => {
+                              void haptics.selection();
+                              setSelectedSlot({ slot, day, className });
+                            }}
+                          >
+                            <View style={styles.slotLeftInfo}>
+                              <Text style={styles.slotSubject}>{slot.subject}</Text>
+                              <View style={styles.slotMetaRow}>
+                                <Text style={styles.slotMetaText}>
+                                  {slot.teacher} • Room {slot.room}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View style={styles.slotRightCol}>
+                              <View style={styles.timeBadge}>
+                                <Clock size={11} color="#0066FF" />
+                                <Text style={styles.timeBadgeText}>{slot.time}</Text>
+                              </View>
+                              <ChevronRight size={14} color="#94A3B8" />
+                            </View>
+                          </AnimatedPressable>
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          <View style={{ height: 110 }} />
+        </ScrollView>
+      )}
+
+      {/* ============================================================== */}
+      {/* TAB 2: ASSIGNMENTS & ONLINE TESTS                              */}
+      {/* ============================================================== */}
+      {activeTab === 'ASSIGNMENTS' && (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={assignmentsQuery.isRefetching || submissionsQuery.isRefetching}
+              onRefresh={() => {
+                void assignmentsQuery.refetch();
+                void submissionsQuery.refetch();
+              }}
+            />
+          }
+        >
+          {/* Quick Metrics Banner */}
+          <View style={styles.statsBannerGrid}>
+            <View style={styles.statBannerCard}>
+              <Text style={[styles.statBannerNum, { color: '#D97706' }]}>{taskStats.pending}</Text>
+              <Text style={styles.statBannerLabel}>Action Required</Text>
+            </View>
+            <View style={styles.statBannerCard}>
+              <Text style={[styles.statBannerNum, { color: '#0066FF' }]}>{taskStats.submitted}</Text>
+              <Text style={styles.statBannerLabel}>Under Review</Text>
+            </View>
+            <View style={styles.statBannerCard}>
+              <Text style={[styles.statBannerNum, { color: '#059669' }]}>{taskStats.graded}</Text>
+              <Text style={styles.statBannerLabel}>Evaluated</Text>
+            </View>
+          </View>
+
+          {/* Filter Pills */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterPillsRow}>
+            <Pressable
+              onPress={() => setAssignmentFilter('ALL')}
+              style={[styles.asgFilterPill, assignmentFilter === 'ALL' && styles.asgFilterPillActive]}
+            >
+              <Text style={[styles.asgFilterPillText, assignmentFilter === 'ALL' && styles.asgFilterPillTextActive]}>
+                All Tasks ({assignments.length})
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setAssignmentFilter('PENDING')}
+              style={[styles.asgFilterPill, assignmentFilter === 'PENDING' && styles.asgFilterPillActive]}
+            >
+              <Text style={[styles.asgFilterPillText, assignmentFilter === 'PENDING' && styles.asgFilterPillTextActive]}>
+                To Do ({taskStats.pending})
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setAssignmentFilter('SUBMITTED')}
+              style={[styles.asgFilterPill, assignmentFilter === 'SUBMITTED' && styles.asgFilterPillActive]}
+            >
+              <Text style={[styles.asgFilterPillText, assignmentFilter === 'SUBMITTED' && styles.asgFilterPillTextActive]}>
+                Submitted ({taskStats.submitted})
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setAssignmentFilter('GRADED')}
+              style={[styles.asgFilterPill, assignmentFilter === 'GRADED' && styles.asgFilterPillActive]}
+            >
+              <Text style={[styles.asgFilterPillText, assignmentFilter === 'GRADED' && styles.asgFilterPillTextActive]}>
+                Graded ({taskStats.graded})
+              </Text>
+            </Pressable>
+          </ScrollView>
+
+          {/* List of Tasks */}
+          {filteredAssignments.length > 0 ? (
+            <View style={styles.tasksList}>
+              {filteredAssignments.map((item) => {
+                const sub = submissionsMap.get(item.id);
+                const isTest = item.type === 'ONLINE_TEST';
+                const isGraded = sub?.status === 'EVALUATED';
+                const isSubmitted = Boolean(sub);
+
+                return (
+                  <View key={item.id} style={styles.taskCard}>
+                    {/* Top Meta */}
+                    <View style={styles.taskCardTop}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View
+                          style={[
+                            styles.taskTypeBadge,
+                            isTest ? { backgroundColor: '#EFF6FF' } : { backgroundColor: '#F0FDF4' },
+                          ]}
+                        >
+                          {isTest ? (
+                            <PenTool size={11} color="#0066FF" strokeWidth={2.4} />
+                          ) : (
+                            <FileText size={11} color="#059669" strokeWidth={2.4} />
+                          )}
+                          <Text
+                            style={[
+                              styles.taskTypeBadgeText,
+                              isTest ? { color: '#0066FF' } : { color: '#059669' },
+                            ]}
+                          >
+                            {isTest ? 'ONLINE TEST' : 'HOMEWORK'}
+                          </Text>
+                        </View>
+                        <Text style={styles.taskSubjectText}>{item.subject}</Text>
                       </View>
 
-                      {slots.map((slot) => (
-                        <AnimatedPressable
-                          key={`${day}-${slot.period}`}
-                          style={styles.slotRow}
-                          scaleTo={0.97}
-                          haptic="light"
+                      <View style={styles.dueRow}>
+                        <Calendar size={12} color="#64748B" />
+                        <Text style={styles.dueText}>Due: {item.dueDate}</Text>
+                      </View>
+                    </View>
+
+                    {/* Title & Instructions */}
+                    <Text style={styles.taskTitle}>{item.title}</Text>
+                    <Text style={styles.taskDesc} numberOfLines={2}>
+                      {item.description}
+                    </Text>
+
+                    {/* Evaluated Score / Remarks Banner */}
+                    {isGraded && (
+                      <View style={styles.gradedScoreBanner}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Award size={16} color="#059669" />
+                          <Text style={styles.gradedScoreText}>
+                            Score: {sub?.obtainedMarks} / {sub?.maxMarks} (
+                            {Math.round(((sub?.obtainedMarks ?? 0) / (sub?.maxMarks || 1)) * 100)}%)
+                          </Text>
+                        </View>
+                        {Boolean(sub?.feedback) && (
+                          <Text style={styles.gradedFeedbackText}>
+                            &quot;{sub?.feedback}&quot;
+                          </Text>
+                        )}
+                      </View>
+                    )}
+
+                    {/* Footer Row with Status & Action Button */}
+                    <View style={styles.taskCardFooter}>
+                      <Text style={styles.taskMarksText}>Max: {item.totalMarks} Marks</Text>
+
+                      {isGraded ? (
+                        <Pressable
                           onPress={() => {
                             void haptics.selection();
-                            setSelectedSlot({ slot, day, className });
+                            setReviewSubmission({ assignment: item, submission: sub });
                           }}
+                          style={styles.reviewBtn}
                         >
-                          <View style={styles.slotLeftInfo}>
-                            <Text style={styles.slotSubject}>{slot.subject}</Text>
-                            <View style={styles.slotMetaRow}>
-                              <Text style={styles.slotMetaText}>
-                                {slot.teacher} • Room {slot.room}
-                              </Text>
-                            </View>
-                          </View>
-
-                          <View style={styles.slotRightCol}>
-                            <View style={styles.timeBadge}>
-                              <Clock size={11} color="#0066FF" />
-                              <Text style={styles.timeBadgeText}>{slot.time}</Text>
-                            </View>
-                            <ChevronRight size={14} color="#94A3B8" />
-                          </View>
-                        </AnimatedPressable>
-                      ))}
+                          <Text style={styles.reviewBtnText}>Review Answers</Text>
+                          <ChevronRight size={14} color="#059669" />
+                        </Pressable>
+                      ) : isSubmitted ? (
+                        <Pressable
+                          onPress={() => {
+                            void haptics.selection();
+                            setReviewSubmission({ assignment: item, submission: sub });
+                          }}
+                          style={styles.submittedPill}
+                        >
+                          <CheckCircle2 size={13} color="#D97706" />
+                          <Text style={styles.submittedPillText}>Submitted • Under Review</Text>
+                        </Pressable>
+                      ) : isTest ? (
+                        <Pressable
+                          onPress={() => handleStartTest(item)}
+                          style={styles.startTestBtn}
+                        >
+                          <Sparkles size={13} color="#FFFFFF" />
+                          <Text style={styles.startTestBtnText}>Attempt Test</Text>
+                          <ArrowRight size={13} color="#FFFFFF" strokeWidth={2.4} />
+                        </Pressable>
+                      ) : (
+                        <Pressable
+                          onPress={() => {
+                            void haptics.selection();
+                            setActiveHomeworkAssignment(item);
+                            setHomeworkAnswerText('');
+                            setAttachedFileName(null);
+                          }}
+                          style={styles.submitHomeworkBtn}
+                        >
+                          <Send size={13} color="#FFFFFF" />
+                          <Text style={styles.submitHomeworkBtnText}>Submit Task</Text>
+                        </Pressable>
+                      )}
                     </View>
-                  ))}
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <FileCheck2 size={40} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Assignments Found</Text>
+              <Text style={styles.emptyDesc}>
+                You have no active tasks matching the selected filter.
+              </Text>
+            </View>
+          )}
+
+          <View style={{ height: 110 }} />
+        </ScrollView>
+      )}
+
+      {/* ============================================================== */}
+      {/* INTERACTIVE TEST RUNNER MODAL                                  */}
+      {/* ============================================================== */}
+      <Modal
+        visible={Boolean(activeTestAssignment)}
+        transparent
+        animationType="slide"
+        onRequestClose={handleBack}
+      >
+        <SafeAreaView style={styles.testModalSafe} edges={['top', 'bottom']}>
+          {activeTestAssignment && activeTestAssignment.questions && (
+            <View style={styles.testContainer}>
+              {/* Test Header */}
+              <View style={styles.testHeader}>
+                <Pressable onPress={handleBack} style={styles.closeTestBtn}>
+                  <X size={18} color="#475569" strokeWidth={2.4} />
+                </Pressable>
+                <View style={{ flex: 1, alignItems: 'center' }}>
+                  <Text style={styles.testSubjectTag}>{activeTestAssignment.subject}</Text>
+                  <Text style={styles.testHeaderTitle} numberOfLines={1}>
+                    {activeTestAssignment.title}
+                  </Text>
                 </View>
-              );
-            })}
+                <View style={styles.timerBadge}>
+                  <Clock size={11} color="#0066FF" />
+                  <Text style={styles.timerBadgeText}>
+                    {activeTestAssignment.timeLimitMinutes || 20}m
+                  </Text>
+                </View>
+              </View>
+
+              {/* Progress Bar */}
+              <View style={styles.progressBarTrack}>
+                <View
+                  style={[
+                    styles.progressBarFill,
+                    {
+                      width: `${Math.round(
+                        ((activeQuestionIndex + 1) / activeTestAssignment.questions.length) * 100
+                      )}%`,
+                    },
+                  ]}
+                />
+              </View>
+
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={styles.testBodyContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {/* Active Question Info */}
+                <View style={styles.questionIndexRow}>
+                  <Text style={styles.questionCountText}>
+                    Question {activeQuestionIndex + 1} of {activeTestAssignment.questions.length}
+                  </Text>
+                  <Text style={styles.questionMarksBadge}>
+                    {activeTestAssignment.questions[activeQuestionIndex].marks} Marks
+                  </Text>
+                </View>
+
+                {/* Question Prompt */}
+                <View style={styles.questionCard}>
+                  <Text style={styles.questionPromptText}>
+                    {activeTestAssignment.questions[activeQuestionIndex].question}
+                  </Text>
+                </View>
+
+                {/* Options List */}
+                <View style={styles.optionsList}>
+                  {activeTestAssignment.questions[activeQuestionIndex].options.map((option, optIdx) => {
+                    const currentQId = activeTestAssignment.questions![activeQuestionIndex].id;
+                    const isSelected = selectedAnswers[currentQId] === optIdx;
+
+                    const optionLetters = ['A', 'B', 'C', 'D'];
+                    const letter = optionLetters[optIdx] || String(optIdx + 1);
+
+                    return (
+                      <Pressable
+                        key={`${currentQId}-opt-${optIdx}`}
+                        onPress={() => handleSelectOption(currentQId, optIdx)}
+                        style={[
+                          styles.optionCard,
+                          isSelected && styles.optionCardSelected,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.optionLetterCircle,
+                            isSelected && styles.optionLetterCircleSelected,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.optionLetterText,
+                              isSelected && styles.optionLetterTextSelected,
+                            ]}
+                          >
+                            {letter}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.optionContentText,
+                            isSelected && styles.optionContentTextSelected,
+                          ]}
+                        >
+                          {option}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+
+              {/* Test Navigation Bar */}
+              <View style={styles.testFooterRow}>
+                <Pressable
+                  onPress={() => {
+                    void haptics.selection();
+                    setActiveQuestionIndex((prev) => Math.max(prev - 1, 0));
+                  }}
+                  disabled={activeQuestionIndex === 0}
+                  style={[
+                    styles.testNavBtn,
+                    activeQuestionIndex === 0 && styles.testNavBtnDisabled,
+                  ]}
+                >
+                  <ArrowLeft size={16} color={activeQuestionIndex === 0 ? '#94A3B8' : '#475569'} />
+                  <Text
+                    style={[
+                      styles.testNavBtnText,
+                      activeQuestionIndex === 0 && { color: '#94A3B8' },
+                    ]}
+                  >
+                    Previous
+                  </Text>
+                </Pressable>
+
+                {activeQuestionIndex < activeTestAssignment.questions.length - 1 ? (
+                  <Pressable
+                    onPress={() => {
+                      void haptics.selection();
+                      setActiveQuestionIndex((prev) => prev + 1);
+                    }}
+                    style={styles.testNextBtn}
+                  >
+                    <Text style={styles.testNextBtnText}>Next Question</Text>
+                    <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.4} />
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={handleConfirmSubmitTest}
+                    style={styles.testSubmitBtn}
+                  >
+                    <Sparkles size={16} color="#FFFFFF" />
+                    <Text style={styles.testSubmitBtnText}>Submit Test</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          )}
+        </SafeAreaView>
+      </Modal>
+
+      {/* ============================================================== */}
+      {/* TEST RESULT & SCORE BREAKDOWN CELEBRATORY MODAL               */}
+      {/* ============================================================== */}
+      <Modal
+        visible={Boolean(testResultSummary)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTestResultSummary(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.resultDialogCard}>
+            <View style={styles.trophyCircle}>
+              <Trophy size={36} color="#059669" strokeWidth={2.2} />
+            </View>
+
+            <Text style={styles.resultTitle}>Test Submitted Successfully!</Text>
+            <Text style={styles.resultSubtitle}>
+              Your objective performance has been evaluated and logged.
+            </Text>
+
+            <View style={styles.resultScoreBox}>
+              <Text style={styles.resultScoreValue}>
+                {testResultSummary?.obtainedMarks} / {testResultSummary?.maxMarks} Marks
+              </Text>
+              <Text style={styles.resultAccuracyText}>
+                {testResultSummary?.percentage}% Overall Accuracy (
+                {testResultSummary?.correctCount} of {testResultSummary?.totalCount} Correct)
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                void haptics.selection();
+                setTestResultSummary(null);
+              }}
+              style={styles.closeResultBtn}
+            >
+              <Text style={styles.closeResultBtnText}>Done & Return to Tasks</Text>
+            </Pressable>
           </View>
-        )}
+        </View>
+      </Modal>
 
-        <View style={{ height: 110 }} />
-      </ScrollView>
+      {/* ============================================================== */}
+      {/* HOMEWORK SUBMISSION MODAL                                      */}
+      {/* ============================================================== */}
+      <Modal
+        visible={Boolean(activeHomeworkAssignment)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActiveHomeworkAssignment(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.homeworkModalCard}>
+            <View style={styles.modalHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalHeaderTitle}>Submit Assignment</Text>
+                <Text style={styles.modalHeaderSubtitle}>
+                  {activeHomeworkAssignment?.title}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setActiveHomeworkAssignment(null)}
+                style={styles.closeCircleBtn}
+              >
+                <X size={18} color="#475569" strokeWidth={2.4} />
+              </Pressable>
+            </View>
 
-      {/* Course & Lecture Session Dossier Modal */}
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+              <View style={{ gap: 12, paddingVertical: 8 }}>
+                <View style={styles.instructionsBox}>
+                  <Text style={styles.instructionsTitle}>Faculty Prompt:</Text>
+                  <Text style={styles.instructionsText}>
+                    {activeHomeworkAssignment?.description}
+                  </Text>
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.inputLabel}>Written Response / Solution Steps *</Text>
+                  <TextInput
+                    style={[styles.textInput, { height: 95, textAlignVertical: 'top' }]}
+                    multiline
+                    placeholder="Type your complete solution or response..."
+                    value={homeworkAnswerText}
+                    onChangeText={setHomeworkAnswerText}
+                  />
+                </View>
+
+                {/* File Attachment Simulator */}
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.inputLabel}>Attached Worksheet / File</Text>
+                  {attachedFileName ? (
+                    <View style={styles.attachedFilePill}>
+                      <FileText size={14} color="#0066FF" />
+                      <Text style={styles.attachedFilePillText}>{attachedFileName}</Text>
+                      <Pressable onPress={() => setAttachedFileName(null)}>
+                        <X size={14} color="#DC2626" />
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => {
+                        void haptics.selection();
+                        setAttachedFileName('student_worksheet_solution.pdf');
+                      }}
+                      style={styles.attachBtn}
+                    >
+                      <FileCheck2 size={15} color="#0066FF" />
+                      <Text style={styles.attachBtnText}>Attach Scanned PDF Worksheet</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.homeworkActionsRow}>
+              <Pressable
+                onPress={() => setActiveHomeworkAssignment(null)}
+                style={styles.cancelBtn}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleConfirmSubmitHomework}
+                style={styles.confirmSubmitBtn}
+              >
+                {submitAssignmentMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Send size={15} color="#FFFFFF" />
+                    <Text style={styles.confirmSubmitBtnText}>Submit to Faculty</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ============================================================== */}
+      {/* REVIEW SUBMISSION & FEEDBACK MODAL                             */}
+      {/* ============================================================== */}
+      <Modal
+        visible={Boolean(reviewSubmission)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReviewSubmission(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.reviewModalCard}>
+            <View style={styles.modalHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalHeaderTitle}>Submission Review</Text>
+                <Text style={styles.modalHeaderSubtitle}>
+                  {reviewSubmission?.assignment.title}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setReviewSubmission(null)}
+                style={styles.closeCircleBtn}
+              >
+                <X size={18} color="#475569" strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+              <View style={{ gap: 12, paddingVertical: 10 }}>
+                {reviewSubmission?.submission?.status === 'EVALUATED' && (
+                  <View style={styles.scoreSummaryCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Award size={20} color="#059669" />
+                      <Text style={styles.scoreSummaryVal}>
+                        Marks: {reviewSubmission.submission.obtainedMarks} / {reviewSubmission.submission.maxMarks}
+                      </Text>
+                    </View>
+                    {Boolean(reviewSubmission.submission.feedback) && (
+                      <Text style={styles.scoreFeedbackBody}>
+                        Teacher Remarks: &quot;{reviewSubmission.submission.feedback}&quot;
+                      </Text>
+                    )}
+                  </View>
+                )}
+
+                {Boolean(reviewSubmission?.submission?.writtenAnswer) && (
+                  <View style={styles.reviewAnswerBox}>
+                    <Text style={styles.reviewAnswerLabel}>Your Submitted Answer:</Text>
+                    <Text style={styles.reviewAnswerText}>
+                      {reviewSubmission?.submission?.writtenAnswer}
+                    </Text>
+                  </View>
+                )}
+
+                {/* For Online Tests: Question by Question Key */}
+                {reviewSubmission?.assignment.type === 'ONLINE_TEST' &&
+                  reviewSubmission.assignment.questions?.map((q, idx) => {
+                    const studentChoice = reviewSubmission.submission?.selectedAnswers?.[q.id];
+                    const isCorrect = studentChoice === q.correctOptionIndex;
+
+                    return (
+                      <View key={q.id} style={styles.reviewQuestionItem}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                          <Text style={styles.reviewQNum}>Question {idx + 1}</Text>
+                          <Text
+                            style={[
+                              styles.reviewQStatus,
+                              isCorrect ? { color: '#059669' } : { color: '#DC2626' },
+                            ]}
+                          >
+                            {isCorrect ? `+${q.marks} Marks` : '0 Marks'}
+                          </Text>
+                        </View>
+                        <Text style={styles.reviewQPrompt}>{q.question}</Text>
+                        <Text style={styles.reviewQChoice}>
+                          Your Choice: {studentChoice !== undefined ? q.options[studentChoice] : 'Not answered'}
+                        </Text>
+                        {!isCorrect && (
+                          <Text style={styles.reviewQCorrect}>
+                            Correct: {q.options[q.correctOptionIndex]}
+                          </Text>
+                        )}
+                        {Boolean(q.explanation) && (
+                          <Text style={styles.reviewQExplanation}>
+                            Rationale: {q.explanation}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
+              </View>
+            </ScrollView>
+
+            <Pressable
+              onPress={() => setReviewSubmission(null)}
+              style={styles.closeReviewBtn}
+            >
+              <Text style={styles.closeReviewBtnText}>Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ============================================================== */}
+      {/* TIMETABLE SLOT DOSSIER MODAL                                   */}
+      {/* ============================================================== */}
       <Modal
         visible={Boolean(selectedSlot)}
         transparent
@@ -198,26 +1156,22 @@ export default function StudentAcademicScreen() {
               <View style={styles.dossierIconBox}>
                 <BookOpen size={22} color="#0066FF" strokeWidth={2.4} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.dossierTitle}>
-                  {selectedSlot?.slot.subject || 'Lecture Session'}
+              <View style={styles.dossierHeaderTextGroup}>
+                <Text style={styles.dossierSubjectName}>
+                  {selectedSlot?.slot.subject}
                 </Text>
-                <Text style={styles.dossierSubtitle}>
-                  {selectedSlot?.day} • Period {selectedSlot?.slot.period} • {selectedSlot?.className}
+                <Text style={styles.dossierClassName}>
+                  {selectedSlot?.className} • {selectedSlot?.day}
                 </Text>
               </View>
-              <AnimatedPressable
-                onPress={() => {
-                  void haptics.selection();
-                  setSelectedSlot(null);
-                }}
-                scaleTo={0.88}
-                haptic="selection"
+              <Pressable
+                onPress={() => setSelectedSlot(null)}
                 style={styles.dossierCloseBtn}
-                hitSlop={10}
+                accessibilityLabel="Close lecture dossier"
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <X size={18} color="#64748B" strokeWidth={2.4} />
-              </AnimatedPressable>
+              </Pressable>
             </View>
 
             <ScrollView
@@ -225,70 +1179,41 @@ export default function StudentAcademicScreen() {
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
             >
-              {/* Metrics */}
               <View style={styles.dossierMetricsCard}>
                 <View style={styles.dossierMetricItem}>
+                  <Text style={styles.dossierMetricLabel}>PERIOD</Text>
+                  <Text style={styles.dossierMetricVal}>
+                    #{selectedSlot?.slot.period}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetricDivider} />
+                <View style={styles.dossierMetricItem}>
                   <Text style={styles.dossierMetricLabel}>TIME</Text>
-                  <Text style={styles.dossierMetricVal}>{selectedSlot?.slot.time || '—'}</Text>
+                  <Text style={[styles.dossierMetricVal, { color: '#0066FF' }]}>
+                    {selectedSlot?.slot.time}
+                  </Text>
                 </View>
                 <View style={styles.dossierMetricDivider} />
                 <View style={styles.dossierMetricItem}>
                   <Text style={styles.dossierMetricLabel}>ROOM</Text>
-                  <Text style={styles.dossierMetricVal}>{selectedSlot?.slot.room || '—'}</Text>
-                </View>
-                <View style={styles.dossierMetricDivider} />
-                <View style={styles.dossierMetricItem}>
-                  <Text style={styles.dossierMetricLabel}>PERIOD</Text>
-                  <Text style={[styles.dossierMetricVal, { color: '#0066FF' }]}>
-                    #{selectedSlot?.slot.period}
+                  <Text style={styles.dossierMetricVal}>
+                    {selectedSlot?.slot.room}
                   </Text>
                 </View>
               </View>
 
-              {/* Faculty Information */}
               <View style={styles.dossierSectionCard}>
-                <Text style={styles.dossierSectionTitle}>Instructor & Course Delivery</Text>
-                <View style={styles.infoRow}>
-                  <User size={15} color="#0066FF" />
-                  <Text style={styles.infoRowLabel}>Faculty Instructor</Text>
-                  <Text style={styles.infoRowVal}>{selectedSlot?.slot.teacher || '—'}</Text>
+                <Text style={styles.dossierSectionTitle}>Faculty Information</Text>
+                <View style={styles.dossierRow}>
+                  <Text style={styles.dossierRowLabel}>Lecturer</Text>
+                  <Text style={styles.dossierRowVal}>{selectedSlot?.slot.teacher}</Text>
                 </View>
-                <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-                  <MapPin size={15} color="#0066FF" />
-                  <Text style={styles.infoRowLabel}>Lecture Hall</Text>
-                  <Text style={styles.infoRowVal}>Room {selectedSlot?.slot.room || '—'}</Text>
-                </View>
-              </View>
-
-              {/* Preparation Checklist */}
-              <View style={styles.dossierSectionCard}>
-                <Text style={styles.dossierSectionTitle}>Preparation & Checklist</Text>
-                <View style={styles.checkItem}>
-                  <CheckCircle2 size={15} color="#0066FF" />
-                  <Text style={styles.checkItemText}>Carry required courseware & textbook</Text>
-                </View>
-                <View style={styles.checkItem}>
-                  <CheckCircle2 size={15} color="#0066FF" />
-                  <Text style={styles.checkItemText}>Review previous chapter homework notes</Text>
-                </View>
-                <View style={[styles.checkItem, { borderBottomWidth: 0 }]}>
-                  <CheckCircle2 size={15} color="#0066FF" />
-                  <Text style={styles.checkItemText}>Attendance mandatory for internal assessments</Text>
+                <View style={[styles.dossierRow, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.dossierRowLabel}>Location</Text>
+                  <Text style={styles.dossierRowVal}>{selectedSlot?.slot.room}</Text>
                 </View>
               </View>
             </ScrollView>
-
-            <AnimatedPressable
-              scaleTo={0.96}
-              haptic="selection"
-              onPress={() => {
-                void haptics.selection();
-                setSelectedSlot(null);
-              }}
-              style={styles.dossierPrimaryBtn}
-            >
-              <Text style={styles.dossierPrimaryBtnText}>Done</Text>
-            </AnimatedPressable>
           </View>
         </View>
       </Modal>
@@ -303,21 +1228,25 @@ const styles = StyleSheet.create({
   },
   topHeader: {
     paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
   headerLeftCol: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   headerBackCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -338,74 +1267,119 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '800',
     color: '#0F172A',
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: '#64748B',
     marginTop: 2,
+    fontWeight: '500',
+  },
+  /* SEGMENTED SWITCHER */
+  segmentedTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#EFF4FB',
+    marginHorizontal: 18,
+    marginTop: 12,
+    borderRadius: 14,
+    padding: 3,
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  segmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  segmentBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  segmentBtnTextActive: {
+    color: '#0066FF',
+    fontWeight: '700',
+  },
+  segmentBadge: {
+    backgroundColor: '#D97706',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 8,
+  },
+  segmentBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     padding: 18,
-    gap: 16,
+    gap: 14,
   },
+  /* TIMETABLE STYLES */
   loadingContainer: {
+    padding: 40,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    gap: 10,
+    gap: 8,
   },
   loadingText: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#64748B',
   },
   emptyContainer: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 32,
+    padding: 30,
     alignItems: 'center',
     gap: 8,
-    marginTop: 20,
+    marginTop: 10,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#0F172A',
   },
   emptyDesc: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 18,
   },
   classesContainer: {
-    gap: 18,
+    gap: 14,
   },
   classSection: {
-    gap: 12,
+    gap: 10,
   },
   classNameBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    alignSelf: 'flex-start',
     backgroundColor: '#EFF6FF',
+    alignSelf: 'flex-start',
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#DBEAFE',
+    paddingVertical: 4,
+    borderRadius: 10,
   },
   classNameText: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#0066FF',
   },
   dayCard: {
@@ -413,57 +1387,55 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
-    gap: 10,
+    padding: 14,
+    gap: 8,
   },
   dayCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
+    paddingBottom: 8,
   },
   dayTitle: {
     fontSize: 14,
-    fontWeight: '800',
-    color: '#0066FF',
+    fontWeight: '700',
+    color: '#0F172A',
   },
   slotsCountText: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#64748B',
-    fontWeight: '600',
   },
   slotRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F8FAFC',
   },
   slotLeftInfo: {
     flex: 1,
-    marginRight: 10,
+    gap: 2,
   },
   slotSubject: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1E293B',
   },
   slotMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 2,
   },
   slotMetaText: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#64748B',
   },
   slotRightCol: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   timeBadge: {
     flexDirection: 'row',
@@ -471,40 +1443,739 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: '#EFF6FF',
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: 8,
   },
   timeBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#0066FF',
+  },
+  /* ASSIGNMENTS TAB STYLES */
+  statsBannerGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statBannerCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    gap: 2,
+  },
+  statBannerNum: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  statBannerLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  filterPillsRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  asgFilterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  asgFilterPillActive: {
+    backgroundColor: '#0066FF',
+    borderColor: '#0066FF',
+  },
+  asgFilterPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  asgFilterPillTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  tasksList: {
+    gap: 12,
+  },
+  taskCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 9,
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1.5,
+  },
+  taskCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  taskTypeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  taskTypeBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  taskSubjectText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  dueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  dueText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  taskTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  taskDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+  gradedScoreBanner: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  gradedScoreText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  gradedFeedbackText: {
+    fontSize: 11,
+    color: '#065F46',
+    fontStyle: 'italic',
+  },
+  taskCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    paddingTop: 10,
+  },
+  taskMarksText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  startTestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#0066FF',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  startTestBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  submitHomeworkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#059669',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  submitHomeworkBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  submittedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  submittedPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  reviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  reviewBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  /* TEST RUNNER MODAL */
+  testModalSafe: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  testContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  testHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  closeTestBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  testSubjectTag: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#0066FF',
+    letterSpacing: 0.5,
+  },
+  testHeaderTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    maxWidth: 200,
+  },
+  timerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  timerBadgeText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#0066FF',
   },
+  progressBarTrack: {
+    height: 3,
+    backgroundColor: '#E2E8F0',
+    width: '100%',
+  },
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: '#0066FF',
+  },
+  testBodyContent: {
+    padding: 20,
+    gap: 16,
+  },
+  questionIndexRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  questionCountText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  questionMarksBadge: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#059669',
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  questionCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  questionPromptText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+    lineHeight: 23,
+  },
+  optionsList: {
+    gap: 10,
+  },
+  optionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 14,
+  },
+  optionCardSelected: {
+    borderColor: '#0066FF',
+    backgroundColor: '#F0F7FF',
+  },
+  optionLetterCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionLetterCircleSelected: {
+    backgroundColor: '#0066FF',
+  },
+  optionLetterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  optionLetterTextSelected: {
+    color: '#FFFFFF',
+  },
+  optionContentText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#334155',
+    fontWeight: '500',
+  },
+  optionContentTextSelected: {
+    color: '#0F172A',
+    fontWeight: '700',
+  },
+  testFooterRow: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+  },
+  testNavBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  testNavBtnDisabled: {
+    opacity: 0.5,
+  },
+  testNavBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  testNextBtn: {
+    flex: 1.5,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#0066FF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  testNextBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  testSubmitBtn: {
+    flex: 1.5,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#059669',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  testSubmitBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  /* MODAL OVERLAYS & DIALOGS */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  resultDialogCard: {
+    backgroundColor: '#FFFFFF',
+    margin: 20,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  trophyCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#A7F3D0',
+  },
+  resultTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+  resultSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  resultScoreBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 14,
+    width: '100%',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 4,
+  },
+  resultScoreValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  resultAccuracyText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  closeResultBtn: {
+    backgroundColor: '#0066FF',
+    width: '100%',
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  closeResultBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  /* HOMEWORK MODAL */
+  homeworkModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    padding: 22,
+    paddingBottom: 36,
+    gap: 12,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    paddingBottom: 10,
+  },
+  modalHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalHeaderSubtitle: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  closeCircleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  instructionsBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  instructionsTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  instructionsText: {
+    fontSize: 12.5,
+    color: '#1E293B',
+    lineHeight: 18,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  textInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#0F172A',
+  },
+  attachedFilePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  attachedFilePillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0066FF',
+  },
+  attachBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#0066FF',
+    borderStyle: 'dashed',
+    backgroundColor: '#F8FAFC',
+  },
+  attachBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  homeworkActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  cancelBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  confirmSubmitBtn: {
+    flex: 2,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#059669',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  confirmSubmitBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  /* REVIEW MODAL */
+  reviewModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    padding: 22,
+    paddingBottom: 36,
+    gap: 12,
+  },
+  scoreSummaryCard: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    gap: 6,
+  },
+  scoreSummaryVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  scoreFeedbackBody: {
+    fontSize: 12,
+    color: '#065F46',
+    fontStyle: 'italic',
+  },
+  reviewAnswerBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  reviewAnswerLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  reviewAnswerText: {
+    fontSize: 12.5,
+    color: '#1E293B',
+    lineHeight: 18,
+  },
+  reviewQuestionItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  reviewQNum: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  reviewQStatus: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  reviewQPrompt: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  reviewQChoice: {
+    fontSize: 12,
+    color: '#334155',
+  },
+  reviewQCorrect: {
+    fontSize: 12,
+    color: '#059669',
+    fontWeight: '600',
+  },
+  reviewQExplanation: {
+    fontSize: 11,
+    color: '#64748B',
+    fontStyle: 'italic',
+  },
+  closeReviewBtn: {
+    backgroundColor: '#F1F5F9',
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  closeReviewBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  /* TIMETABLE DOSSIER MODAL */
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
   modalBackdropPressable: {
-    ...StyleSheet.absoluteFill,
+    flex: 1,
   },
   modalSheetContainer: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 22,
     paddingTop: 12,
-    paddingBottom: 32,
-    paddingHorizontal: 20,
-    maxHeight: '85%',
+    paddingBottom: 36,
+    maxHeight: '80%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 20,
+    shadowRadius: 10,
+    elevation: 8,
   },
   modalHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
+    width: 38,
+    height: 4.5,
+    borderRadius: 3,
     backgroundColor: '#CBD5E1',
     alignSelf: 'center',
     marginBottom: 16,
@@ -513,131 +2184,104 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingBottom: 16,
+    marginBottom: 16,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
   dossierIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 14,
     backgroundColor: '#EFF6FF',
-    borderWidth: 1.5,
-    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
   },
-  dossierTitle: {
-    fontSize: 18,
+  dossierHeaderTextGroup: {
+    flex: 1,
+  },
+  dossierSubjectName: {
+    fontSize: 17,
     fontWeight: '800',
     color: '#0F172A',
   },
-  dossierSubtitle: {
+  dossierClassName: {
     fontSize: 12,
     color: '#64748B',
     marginTop: 2,
+    fontWeight: '500',
   },
   dossierCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   dossierScroll: {
-    marginTop: 16,
-    marginBottom: 12,
+    flexGrow: 0,
   },
   dossierMetricsCard: {
     flexDirection: 'row',
     backgroundColor: '#F8FAFC',
     borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'space-around',
+    padding: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 16,
   },
   dossierMetricItem: {
-    alignItems: 'center',
     flex: 1,
+    alignItems: 'center',
+    gap: 3,
   },
   dossierMetricLabel: {
     fontSize: 10,
     fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.5,
-    marginBottom: 4,
   },
   dossierMetricVal: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     color: '#0F172A',
   },
   dossierMetricDivider: {
     width: 1,
-    height: 24,
     backgroundColor: '#E2E8F0',
   },
   dossierSectionCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 14,
+    padding: 14,
+    gap: 8,
   },
   dossierSectionTitle: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
-    marginBottom: 12,
+    marginBottom: 4,
   },
-  infoRow: {
+  dossierRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 9,
+    justifyContent: 'space-between',
+    paddingVertical: 7,
     borderBottomWidth: 1,
     borderBottomColor: '#F8FAFC',
   },
-  infoRowLabel: {
-    fontSize: 12.5,
+  dossierRowLabel: {
+    fontSize: 12,
     color: '#64748B',
-    flex: 1,
+    fontWeight: '500',
   },
-  infoRowVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  checkItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F8FAFC',
-  },
-  checkItemText: {
+  dossierRowVal: {
     fontSize: 12.5,
-    color: '#334155',
-    flex: 1,
-  },
-  dossierPrimaryBtn: {
-    backgroundColor: '#0066FF',
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 6,
-  },
-  dossierPrimaryBtnText: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#0F172A',
+    fontWeight: '600',
   },
 });

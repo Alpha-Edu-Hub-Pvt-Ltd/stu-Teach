@@ -155,13 +155,17 @@ export default function StudentHomeScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
-  const handleQuickAction = useCallback((target: QuickActionItem['target']) => {
+  const handleQuickAction = useCallback((target: QuickActionItem['target'], key?: string) => {
     void haptics.selection();
     if (target === 'notices') {
       scrollRef.current?.scrollTo({
         y: Math.max(noticesYRef.current - 12, 0),
         animated: true,
       });
+      return;
+    }
+    if (key === 'assignments') {
+      router.push({ pathname: '/(student)/academic', params: { tab: 'assignments' } });
       return;
     }
     router.push(`/(student)/${target}`);
@@ -593,7 +597,7 @@ export default function StudentHomeScreen() {
             {quickActions.map((item) => (
               <AnimatedPressable
                 key={item.key}
-                onPress={() => handleQuickAction(item.target)}
+                onPress={() => handleQuickAction(item.target, item.key)}
                 scaleTo={0.93}
                 haptic="selection"
                 style={styles.gridItem}
