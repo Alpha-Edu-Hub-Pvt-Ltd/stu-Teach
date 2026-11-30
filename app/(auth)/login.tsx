@@ -23,7 +23,6 @@ import Svg, { Path } from 'react-native-svg';
 import {
   AlertCircle,
   ArrowRight,
-  Building2,
   Check,
   CheckCircle2,
   Eye,
@@ -31,7 +30,6 @@ import {
   FileText,
   GraduationCap,
   Lock,
-  Mail,
   ShieldCheck,
   User,
   X,
@@ -50,7 +48,7 @@ const loginSchema = z.object({
   identifier: z
     .string()
     .trim()
-    .min(1, 'Please enter your email or registration number'),
+    .min(1, 'Please enter your ID or Gmail'),
   password: z
     .string()
     .min(1, 'Please enter your password'),
@@ -171,7 +169,7 @@ export default function LoginScreen() {
             bounces={true}
           >
             <View style={styles.contentWrapper}>
-              {/* TOP BRAND HEADER ROW WITH COMPRESSED 3D ILLUSTRATION */}
+              {/* BRAND HEADER */}
               <View style={styles.headerRow}>
                 <View style={styles.headerLeftCol}>
                   <View style={styles.emblemBadge}>
@@ -180,13 +178,8 @@ export default function LoginScreen() {
 
                   <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
                   <Text style={styles.brandSubtitle}>
-                    Your institutional academic{'\n'}& management gateway
+                    Institutional Academic Gateway
                   </Text>
-
-                  <View style={styles.gatewayStatusRow}>
-                    <View style={styles.statusDot} />
-                    <Text style={styles.statusText}>Live Gateway Connected</Text>
-                  </View>
                 </View>
 
                 {/* 3D Illustration */}
@@ -199,65 +192,55 @@ export default function LoginScreen() {
                 </View>
               </View>
 
-              {/* ROLE SWITCHER PILLS */}
-              <View style={styles.roleTabsRow}>
+              {/* ROLE SWITCHER PILL (Image match: Capsule track with Student / Teacher) */}
+              <View style={styles.roleTabsTrack}>
                 <AnimatedPressable
                   onPress={() => handleRoleChange('STUDENT')}
-                  scaleTo={0.95}
+                  scaleTo={0.97}
                   haptic="selection"
                   style={[
-                    styles.rolePill,
+                    styles.roleTabButton,
                     selectedRole === 'STUDENT'
-                      ? styles.rolePillActive
-                      : styles.rolePillInactive,
+                      ? styles.roleTabButtonActive
+                      : styles.roleTabButtonInactive,
                   ]}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: selectedRole === 'STUDENT' }}
                 >
-                  <GraduationCap
-                    size={16}
-                    color={selectedRole === 'STUDENT' ? '#FFFFFF' : '#64748B'}
-                    strokeWidth={2.4}
-                  />
                   <Text
                     style={[
-                      styles.rolePillText,
+                      styles.roleTabText,
                       selectedRole === 'STUDENT'
-                        ? styles.rolePillTextActive
-                        : styles.rolePillTextInactive,
+                        ? styles.roleTabTextActive
+                        : styles.roleTabTextInactive,
                     ]}
                   >
-                    Student Portal
+                    Student
                   </Text>
                 </AnimatedPressable>
 
                 <AnimatedPressable
                   onPress={() => handleRoleChange('TEACHER')}
-                  scaleTo={0.95}
+                  scaleTo={0.97}
                   haptic="selection"
                   style={[
-                    styles.rolePill,
+                    styles.roleTabButton,
                     selectedRole === 'TEACHER'
-                      ? styles.rolePillActive
-                      : styles.rolePillInactive,
+                      ? styles.roleTabButtonActive
+                      : styles.roleTabButtonInactive,
                   ]}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: selectedRole === 'TEACHER' }}
                 >
-                  <Building2
-                    size={16}
-                    color={selectedRole === 'TEACHER' ? '#FFFFFF' : '#64748B'}
-                    strokeWidth={2.4}
-                  />
                   <Text
                     style={[
-                      styles.rolePillText,
+                      styles.roleTabText,
                       selectedRole === 'TEACHER'
-                        ? styles.rolePillTextActive
-                        : styles.rolePillTextInactive,
+                        ? styles.roleTabTextActive
+                        : styles.roleTabTextInactive,
                     ]}
                   >
-                    Faculty Portal
+                    Teacher
                   </Text>
                 </AnimatedPressable>
               </View>
@@ -278,182 +261,162 @@ export default function LoginScreen() {
                 </View>
               ) : null}
 
-              {/* FLAT 2-D CLEAN FORM CONTAINER */}
-              <View style={styles.flatCard}>
-                {/* Greeting Heading */}
-                <View style={styles.cardHeader}>
-                  <Text style={styles.welcomeTitle}>Welcome Back 👋</Text>
-                  <Text style={styles.welcomeSubtitle}>
-                    Sign in to access your courses, results, fees, and more.
-                  </Text>
-                </View>
+              {/* PURE CLEAN FORM INPUTS (Clean, no boxes, no redundant headers) */}
+              <View style={styles.cleanFormWrapper}>
+                {/* Field 1: Student/Teacher ID or Gmail */}
+                <Controller
+                  control={control}
+                  name="identifier"
+                  render={({ field: { onChange, onBlur, value } }) => {
+                    const isFocused = focusedInput === 'identifier';
+                    const hasError = Boolean(errors.identifier);
 
-                {/* Field 1: Email or Registration Number */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.fieldLabelRow}>
-                    <Mail size={13} color="#334155" strokeWidth={2.2} />
-                    <Text style={styles.fieldLabel}>
-                      {selectedRole === 'STUDENT' ? 'Student ID or Email' : 'Faculty ID or Email'}
-                    </Text>
-                  </View>
-
-                  <Controller
-                    control={control}
-                    name="identifier"
-                    render={({ field: { onChange, onBlur, value } }) => {
-                      const isFocused = focusedInput === 'identifier';
-                      const hasError = Boolean(errors.identifier);
-
-                      return (
-                        <View>
-                          <View
-                            style={[
-                              styles.flatInputWrapper,
-                              isFocused && styles.inputFocused,
-                              hasError && styles.inputError,
-                            ]}
-                          >
-                            <User
-                              size={16}
-                              color={isFocused ? '#0066FF' : '#94A3B8'}
-                              strokeWidth={2}
-                            />
-                            <TextInput
-                              style={styles.textInput}
-                              placeholder="Email or registration number"
-                              placeholderTextColor="#94A3B8"
-                              value={value}
-                              onChangeText={(text) => {
+                    return (
+                      <View style={styles.inputGroup}>
+                        <View
+                          style={[
+                            styles.pillInputWrapper,
+                            isFocused && styles.pillInputFocused,
+                            hasError && styles.pillInputError,
+                          ]}
+                        >
+                          <User
+                            size={20}
+                            color={isFocused ? '#0066FF' : '#334155'}
+                            strokeWidth={1.9}
+                          />
+                          <TextInput
+                            style={styles.pillTextInput}
+                            placeholder={
+                              selectedRole === 'STUDENT'
+                                ? 'Student ID or Gmail'
+                                : 'Teacher ID or Gmail'
+                            }
+                            placeholderTextColor="#94A3B8"
+                            value={value}
+                            onChangeText={(text) => {
+                              if (serverError) setServerError(null);
+                              onChange(text);
+                            }}
+                            onFocus={() => {
+                              setFocusedInput('identifier');
+                              scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+                            }}
+                            onBlur={() => {
+                              setFocusedInput(null);
+                              onBlur();
+                            }}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            keyboardType="email-address"
+                            textContentType="username"
+                            returnKeyType="next"
+                          />
+                          {Boolean(value) && (
+                            <AnimatedPressable
+                              onPress={() => {
+                                setValue('identifier', '');
                                 if (serverError) setServerError(null);
-                                onChange(text);
                               }}
-                              onFocus={() => {
-                                setFocusedInput('identifier');
-                                scrollViewRef.current?.scrollTo({ y: 0, animated: true });
-                              }}
-                              onBlur={() => {
-                                setFocusedInput(null);
-                                onBlur();
-                              }}
-                              autoCapitalize="none"
-                              autoCorrect={false}
-                              keyboardType="email-address"
-                              textContentType="username"
-                              returnKeyType="next"
-                            />
-                            {Boolean(value) && (
-                              <AnimatedPressable
-                                onPress={() => {
-                                  setValue('identifier', '');
-                                  if (serverError) setServerError(null);
-                                }}
-                                scaleTo={0.88}
-                                haptic="selection"
-                                hitSlop={8}
-                                style={styles.clearBtn}
-                              >
-                                <View style={styles.clearBadge}>
-                                  <Text style={styles.clearBadgeText}>✕</Text>
-                                </View>
-                              </AnimatedPressable>
-                            )}
-                          </View>
-                          {hasError && (
-                            <Text style={styles.fieldErrorText}>
-                              {errors.identifier?.message}
-                            </Text>
+                              scaleTo={0.88}
+                              haptic="selection"
+                              hitSlop={8}
+                              style={styles.clearBtn}
+                            >
+                              <View style={styles.clearBadge}>
+                                <Text style={styles.clearBadgeText}>✕</Text>
+                              </View>
+                            </AnimatedPressable>
                           )}
                         </View>
-                      );
-                    }}
-                  />
-                </View>
+                        {hasError && (
+                          <Text style={styles.fieldErrorText}>
+                            {errors.identifier?.message}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  }}
+                />
 
                 {/* Field 2: Password */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.fieldLabelRow}>
-                    <Lock size={13} color="#334155" strokeWidth={2.2} />
-                    <Text style={styles.fieldLabel}>Password</Text>
-                  </View>
+                <Controller
+                  control={control}
+                  name="password"
+                  render={({ field: { onChange, onBlur, value } }) => {
+                    const isFocused = focusedInput === 'password';
+                    const hasError = Boolean(errors.password);
 
-                  <Controller
-                    control={control}
-                    name="password"
-                    render={({ field: { onChange, onBlur, value } }) => {
-                      const isFocused = focusedInput === 'password';
-                      const hasError = Boolean(errors.password);
-
-                      return (
-                        <View>
-                          <View
-                            style={[
-                              styles.flatInputWrapper,
-                              isFocused && styles.inputFocused,
-                              hasError && styles.inputError,
-                            ]}
+                    return (
+                      <View style={styles.inputGroup}>
+                        <View
+                          style={[
+                            styles.pillInputWrapper,
+                            isFocused && styles.pillInputFocused,
+                            hasError && styles.pillInputError,
+                          ]}
+                        >
+                          <Lock
+                            size={20}
+                            color={isFocused ? '#0066FF' : '#334155'}
+                            strokeWidth={1.9}
+                          />
+                          <TextInput
+                            style={styles.pillTextInput}
+                            placeholder="Password"
+                            placeholderTextColor="#94A3B8"
+                            secureTextEntry={!showPassword}
+                            value={value}
+                            onChangeText={(text) => {
+                              if (serverError) setServerError(null);
+                              onChange(text);
+                            }}
+                            onFocus={() => {
+                              setFocusedInput('password');
+                              scrollViewRef.current?.scrollTo({ y: 120, animated: true });
+                            }}
+                            onBlur={() => {
+                              setFocusedInput(null);
+                              onBlur();
+                            }}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            textContentType="password"
+                            returnKeyType="go"
+                            onSubmitEditing={() => void handleSubmit(onSubmit)()}
+                          />
+                          <AnimatedPressable
+                            onPress={() => setShowPassword((prev) => !prev)}
+                            scaleTo={0.9}
+                            haptic="selection"
+                            hitSlop={10}
+                            style={styles.eyeBtn}
+                            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                           >
-                            <Lock
-                              size={16}
-                              color={isFocused ? '#0066FF' : '#94A3B8'}
-                              strokeWidth={2}
-                            />
-                            <TextInput
-                              style={styles.textInput}
-                              placeholder="Enter your password"
-                              placeholderTextColor="#94A3B8"
-                              secureTextEntry={!showPassword}
-                              value={value}
-                              onChangeText={(text) => {
-                                if (serverError) setServerError(null);
-                                onChange(text);
-                              }}
-                              onFocus={() => {
-                                setFocusedInput('password');
-                                scrollViewRef.current?.scrollTo({ y: 140, animated: true });
-                              }}
-                              onBlur={() => {
-                                setFocusedInput(null);
-                                onBlur();
-                              }}
-                              autoCapitalize="none"
-                              autoCorrect={false}
-                              textContentType="password"
-                              returnKeyType="go"
-                              onSubmitEditing={() => void handleSubmit(onSubmit)()}
-                            />
-                            <AnimatedPressable
-                              onPress={() => setShowPassword((prev) => !prev)}
-                              scaleTo={0.9}
-                              haptic="selection"
-                              hitSlop={10}
-                              style={styles.eyeBtn}
-                              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                            >
-                              {showPassword ? (
-                                <Eye size={18} color="#475569" strokeWidth={2} />
-                              ) : (
-                                <EyeOff size={18} color="#94A3B8" strokeWidth={2} />
-                              )}
-                            </AnimatedPressable>
-                          </View>
-                          {hasError && (
-                            <Text style={styles.fieldErrorText}>
-                              {errors.password?.message}
-                            </Text>
-                          )}
+                            {showPassword ? (
+                              <Eye size={20} color="#334155" strokeWidth={1.9} />
+                            ) : (
+                              <EyeOff size={20} color="#334155" strokeWidth={1.9} />
+                            )}
+                          </AnimatedPressable>
                         </View>
-                      );
-                    }}
-                  />
+                        {hasError && (
+                          <Text style={styles.fieldErrorText}>
+                            {errors.password?.message}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  }}
+                />
 
-                  {/* Forgot Password Link */}
-                  <View style={styles.forgotPassWrapper}>
-                    <Link href="/(auth)/forgot-password" asChild>
-                      <AnimatedPressable scaleTo={0.96} haptic="selection" hitSlop={8}>
-                        <Text style={styles.forgotLinkText}>Forgot password?</Text>
-                      </AnimatedPressable>
-                    </Link>
-                  </View>
+                {/* Forgot Password Link */}
+                <View style={styles.forgotPassWrapper}>
+                  <Link href="/(auth)/forgot-password" asChild>
+                    <AnimatedPressable scaleTo={0.96} haptic="selection" hitSlop={8}>
+                      <Text style={styles.forgotLinkText}>Forgot password?</Text>
+                    </AnimatedPressable>
+                  </Link>
                 </View>
 
                 {/* SIGN IN BUTTON */}
@@ -464,7 +427,9 @@ export default function LoginScreen() {
                   disabled={isSubmitting || Boolean(successMessage)}
                   style={[
                     styles.primaryButton,
-                    (isSubmitting || Boolean(successMessage)) ? styles.primaryButtonDisabled : null,
+                    (isSubmitting || Boolean(successMessage))
+                      ? styles.primaryButtonDisabled
+                      : null,
                   ]}
                   accessibilityRole="button"
                   accessibilityLabel="Sign In"
@@ -485,9 +450,9 @@ export default function LoginScreen() {
                         <Text style={styles.primaryButtonText}>
                           {selectedRole === 'STUDENT'
                             ? 'Sign In as Student'
-                            : 'Sign In as Faculty'}
+                            : 'Sign In as Teacher'}
                         </Text>
-                        <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.6} />
+                        <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.4} />
                       </View>
                     )}
                   </LinearGradient>
@@ -508,10 +473,10 @@ export default function LoginScreen() {
                 </AnimatedPressable>
               </View>
 
-              {/* THREE MICRO TRUST BADGES WITH VERTICAL DIVIDERS */}
+              {/* THREE MICRO TRUST BADGES */}
               <View style={styles.trustBadgesRow}>
                 <View style={styles.trustBadgeItem}>
-                  <ShieldCheck size={16} color="#0066FF" strokeWidth={2} />
+                  <ShieldCheck size={15} color="#0066FF" strokeWidth={2} />
                   <View>
                     <Text style={styles.trustBadgeTitle}>256-bit SSL</Text>
                     <Text style={styles.trustBadgeSub}>Protected</Text>
@@ -521,20 +486,20 @@ export default function LoginScreen() {
                 <View style={styles.trustDivider} />
 
                 <View style={styles.trustBadgeItem}>
-                  <CheckCircle2 size={16} color="#0066FF" strokeWidth={2} />
+                  <CheckCircle2 size={15} color="#0066FF" strokeWidth={2} />
                   <View>
                     <Text style={styles.trustBadgeTitle}>Authorized</Text>
-                    <Text style={styles.trustBadgeSub}>Institutional Access</Text>
+                    <Text style={styles.trustBadgeSub}>Institutional</Text>
                   </View>
                 </View>
 
                 <View style={styles.trustDivider} />
 
                 <View style={styles.trustBadgeItem}>
-                  <Lock size={16} color="#0066FF" strokeWidth={2} />
+                  <Lock size={15} color="#0066FF" strokeWidth={2} />
                   <View>
                     <Text style={styles.trustBadgeTitle}>Privacy</Text>
-                    <Text style={styles.trustBadgeSub}>First</Text>
+                    <Text style={styles.trustBadgeSub}>Encrypted</Text>
                   </View>
                 </View>
               </View>
@@ -717,11 +682,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   headerLeftCol: {
     flex: 1,
-    paddingRight: 6,
+    paddingRight: 10,
   },
   emblemBadge: {
     width: 44,
@@ -740,46 +705,21 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   brandTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.3,
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0B1B36',
+    letterSpacing: -0.4,
   },
   brandSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#64748B',
+    fontSize: 13.5,
+    color: '#52667D',
     marginTop: 3,
     fontWeight: '500',
-  },
-  gatewayStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 8,
-    backgroundColor: 'rgba(240, 253, 244, 0.95)',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: '#DCFCE7',
-    alignSelf: 'flex-start',
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#16A34A',
-  },
-  statusText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#16A34A',
-    letterSpacing: 0.2,
+    letterSpacing: -0.1,
   },
   illustrationWrapper: {
-    width: 120,
-    height: 95,
+    width: 105,
+    height: 85,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -787,42 +727,44 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  roleTabsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14,
-  },
-  rolePill: {
-    flex: 1,
+  /* ROLE SWITCHER CAPSULE (Exact to Image) */
+  roleTabsTrack: {
+    height: 52,
+    borderRadius: 9999,
+    backgroundColor: '#EFF3F8',
+    padding: 4,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 10,
-    borderRadius: 24,
+    marginBottom: 16,
   },
-  rolePillActive: {
+  roleTabButton: {
+    flex: 1,
+    height: '100%',
+    borderRadius: 9999,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  roleTabButtonActive: {
     backgroundColor: '#0066FF',
     shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
     elevation: 2,
   },
-  rolePillInactive: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#E2E8F0',
+  roleTabButtonInactive: {
+    backgroundColor: 'transparent',
   },
-  rolePillText: {
-    fontSize: 13,
+  roleTabText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  roleTabTextActive: {
+    color: '#FFFFFF',
     fontWeight: '700',
   },
-  rolePillTextActive: {
-    color: '#FFFFFF',
-  },
-  rolePillTextInactive: {
-    color: '#64748B',
+  roleTabTextInactive: {
+    color: '#334155',
   },
   errorAlert: {
     flexDirection: 'row',
@@ -861,71 +803,43 @@ const styles = StyleSheet.create({
     color: '#059669',
     fontWeight: '600',
   },
-  /* FLAT 2-D CARD */
-  flatCard: {
+  /* PURE CLEAN FORM */
+  cleanFormWrapper: {
+    width: '100%',
+    gap: 12,
+  },
+  inputGroup: {
+    gap: 4,
+  },
+  pillInputWrapper: {
+    height: 56,
+    borderRadius: 9999,
     backgroundColor: '#FFFFFF',
-    borderRadius: 24,
     borderWidth: 1.2,
     borderColor: '#E2E8F0',
-    padding: 20,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     shadowColor: '#0066FF',
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
-    gap: 15,
+    shadowRadius: 6,
+    elevation: 1,
   },
-  cardHeader: {
-    marginBottom: 2,
-  },
-  welcomeTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.3,
-  },
-  welcomeSubtitle: {
-    fontSize: 12.5,
-    color: '#64748B',
-    marginTop: 4,
-    lineHeight: 17,
-  },
-  fieldGroup: {
-    gap: 6,
-  },
-  fieldLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  fieldLabel: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  flatInputWrapper: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1.2,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 13,
-    gap: 9,
-  },
-  inputFocused: {
+  pillInputFocused: {
     borderColor: '#0066FF',
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
   },
-  inputError: {
+  pillInputError: {
     borderColor: '#EF4444',
-    backgroundColor: '#FFF5F5',
+    backgroundColor: '#FFF8F8',
   },
-  textInput: {
+  pillTextInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15.5,
     color: '#0F172A',
+    fontWeight: '500',
     height: '100%',
   },
   clearBtn: {
@@ -951,29 +865,31 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#DC2626',
     fontWeight: '500',
-    marginTop: 3,
+    marginTop: 2,
+    marginLeft: 16,
   },
   forgotPassWrapper: {
     alignItems: 'flex-end',
-    marginTop: 4,
+    marginTop: -2,
+    marginBottom: 4,
   },
   forgotLinkText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#0066FF',
   },
   primaryButton: {
     width: '100%',
-    height: 52,
-    minHeight: 52,
-    borderRadius: 14,
+    height: 56,
+    minHeight: 56,
+    borderRadius: 9999,
     overflow: 'hidden',
-    marginTop: 4,
+    marginTop: 6,
     shadowColor: '#0066FF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 4,
   },
   buttonGradient: {
     width: '100%',
@@ -991,20 +907,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryButtonText: {
-    fontSize: 15.5,
-    fontWeight: '800',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: -0.2,
   },
   keepSignedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
+    gap: 9,
+    marginTop: 4,
   },
   checkboxBox: {
-    width: 17,
-    height: 17,
+    width: 18,
+    height: 18,
     borderRadius: 5,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
