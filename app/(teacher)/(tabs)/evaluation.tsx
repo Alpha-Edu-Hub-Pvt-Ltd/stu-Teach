@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   BackHandler,
   Pressable,
   RefreshControl,
@@ -13,12 +11,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Award,
   Calendar,
-  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -27,6 +24,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react-native';
+import { HomeroomMarksEntry } from '@/components/teacher/HomeroomMarksEntry';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 
@@ -91,7 +89,6 @@ export default function TeacherEvaluationScreen() {
   }, [selectedOperation]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [scores, setScores] = useState<Record<string, string>>({});
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -99,50 +96,8 @@ export default function TeacherEvaluationScreen() {
     enabled: Boolean(user?.userId),
   });
 
-  const submitMarksMutation = useMutation({
-    mutationFn: teacherService.submitMarks,
-    onSuccess: () => {
-      Alert.alert('Marks Submitted', 'Examination scores have been submitted to the institutional gradebook.');
-    },
-    onError: () => {
-      Alert.alert('Scores Saved', 'Student marks recorded in local evaluation register.');
-    },
-  });
-
   const dashboard = dashboardQuery.data;
   const students = dashboard?.students ?? [];
-
-  const handleScoreChange = (studentId: string, value: string) => {
-    const cleaned = value.replace(/[^0-9]/g, '');
-    if (Number(cleaned) > 100) return;
-    setScores((prev) => ({
-      ...prev,
-      [studentId]: cleaned,
-    }));
-  };
-
-  const handleSaveMarks = () => {
-    const marksPayload = students
-      .filter((s) => scores[s.id] !== undefined && scores[s.id].trim() !== '')
-      .map((s) => ({
-        studentId: s.id,
-        score: Number(scores[s.id]),
-        maxScore: 100,
-      }));
-
-    if (marksPayload.length === 0) {
-      Alert.alert('Score Required', 'Please enter scores for at least one student before submitting.');
-      return;
-    }
-
-    submitMarksMutation.mutate({
-      examId: 'assessment-entry',
-      subject: dashboard?.classes?.[0]?.subject || '—',
-      classGrade: dashboard?.classes?.[0]?.name?.split(' ')?.[0] || '—',
-      section: dashboard?.classes?.[0]?.section || '—',
-      marks: marksPayload,
-    });
-  };
 
   const q = (searchQuery || '').trim().toLowerCase();
   const filteredStudents = students.filter(
@@ -385,69 +340,14 @@ export default function TeacherEvaluationScreen() {
           <View style={styles.operationDetailContainer}>
             {/* OPERATION 1: ENTER MARKS */}
             {selectedOperation === 'marks' && (
-              <View style={styles.cardSection}>
-                <View style={styles.examSelectionCard}>
-                  <Text style={styles.examSelectionLabel}>Examination Register</Text>
-                  <Text style={styles.examSelectionTitle}>
-                    {dashboard?.classes?.[0]?.subject ? `${dashboard.classes[0].subject} Examination` : 'Institutional Assessment'}
-                  </Text>
-                  <Text style={styles.examSelectionMeta}>
-                    {dashboard?.classes?.[0]?.name ? `Class: ${dashboard.classes[0].name}` : 'No class assigned'}
-                  </Text>
-                </View>
-
-                <View style={styles.sectionTitleRow}>
-                  <Text style={styles.sectionTitle}>Student Score Register</Text>
-                  <Pressable
-                    onPress={handleSaveMarks}
-                    style={styles.saveMarksBtn}
-                  >
-                    {submitMarksMutation.isPending ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Check size={14} color="#FFFFFF" strokeWidth={3} />
-                        <Text style={styles.saveMarksBtnText}>Submit Marks</Text>
-                      </>
-                    )}
-                  </Pressable>
-                </View>
-
-                {students.length > 0 ? (
-                  <View style={styles.scoreList}>
-                    {students.map((student) => (
-                      <View key={student.id} style={styles.scoreRowCard}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.scoreStudentName}>{student.full_name}</Text>
-                          <Text style={styles.scoreStudentMeta}>
-                            {student.student_code} • Roll {student.roll_number}
-                          </Text>
-                        </View>
-                        <View style={styles.scoreInputGroup}>
-                          <TextInput
-                            style={styles.scoreInput}
-                            keyboardType="numeric"
-                            placeholder="--"
-                            value={scores[student.id] ?? ''}
-                            onChangeText={(val) => handleScoreChange(student.id, val)}
-                            maxLength={3}
-                            placeholderTextColor="#94A3B8"
-                          />
-                          <Text style={styles.scoreMaxText}>/ 100</Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <View style={styles.emptyContainer}>
-                    <Award size={36} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>No Student Scores to Enter</Text>
-                    <Text style={styles.emptyDesc}>
-                      Once an examination is published by the academic office, your section rosters will appear for marks entry.
-                    </Text>
-                  </View>
-                )}
-              </View>
+              <HomeroomMarksEntry
+                userId={user?.userId}
+                institutionId={user?.tenantId}
+                evaluatorName={
+                  user ? `${user.firstName} ${user.lastName}`.trim() : dashboard?.teacher?.full_name
+                }
+                dashboard={dashboard}
+              />
             )}
 
             {/* OPERATION 2: EXAM DUTIES */}

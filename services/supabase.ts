@@ -107,6 +107,184 @@ export interface LeaveApplicationRecord {
   remarks?: string;
 }
 
+export interface ExamSubjectDefinition {
+  code?: string;
+  name: string;
+  max_marks?: number;
+  weightage?: number;
+  passing_marks?: number;
+}
+
+export interface ExamRecord {
+  id: string;
+  institution_id: string;
+  title: string;
+  academic_year?: string;
+  term?: string;
+  phase?: string;
+  target_grades?: string[];
+  sections?: string[];
+  subjects?: ExamSubjectDefinition[];
+  grading_scale_name?: string;
+  status?: string;
+  start_date?: string;
+  end_date?: string;
+  published_at?: string;
+  is_locked?: boolean;
+}
+
+export interface ExamPaperRecord {
+  id: string;
+  institution_id: string;
+  exam_id: string;
+  class_grade: string;
+  section: string;
+  subject: string;
+  paper_code?: string | null;
+  exam_date?: string;
+  start_time?: string;
+  end_time?: string;
+  duration_minutes?: number;
+  max_marks: number;
+  passing_marks: number;
+  exam_mode?: string;
+  room_number?: string | null;
+  status?: string;
+}
+
+export interface ExamMarkRecord {
+  id?: string;
+  institution_id: string;
+  exam_id: string;
+  student_id: string;
+  student_code: string;
+  student_name: string;
+  class_grade: string;
+  section: string;
+  roll_number?: string | null;
+  subject: string;
+  marks_obtained: number | null;
+  max_marks: number;
+  passing_marks: number;
+  is_absent: boolean;
+  is_exempt?: boolean;
+  percentage: number | null;
+  grade: string | null;
+  grade_point?: number;
+  is_pass: boolean;
+  evaluator_name?: string | null;
+  remarks?: string | null;
+  status: 'draft' | 'published';
+  updated_at?: string;
+}
+
+export interface ClassSubjectInfo {
+  subject: string;
+  paperCode?: string | null;
+  maxMarks: number;
+  passingMarks: number;
+  examDate?: string;
+  source: 'paper' | 'exam' | 'timetable';
+}
+
+export interface HomeroomStudentRecord {
+  id: string;
+  institution_id: string;
+  student_code: string;
+  full_name: string;
+  class_grade: string;
+  section: string;
+  roll_number?: string | null;
+}
+
+export interface StudentSubjectExamBreakdown {
+  subject: string;
+  paperCode?: string | null;
+  marksObtained: number;
+  maxMarks: number;
+  passingMarks: number;
+  percentage: number;
+  grade: string;
+  gradePoint: number;
+  isAbsent: boolean;
+  isPass: boolean;
+  remarks?: string | null;
+  evaluatorName?: string | null;
+}
+
+export interface StudentExamReportCard {
+  examId: string;
+  termTitle: string;
+  academicYear: string;
+  termLabel: string;
+  examType: string;
+  publishedDate: string;
+  totalMarksObtained: number;
+  maxTotalMarks: number;
+  overallPercentage: number;
+  overallGrade: string;
+  classRank: number | null;
+  totalClassStudents: number;
+  attendancePercent: number | null;
+  subjectsCount: number;
+  allPassed: boolean;
+  remarks: string;
+  subjects: StudentSubjectExamBreakdown[];
+}
+
+export interface StudentExaminationBundle {
+  reports: StudentExamReportCard[];
+  upcomingPapers: ExamPaperRecord[];
+}
+
+/**
+ * Parse a homeroom or class string such as "Class 10-A", "Class 10 - Section A", "10 A", "Class 10"
+ * into normalized { classGrade, section } matching `institutional_students` & `institutional_exam_papers`.
+ */
+export function parseClassGradeSection(raw?: string | null): {
+  classGrade: string;
+  section: string;
+} {
+  const cleaned = (raw || '').trim();
+  if (!cleaned || cleaned.toLowerCase() === 'not assigned') {
+    return { classGrade: '', section: '' };
+  }
+
+  // e.g. "Class 10 - Section A" or "Class 10-A" or "Class 10 - A"
+  const hyphenMatch = cleaned.match(/^(.+?)\s*-\s*(?:section\s*)?([A-Za-z0-9]+)$/i);
+  if (hyphenMatch) {
+    return {
+      classGrade: hyphenMatch[1].trim(),
+      section: hyphenMatch[2].trim().toUpperCase(),
+    };
+  }
+
+  // e.g. "Class 10 Section A" or "Class 10 A"
+  const spaceMatch = cleaned.match(/^(.+?)\s+(?:section\s+)?([A-Za-z])$/i);
+  if (spaceMatch) {
+    return {
+      classGrade: spaceMatch[1].trim(),
+      section: spaceMatch[2].trim().toUpperCase(),
+    };
+  }
+
+  return { classGrade: cleaned, section: '' };
+}
+
+export function computeGradeFromPercentage(pct: number): {
+  grade: string;
+  gradePoint: number;
+} {
+  if (pct >= 91) return { grade: 'A+', gradePoint: 10 };
+  if (pct >= 81) return { grade: 'A', gradePoint: 9 };
+  if (pct >= 71) return { grade: 'B+', gradePoint: 8 };
+  if (pct >= 61) return { grade: 'B', gradePoint: 7 };
+  if (pct >= 51) return { grade: 'C+', gradePoint: 6 };
+  if (pct >= 41) return { grade: 'C', gradePoint: 5 };
+  if (pct >= 33) return { grade: 'D', gradePoint: 4 };
+  return { grade: 'F', gradePoint: 0 };
+}
+
 /**
  * Generic PostgREST fetch helper against Supabase database.
  */
@@ -727,6 +905,426 @@ export const supabaseDataService = {
       fee_amount_paid: newPaid,
       fee_amount_due: newDue,
       fee_status: newStatus,
+    };
+  },
+
+  /**
+   * Fetch teacher staff record from Supabase for homeroom / duty resolution.
+   */
+  async getTeacherStaffRecord(params: {
+    staffId?: string;
+    institutionId?: string;
+    staffCode?: string;
+  }): Promise<{
+    id: string;
+    institution_id: string;
+    staff_code: string;
+    full_name: string;
+    academic_duties?: { homeroomClass?: string; subjectsTaught?: string[] };
+  } | null> {
+    const filters: string[] = [];
+    if (params.staffId) {
+      filters.push(`id=eq.${encodeURIComponent(params.staffId)}`);
+    } else if (params.staffCode) {
+      filters.push(`staff_code=eq.${encodeURIComponent(params.staffCode)}`);
+    }
+    if (params.institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(params.institutionId)}`);
+    }
+    if (filters.length === 0) return null;
+
+    const rows = await supabaseFetch<
+      Array<{
+        id: string;
+        institution_id: string;
+        staff_code: string;
+        full_name: string;
+        academic_duties?: { homeroomClass?: string; subjectsTaught?: string[] };
+      }>
+    >(
+      `institutional_staff?${filters.join('&')}&select=id,institution_id,staff_code,full_name,academic_duties&limit=1`
+    );
+    return rows?.[0] ?? null;
+  },
+
+  /**
+   * Fetch all examinations configured for the institution.
+   */
+  async getExaminations(institutionId?: string): Promise<ExamRecord[]> {
+    const filter = institutionId
+      ? `institution_id=eq.${encodeURIComponent(institutionId)}&`
+      : '';
+    return supabaseFetch<ExamRecord[]>(
+      `institutional_examinations?${filter}order=start_date.desc.nullslast,created_at.desc`
+    );
+  },
+
+  /**
+   * Resolve all available subjects for a particular homeroom class & section
+   * by combining institutional_exam_papers, exam-level subject definitions, and timetable subjects.
+   */
+  async getHomeroomClassSubjects(params: {
+    institutionId: string;
+    examId?: string;
+    classGrade: string;
+    section: string;
+  }): Promise<ClassSubjectInfo[]> {
+    const subjectMap = new Map<string, ClassSubjectInfo>();
+    const addSubject = (info: ClassSubjectInfo) => {
+      const key = info.subject.trim().toLowerCase();
+      if (!key) return;
+      if (!subjectMap.has(key)) {
+        subjectMap.set(key, { ...info, subject: info.subject.trim() });
+      }
+    };
+
+    // 1. Exam papers explicitly scheduled for (institution, exam, class_grade, section)
+    if (params.examId) {
+      const papers = await supabaseFetch<ExamPaperRecord[]>(
+        `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(params.examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast,subject.asc`
+      );
+      for (const p of papers ?? []) {
+        addSubject({
+          subject: p.subject,
+          paperCode: p.paper_code ?? null,
+          maxMarks: Number(p.max_marks) || 100,
+          passingMarks: Number(p.passing_marks) || 33,
+          examDate: p.exam_date,
+          source: 'paper',
+        });
+      }
+
+      // 2. Also include exam-level configured subjects matching target grade (or all if unspecified)
+      const exams = await supabaseFetch<ExamRecord[]>(
+        `institutional_examinations?id=eq.${encodeURIComponent(params.examId)}&institution_id=eq.${encodeURIComponent(params.institutionId)}&limit=1`
+      );
+      const exam = exams?.[0];
+      if (exam?.subjects?.length) {
+        const targets = exam.target_grades ?? [];
+        const matchesGrade =
+          targets.length === 0 ||
+          targets.some((g) => g.toLowerCase() === params.classGrade.toLowerCase());
+        if (matchesGrade) {
+          for (const s of exam.subjects) {
+            if (!s?.name) continue;
+            addSubject({
+              subject: s.name,
+              paperCode: s.code ?? null,
+              maxMarks: Number(s.max_marks) || 100,
+              passingMarks: Number(s.passing_marks) || 33,
+              source: 'exam',
+            });
+          }
+        }
+      }
+    }
+
+    // 3. Timetable subjects taught in this exact homeroom class & section
+    const timetableRows = await supabaseFetch<
+      Array<{ subject?: string | null; is_break?: boolean }>
+    >(
+      `institutional_timetable_master?institution_id=eq.${encodeURIComponent(params.institutionId)}&grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&is_break=eq.false&select=subject`
+    );
+    for (const row of timetableRows ?? []) {
+      if (row.subject && row.subject.trim()) {
+        addSubject({
+          subject: row.subject.trim(),
+          maxMarks: 100,
+          passingMarks: 33,
+          source: 'timetable',
+        });
+      }
+    }
+
+    return Array.from(subjectMap.values());
+  },
+
+  /**
+   * Fetch enrolled students strictly isolated to (institutionId, classGrade, section).
+   */
+  async getHomeroomStudents(params: {
+    institutionId: string;
+    classGrade: string;
+    section: string;
+  }): Promise<HomeroomStudentRecord[]> {
+    const filters = [
+      `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
+      `class_grade=eq.${encodeURIComponent(params.classGrade)}`,
+    ];
+    if (params.section) {
+      filters.push(`section=eq.${encodeURIComponent(params.section)}`);
+    }
+    return supabaseFetch<HomeroomStudentRecord[]>(
+      `institutional_students?${filters.join('&')}&select=id,institution_id,student_code,full_name,class_grade,section,roll_number&order=roll_number.asc.nullslast,full_name.asc`
+    );
+  },
+
+  /**
+   * Fetch all exam marks for an examination strictly isolated to (institutionId, examId, classGrade, section).
+   */
+  async getClassExamMarks(params: {
+    institutionId: string;
+    examId: string;
+    classGrade: string;
+    section: string;
+    subject?: string;
+  }): Promise<ExamMarkRecord[]> {
+    const filters = [
+      `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
+      `exam_id=eq.${encodeURIComponent(params.examId)}`,
+      `class_grade=eq.${encodeURIComponent(params.classGrade)}`,
+    ];
+    if (params.section) {
+      filters.push(`section=eq.${encodeURIComponent(params.section)}`);
+    }
+    if (params.subject) {
+      filters.push(`subject=eq.${encodeURIComponent(params.subject)}`);
+    }
+    return supabaseFetch<ExamMarkRecord[]>(
+      `institutional_exam_marks?${filters.join('&')}&order=subject.asc,student_name.asc`
+    );
+  },
+
+  /**
+   * Upsert marks for students using unique constraint (institution_id, exam_id, student_id, subject).
+   */
+  async upsertExamMarks(entries: ExamMarkRecord[]): Promise<ExamMarkRecord[]> {
+    if (!entries.length) return [];
+    const now = new Date().toISOString();
+    const payload = entries.map((e) => ({
+      institution_id: e.institution_id,
+      exam_id: e.exam_id,
+      student_id: e.student_id,
+      student_code: e.student_code,
+      student_name: e.student_name,
+      class_grade: e.class_grade,
+      section: e.section,
+      roll_number: e.roll_number ?? null,
+      subject: e.subject,
+      marks_obtained: e.is_absent ? null : e.marks_obtained,
+      max_marks: e.max_marks,
+      passing_marks: e.passing_marks,
+      is_absent: Boolean(e.is_absent),
+      is_exempt: Boolean(e.is_exempt),
+      percentage: e.percentage,
+      grade: e.grade,
+      grade_point: e.grade_point ?? 0,
+      is_pass: Boolean(e.is_pass),
+      evaluator_name: e.evaluator_name ?? null,
+      remarks: e.remarks ?? null,
+      status: e.status,
+      updated_at: now,
+    }));
+
+    return supabaseFetch<ExamMarkRecord[]>(
+      `institutional_exam_marks?on_conflict=institution_id,exam_id,student_id,subject`,
+      {
+        method: 'POST',
+        headers: {
+          Prefer: 'resolution=merge-duplicates,return=representation',
+        },
+        body: payload,
+      }
+    );
+  },
+
+  /**
+   * Fetch all published examination report cards & scheduled exam papers strictly for a single student.
+   */
+  async getStudentExamReports(params: {
+    institutionId: string;
+    studentId: string;
+    studentCode: string;
+    classGrade: string;
+    section: string;
+  }): Promise<StudentExaminationBundle> {
+    const [studentMarks, exams, classPapers, attendanceRows] = await Promise.all([
+      supabaseFetch<ExamMarkRecord[]>(
+        `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&status=eq.published&order=updated_at.desc`
+      ),
+      supabaseFetch<ExamRecord[]>(
+        `institutional_examinations?institution_id=eq.${encodeURIComponent(params.institutionId)}&order=start_date.desc.nullslast,created_at.desc`
+      ),
+      supabaseFetch<ExamPaperRecord[]>(
+        `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast`
+      ),
+      supabaseFetch<AttendanceRecord[]>(
+        `student_attendance?student_code=eq.${encodeURIComponent(params.studentCode)}&select=status`
+      ).catch(() => [] as AttendanceRecord[]),
+    ]);
+
+    const examMap = new Map<string, ExamRecord>();
+    for (const ex of exams ?? []) {
+      examMap.set(ex.id, ex);
+    }
+
+    const paperByExamAndSubject = new Map<string, ExamPaperRecord>();
+    for (const p of classPapers ?? []) {
+      paperByExamAndSubject.set(`${p.exam_id}::${p.subject.toLowerCase()}`, p);
+    }
+
+    const totalAttendanceDays = attendanceRows?.length ?? 0;
+    const presentDays =
+      attendanceRows?.filter(
+        (a) => a.status?.toUpperCase() === 'PRESENT' || a.status?.toUpperCase() === 'LATE'
+      ).length ?? 0;
+    const attendancePercent =
+      totalAttendanceDays > 0 ? Math.round((presentDays / totalAttendanceDays) * 100) : null;
+
+    // Group student marks by exam_id
+    const marksByExam = new Map<string, ExamMarkRecord[]>();
+    for (const m of studentMarks ?? []) {
+      const list = marksByExam.get(m.exam_id) ?? [];
+      list.push(m);
+      marksByExam.set(m.exam_id, list);
+    }
+
+    const examIdsWithMarks = Array.from(marksByExam.keys());
+
+    // Fetch class marks across those exams to compute authentic in-class rank
+    const classRanksByExam = new Map<
+      string,
+      { rank: number | null; totalStudents: number }
+    >();
+
+    await Promise.all(
+      examIdsWithMarks.map(async (examId) => {
+        const classMarks = await supabaseFetch<
+          Array<{
+            student_id: string;
+            marks_obtained: number | null;
+            max_marks: number;
+            is_absent: boolean;
+          }>
+        >(
+          `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&status=eq.published&select=student_id,marks_obtained,max_marks,is_absent`
+        );
+
+        const totalsByStudent = new Map<string, { obtained: number; max: number }>();
+        for (const cm of classMarks ?? []) {
+          const acc = totalsByStudent.get(cm.student_id) ?? { obtained: 0, max: 0 };
+          acc.obtained += cm.is_absent ? 0 : Number(cm.marks_obtained ?? 0);
+          acc.max += Number(cm.max_marks ?? 0);
+          totalsByStudent.set(cm.student_id, acc);
+        }
+
+        const leaderboard = Array.from(totalsByStudent.entries())
+          .map(([sid, vals]) => ({
+            sid,
+            pct: vals.max > 0 ? (vals.obtained / vals.max) * 100 : 0,
+          }))
+          .sort((a, b) => b.pct - a.pct);
+
+        const idx = leaderboard.findIndex((entry) => entry.sid === params.studentId);
+        classRanksByExam.set(examId, {
+          rank: idx >= 0 ? idx + 1 : null,
+          totalStudents: leaderboard.length,
+        });
+      })
+    );
+
+    const reports: StudentExamReportCard[] = examIdsWithMarks.map((examId) => {
+      const rows = marksByExam.get(examId) ?? [];
+      const exam = examMap.get(examId);
+
+      let totalObtained = 0;
+      let totalMax = 0;
+      let allPassed = true;
+
+      const subjects: StudentSubjectExamBreakdown[] = rows
+        .map((r) => {
+          const obtained = r.is_absent ? 0 : Number(r.marks_obtained ?? 0);
+          const max = Number(r.max_marks) || 100;
+          const passing = Number(r.passing_marks) || 33;
+          const pct =
+            r.percentage !== null && r.percentage !== undefined
+              ? Number(r.percentage)
+              : max > 0
+                ? Math.round((obtained / max) * 1000) / 10
+                : 0;
+          const computed = computeGradeFromPercentage(pct);
+          const isPass = r.is_absent ? false : obtained >= passing && Boolean(r.is_pass);
+
+          totalObtained += obtained;
+          totalMax += max;
+          if (!isPass) allPassed = false;
+
+          const paper = paperByExamAndSubject.get(`${examId}::${r.subject.toLowerCase()}`);
+
+          return {
+            subject: r.subject,
+            paperCode: paper?.paper_code ?? null,
+            marksObtained: obtained,
+            maxMarks: max,
+            passingMarks: passing,
+            percentage: pct,
+            grade: r.is_absent ? 'AB' : r.grade || computed.grade,
+            gradePoint: r.is_absent ? 0 : Number(r.grade_point ?? computed.gradePoint),
+            isAbsent: Boolean(r.is_absent),
+            isPass,
+            remarks: r.remarks ?? null,
+            evaluatorName: r.evaluator_name ?? null,
+          };
+        })
+        .sort((a, b) => a.subject.localeCompare(b.subject));
+
+      const overallPercentage =
+        totalMax > 0 ? Math.round((totalObtained / totalMax) * 1000) / 10 : 0;
+      const overallGradeInfo = computeGradeFromPercentage(overallPercentage);
+      const rankInfo = classRanksByExam.get(examId) ?? {
+        rank: null,
+        totalStudents: 1,
+      };
+
+      const rawDate =
+        exam?.published_at || rows[0]?.updated_at || exam?.end_date || exam?.start_date || '';
+      const publishedDate = rawDate
+        ? new Date(rawDate).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })
+        : 'Published';
+
+      return {
+        examId,
+        termTitle: exam?.title || 'Institutional Examination',
+        academicYear: exam?.academic_year || 'Current Session',
+        termLabel: exam?.term || exam?.phase || 'Examination',
+        examType: exam?.phase || exam?.term || 'Evaluation',
+        publishedDate,
+        totalMarksObtained: Math.round(totalObtained * 10) / 10,
+        maxTotalMarks: Math.round(totalMax * 10) / 10,
+        overallPercentage,
+        overallGrade: allPassed ? overallGradeInfo.grade : overallGradeInfo.grade,
+        classRank: rankInfo.rank,
+        totalClassStudents: rankInfo.totalStudents,
+        attendancePercent,
+        subjectsCount: subjects.length,
+        allPassed,
+        remarks: allPassed
+          ? `Successfully cleared all ${subjects.length} evaluated subjects in ${params.classGrade}-${params.section}.`
+          : `Remedial review recommended in ${subjects.filter((s) => !s.isPass).length} subject(s).`,
+        subjects,
+      };
+    });
+
+    // Sort reports by exam start_date/published date descending
+    reports.sort((a, b) => {
+      const exA = examMap.get(a.examId)?.published_at || examMap.get(a.examId)?.start_date || '';
+      const exB = examMap.get(b.examId)?.published_at || examMap.get(b.examId)?.start_date || '';
+      return exB.localeCompare(exA);
+    });
+
+    // Upcoming or scheduled papers for this student's class
+    const todayStr = new Date().toISOString().split('T')[0];
+    const upcomingPapers = (classPapers ?? []).filter(
+      (p) => !p.exam_date || p.exam_date >= todayStr
+    );
+
+    return {
+      reports,
+      upcomingPapers,
     };
   },
 };

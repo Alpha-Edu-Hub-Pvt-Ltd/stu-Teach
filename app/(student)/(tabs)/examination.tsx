@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   BackHandler,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -16,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Award,
+  Calendar,
   ChevronRight,
   ClipboardList,
   Download,
@@ -24,78 +27,54 @@ import {
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import {
+  StudentExamReportCard,
+  supabaseDataService,
+} from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
-interface TermReportCard {
-  termId: string;
-  termTitle: string;
-  academicYear: string;
-  status: 'Published' | 'Under Review' | 'Upcoming';
-  overallPercentage: number;
-  overallGrade: string;
-  classRank: number;
-  totalMarksObtained: number;
-  maxTotalMarks: number;
-  subjects: {
-    name: string;
-    code: string;
-    obtained: number;
-    max: number;
-    grade: string;
-    remarks: string;
-  }[];
-}
-
-const DEFAULT_TERMS: TermReportCard[] = [
-  {
-    termId: 'term-mid-2026',
-    termTitle: 'Mid-Term Assessment 2026',
-    academicYear: '2025 - 2026',
-    status: 'Published',
-    overallPercentage: 91.2,
-    overallGrade: 'A+',
-    classRank: 3,
-    totalMarksObtained: 456,
-    maxTotalMarks: 500,
-    subjects: [
-      { name: 'Mathematics', code: 'MTH-101', obtained: 95, max: 100, grade: 'A+', remarks: 'Exceptional analytical mastery' },
-      { name: 'Physics & Science', code: 'SCI-102', obtained: 92, max: 100, grade: 'A+', remarks: 'Strong theoretical grasp' },
-      { name: 'English Literature', code: 'ENG-103', obtained: 88, max: 100, grade: 'A', remarks: 'Good written fluency' },
-      { name: 'Social Studies', code: 'SST-104', obtained: 90, max: 100, grade: 'A+', remarks: 'Consistent understanding' },
-      { name: 'Computer Science', code: 'CSC-105', obtained: 91, max: 100, grade: 'A+', remarks: 'Creative logic implementation' },
-    ],
-  },
-  {
-    termId: 'term-q1-2026',
-    termTitle: 'Quarterly Examination 2026',
-    academicYear: '2025 - 2026',
-    status: 'Published',
-    overallPercentage: 88.6,
-    overallGrade: 'A',
-    classRank: 5,
-    totalMarksObtained: 443,
-    maxTotalMarks: 500,
-    subjects: [
-      { name: 'Mathematics', code: 'MTH-101', obtained: 92, max: 100, grade: 'A+', remarks: 'Very good score' },
-      { name: 'Physics & Science', code: 'SCI-102', obtained: 86, max: 100, grade: 'A', remarks: 'Good effort in lab practicals' },
-      { name: 'English Literature', code: 'ENG-103', obtained: 85, max: 100, grade: 'A', remarks: 'Good vocabulary' },
-      { name: 'Social Studies', code: 'SST-104', obtained: 88, max: 100, grade: 'A', remarks: 'Clear concepts' },
-      { name: 'Computer Science', code: 'CSC-105', obtained: 92, max: 100, grade: 'A+', remarks: 'Well-structured code' },
-    ],
-  },
-];
-
 export default function StudentExaminationScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const [selectedReport, setSelectedReport] = useState<TermReportCard | null>(null);
+  const [selectedReport, setSelectedReport] =
+    useState<StudentExamReportCard | null>(null);
 
-  const reportCardQuery = useQuery({
-    queryKey: ['report-card', user?.userId],
-    queryFn: () => studentService.getReportCard(user!.userId),
+  const profileQuery = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
     enabled: Boolean(user?.userId),
+  });
+
+  const profile = profileQuery.data;
+  const resolvedInstitutionId =
+    profile?.institution_id || user?.tenantId || '';
+
+  const examBundleQuery = useQuery({
+    queryKey: [
+      'student-exam-reports',
+      resolvedInstitutionId,
+      profile?.id,
+      profile?.student_code,
+      profile?.class_grade,
+      profile?.section,
+    ],
+    queryFn: () =>
+      supabaseDataService.getStudentExamReports({
+        institutionId: resolvedInstitutionId,
+        studentId: profile!.id,
+        studentCode: profile!.student_code,
+        classGrade: profile!.class_grade,
+        section: profile!.section,
+      }),
+    enabled: Boolean(
+      resolvedInstitutionId &&
+        profile?.id &&
+        profile?.student_code &&
+        profile?.class_grade &&
+        profile?.section
+    ),
   });
 
   const handleBack = useCallback(() => {
@@ -120,9 +99,36 @@ export default function StudentExaminationScreen() {
     return () => sub.remove();
   }, [selectedReport]);
 
-  // Merge backend data if available, otherwise use structured terms
-  const reports: TermReportCard[] = DEFAULT_TERMS;
-  const activeReport = reports[0];
+  const handleDownloadTranscript = async (report: StudentExamReportCard) => {
+    void haptics.success();
+    const lines = [
+      `${profile?.institution_name || user?.institutionName || 'Institutional'} Examination Transcript`,
+      `Examination: ${report.termTitle} (${report.academicYear})`,
+      `Student: ${profile?.full_name || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim()}`,
+      `Code: ${profile?.student_code || '—'} | Class: ${profile?.class_grade || '—'}-${profile?.section || '—'} | Roll: ${profile?.roll_number || '—'}`,
+      `Aggregate: ${report.totalMarksObtained}/${report.maxTotalMarks} (${report.overallPercentage}%) | Grade: ${report.overallGrade}${report.classRank ? ` | Class Rank: #${report.classRank}/${report.totalClassStudents}` : ''}`,
+      '',
+      'Subject Breakdown:',
+      ...report.subjects.map(
+        (s) =>
+          `- ${s.subject}: ${s.isAbsent ? 'AB' : `${s.marksObtained}/${s.maxMarks}`} (${s.grade})`
+      ),
+    ];
+
+    try {
+      await Share.share({
+        title: `${report.termTitle} Transcript`,
+        message: lines.join('\n'),
+      });
+    } catch {
+      Alert.alert('Export Error', 'Unable to open system share sheet.');
+    }
+  };
+
+  const reports = examBundleQuery.data?.reports ?? [];
+  const upcomingPapers = examBundleQuery.data?.upcomingPapers ?? [];
+  const activeReport = reports[0] ?? null;
+  const isLoading = profileQuery.isLoading || examBundleQuery.isLoading;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -145,14 +151,18 @@ export default function StudentExaminationScreen() {
           <View style={styles.headerTitleTextGroup}>
             <Text style={styles.headerTitle}>Examinations & Results</Text>
             <Text style={styles.headerSubtitle}>
-              Institutional gradebook & term evaluations
+              {profile?.class_grade && profile?.section
+                ? `${profile.class_grade} • Section ${profile.section}`
+                : 'Institutional gradebook & term evaluations'}
             </Text>
           </View>
         </View>
 
         <View style={styles.verifiedBadge}>
           <ShieldCheck size={12} color="#0066FF" strokeWidth={2.5} />
-          <Text style={styles.verifiedText}>Published</Text>
+          <Text style={styles.verifiedText}>
+            {reports.length > 0 ? 'Published' : 'Synced'}
+          </Text>
         </View>
       </View>
 
@@ -162,99 +172,170 @@ export default function StudentExaminationScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={reportCardQuery.isRefetching}
-            onRefresh={() => void reportCardQuery.refetch()}
+            refreshing={profileQuery.isRefetching || examBundleQuery.isRefetching}
+            onRefresh={() => {
+              void profileQuery.refetch();
+              void examBundleQuery.refetch();
+            }}
           />
         }
       >
-        {/* Active Performance Hero Card */}
-        <AnimatedPressable
-          style={styles.heroCard}
-          scaleTo={0.97}
-          haptic="selection"
-          onPress={() => {
-            void haptics.selection();
-            setSelectedReport(activeReport);
-          }}
-        >
-          <View style={styles.heroTopRow}>
-            <View>
-              <Text style={styles.heroSub}>LATEST EVALUATION • {activeReport.academicYear}</Text>
-              <Text style={styles.heroTitle}>{activeReport.termTitle}</Text>
-              <Text style={styles.heroGradeText}>
-                Grade {activeReport.overallGrade} ({activeReport.overallPercentage}%)
-              </Text>
-            </View>
-            <View style={styles.heroIconBox}>
-              <Award size={28} color="#0066FF" strokeWidth={2} />
-            </View>
+        {isLoading ? (
+          <View style={styles.emptyStateCard}>
+            <ActivityIndicator size="small" color="#0066FF" />
+            <Text style={styles.emptyStateDesc}>
+              Loading verified examination records...
+            </Text>
           </View>
-
-          <View style={styles.heroStatsRow}>
-            <View style={styles.heroStatItem}>
-              <Text style={[styles.heroStatVal, { color: '#0066FF' }]}>
-                {activeReport.overallPercentage}%
-              </Text>
-              <Text style={styles.heroStatLabel}>Aggregate</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatItem}>
-              <Text style={styles.heroStatVal}>#{activeReport.classRank}</Text>
-              <Text style={styles.heroStatLabel}>Class Rank</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatItem}>
-              <Text style={styles.heroStatVal}>
-                {activeReport.totalMarksObtained} / {activeReport.maxTotalMarks}
-              </Text>
-              <Text style={styles.heroStatLabel}>Total Score</Text>
-            </View>
-          </View>
-
-          <View style={styles.heroActionRow}>
-            <Text style={styles.heroActionText}>Tap to inspect full official report card</Text>
-            <ChevronRight size={14} color="#0066FF" />
-          </View>
-        </AnimatedPressable>
-
-        {/* Term Reports List */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Published Term Cards</Text>
-          <Text style={styles.sectionMeta}>{reports.length} Terms Available</Text>
-        </View>
-
-        <View style={styles.reportsList}>
-          {reports.map((rep) => (
+        ) : activeReport ? (
+          <>
+            {/* Active Performance Hero Card */}
             <AnimatedPressable
-              key={rep.termId}
-              style={styles.reportCardRow}
+              style={styles.heroCard}
               scaleTo={0.97}
               haptic="selection"
               onPress={() => {
                 void haptics.selection();
-                setSelectedReport(rep);
+                setSelectedReport(activeReport);
               }}
             >
-              <View style={styles.reportIconCircle}>
-                <FileText size={18} color="#0066FF" strokeWidth={2.2} />
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reportTitle}>{rep.termTitle}</Text>
-                <Text style={styles.reportMeta}>
-                  {rep.academicYear} • Score {rep.totalMarksObtained}/{rep.maxTotalMarks} ({rep.overallPercentage}%)
-                </Text>
-              </View>
-
-              <View style={styles.reportRightCol}>
-                <View style={styles.gradeBadge}>
-                  <Text style={styles.gradeBadgeText}>{rep.overallGrade}</Text>
+              <View style={styles.heroTopRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.heroSub}>
+                    LATEST EVALUATION • {activeReport.academicYear}
+                  </Text>
+                  <Text style={styles.heroTitle}>{activeReport.termTitle}</Text>
+                  <Text style={styles.heroGradeText}>
+                    Grade {activeReport.overallGrade} ({activeReport.overallPercentage}%)
+                  </Text>
                 </View>
-                <ChevronRight size={15} color="#94A3B8" />
+                <View style={styles.heroIconBox}>
+                  <Award size={28} color="#0066FF" strokeWidth={2} />
+                </View>
+              </View>
+
+              <View style={styles.heroStatsRow}>
+                <View style={styles.heroStatItem}>
+                  <Text style={[styles.heroStatVal, { color: '#0066FF' }]}>
+                    {activeReport.overallPercentage}%
+                  </Text>
+                  <Text style={styles.heroStatLabel}>Aggregate</Text>
+                </View>
+                <View style={styles.heroStatDivider} />
+                <View style={styles.heroStatItem}>
+                  <Text style={styles.heroStatVal}>
+                    {activeReport.classRank ? `#${activeReport.classRank}` : '—'}
+                  </Text>
+                  <Text style={styles.heroStatLabel}>Class Rank</Text>
+                </View>
+                <View style={styles.heroStatDivider} />
+                <View style={styles.heroStatItem}>
+                  <Text style={styles.heroStatVal}>
+                    {activeReport.totalMarksObtained} / {activeReport.maxTotalMarks}
+                  </Text>
+                  <Text style={styles.heroStatLabel}>Total Score</Text>
+                </View>
+              </View>
+
+              <View style={styles.heroActionRow}>
+                <Text style={styles.heroActionText}>
+                  Tap to inspect full official report card
+                </Text>
+                <ChevronRight size={14} color="#0066FF" />
               </View>
             </AnimatedPressable>
-          ))}
-        </View>
+
+            {/* Term Reports List */}
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Published Term Cards</Text>
+              <Text style={styles.sectionMeta}>
+                {reports.length} {reports.length === 1 ? 'Term' : 'Terms'} Available
+              </Text>
+            </View>
+
+            <View style={styles.reportsList}>
+              {reports.map((rep) => (
+                <AnimatedPressable
+                  key={rep.examId}
+                  style={styles.reportCardRow}
+                  scaleTo={0.97}
+                  haptic="selection"
+                  onPress={() => {
+                    void haptics.selection();
+                    setSelectedReport(rep);
+                  }}
+                >
+                  <View style={styles.reportIconCircle}>
+                    <FileText size={18} color="#0066FF" strokeWidth={2.2} />
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.reportTitle}>{rep.termTitle}</Text>
+                    <Text style={styles.reportMeta}>
+                      {rep.academicYear} • Score {rep.totalMarksObtained}/
+                      {rep.maxTotalMarks} ({rep.overallPercentage}%)
+                    </Text>
+                  </View>
+
+                  <View style={styles.reportRightCol}>
+                    <View style={styles.gradeBadge}>
+                      <Text style={styles.gradeBadgeText}>{rep.overallGrade}</Text>
+                    </View>
+                    <ChevronRight size={15} color="#94A3B8" />
+                  </View>
+                </AnimatedPressable>
+              ))}
+            </View>
+          </>
+        ) : (
+          <View style={styles.emptyStateCard}>
+            <View style={styles.heroIconBox}>
+              <Award size={26} color="#0066FF" />
+            </View>
+            <Text style={styles.emptyStateTitle}>No Results Published Yet</Text>
+            <Text style={styles.emptyStateDesc}>
+              Once your homeroom faculty publishes examination marks for{' '}
+              {profile?.class_grade && profile?.section
+                ? `${profile.class_grade}-${profile.section}`
+                : 'your class'}
+              , your report cards and subject breakdowns will appear here automatically.
+            </Text>
+          </View>
+        )}
+
+        {/* Scheduled Examination Papers (from DB) */}
+        {upcomingPapers.length > 0 && (
+          <>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Scheduled Exam Papers</Text>
+              <Text style={styles.sectionMeta}>{upcomingPapers.length} Papers</Text>
+            </View>
+            <View style={styles.scheduleCard}>
+              {upcomingPapers.map((paper, idx) => (
+                <View
+                  key={paper.id}
+                  style={[
+                    styles.scheduleRow,
+                    idx === upcomingPapers.length - 1 && { borderBottomWidth: 0 },
+                  ]}
+                >
+                  <View style={styles.reportIconCircle}>
+                    <Calendar size={17} color="#0066FF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.reportTitle}>{paper.subject}</Text>
+                    <Text style={styles.reportMeta}>
+                      {paper.exam_date || 'Date TBA'}
+                      {paper.start_time ? ` • ${paper.start_time}` : ''}
+                      {paper.room_number ? ` • Room ${paper.room_number}` : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.scheduleMaxText}>Max {paper.max_marks}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
 
         {/* Academic Regulations Notice */}
         <View style={styles.regulationsCard}>
@@ -262,7 +343,11 @@ export default function StudentExaminationScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.regulationsTitle}>Official Institutional Record</Text>
             <Text style={styles.regulationsText}>
-              All assessment metrics are cryptographically verified by the Alpha Edu Hub academic examination council.
+              All published examination marks and rankings are synced directly from{' '}
+              {profile?.institution_name ||
+                user?.institutionName ||
+                'the institutional academic database'}
+              .
             </Text>
           </View>
         </View>
@@ -336,7 +421,7 @@ export default function StudentExaminationScreen() {
                 <View style={styles.dossierMetricItem}>
                   <Text style={styles.dossierMetricLabel}>RANK</Text>
                   <Text style={styles.dossierMetricVal}>
-                    #{selectedReport?.classRank}
+                    {selectedReport?.classRank ? `#${selectedReport.classRank}` : '—'}
                   </Text>
                 </View>
               </View>
@@ -347,12 +432,24 @@ export default function StudentExaminationScreen() {
                 <View style={styles.infoRow}>
                   <Text style={styles.infoRowLabel}>Candidate Name</Text>
                   <Text style={styles.infoRowVal}>
-                    {user ? `${user.firstName} ${user.lastName}`.trim() : 'Enrolled Student'}
+                    {profile?.full_name ||
+                      (user ? `${user.firstName} ${user.lastName}`.trim() : '—')}
                   </Text>
                 </View>
                 <View style={styles.infoRow}>
-                  <Text style={styles.infoRowLabel}>Institutional ID</Text>
-                  <Text style={styles.infoRowVal}>{user?.userId || '—'}</Text>
+                  <Text style={styles.infoRowLabel}>Student Code</Text>
+                  <Text style={styles.infoRowVal}>
+                    {profile?.student_code || '—'}
+                  </Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoRowLabel}>Class & Roll No.</Text>
+                  <Text style={styles.infoRowVal}>
+                    {profile?.class_grade && profile?.section
+                      ? `${profile.class_grade}-${profile.section}`
+                      : '—'}
+                    {profile?.roll_number ? ` • Roll ${profile.roll_number}` : ''}
+                  </Text>
                 </View>
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <Text style={styles.infoRowLabel}>Total Points</Text>
@@ -367,21 +464,27 @@ export default function StudentExaminationScreen() {
                 <Text style={styles.dossierSectionTitle}>Curriculum Subject Breakdown</Text>
                 {selectedReport?.subjects.map((sub, idx) => (
                   <View
-                    key={sub.code}
+                    key={`${sub.subject}-${idx}`}
                     style={[
                       styles.subjectScoreRow,
                       idx === selectedReport.subjects.length - 1 && { borderBottomWidth: 0 },
                     ]}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.subjectScoreName}>{sub.name}</Text>
+                      <Text style={styles.subjectScoreName}>{sub.subject}</Text>
                       <Text style={styles.subjectScoreMeta}>
-                        {sub.code} • {sub.remarks}
+                        {sub.paperCode ? `${sub.paperCode} • ` : ''}
+                        {sub.remarks ||
+                          (sub.isAbsent
+                            ? 'Marked Absent'
+                            : sub.isPass
+                              ? `Passed (Min ${sub.passingMarks})`
+                              : `Below Passing (${sub.passingMarks})`)}
                       </Text>
                     </View>
                     <View style={styles.subjectScoreBadgeCol}>
                       <Text style={styles.subjectScoreVal}>
-                        {sub.obtained}/{sub.max}
+                        {sub.isAbsent ? 'AB' : `${sub.marksObtained}/${sub.maxMarks}`}
                       </Text>
                       <View style={styles.subjectGradeChip}>
                         <Text style={styles.subjectGradeText}>{sub.grade}</Text>
@@ -396,17 +499,16 @@ export default function StudentExaminationScreen() {
               scaleTo={0.96}
               haptic="success"
               onPress={() => {
-                void haptics.success();
-                Alert.alert(
-                  'Report Card Downloaded',
-                  `Official signed PDF for ${selectedReport?.termTitle} downloaded to device.`
-                );
-                setSelectedReport(null);
+                if (selectedReport) {
+                  void handleDownloadTranscript(selectedReport);
+                }
               }}
               style={styles.dossierPrimaryBtn}
             >
               <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
-              <Text style={styles.dossierPrimaryBtnText}>Download Official PDF Report</Text>
+              <Text style={styles.dossierPrimaryBtnText}>
+                Share / Save Official Transcript
+              </Text>
             </AnimatedPressable>
           </View>
         </View>
@@ -851,5 +953,52 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  emptyStateCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  emptyStateTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+  emptyStateDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#64748B',
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  scheduleCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  scheduleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  scheduleMaxText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0066FF',
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
 });
