@@ -62,16 +62,6 @@ export const studentService = {
   },
 
   async getNotices(): Promise<NoticeItem[]> {
-    try {
-      const res = await apiClient.get<{ success: boolean; notices: NoticeItem[] }>(
-        '/api/institution/notices'
-      );
-      if (res.data?.notices && res.data.notices.length > 0) {
-        return res.data.notices;
-      }
-    } catch {
-      // Direct Supabase database fallback
-    }
     const dbNotices = await supabaseDataService.getNotices();
     return dbNotices.map((n) => ({
       id: n.id,

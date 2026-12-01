@@ -41,18 +41,12 @@ import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
-interface AdminBanner {
+interface SpotlightBanner {
   id: string;
   category: string;
   title: string;
-  chipsTop: {
-    label: string;
-    target: 'academic' | 'examination' | 'profile' | 'notices' | 'fees' | 'attendance' | 'leave';
-  }[];
-  chipBottom: {
-    label: string;
-    target: 'academic' | 'examination' | 'profile' | 'notices' | 'fees' | 'attendance' | 'leave';
-  };
+  subtitle: string;
+  dateLabel: string;
   accentColor: string;
   badgeBg: string;
   badgeBorder: string;
@@ -61,56 +55,37 @@ interface AdminBanner {
   iconType: 'exam' | 'event' | 'fees';
 }
 
-const ADMIN_BANNERS: AdminBanner[] = [
-  {
-    id: 'banner-1',
-    category: 'EXAMINATION OFFICE',
-    title: 'Mid-Term Exam Dates & Blueprints Out',
-    chipsTop: [
-      { label: 'Check Schedule', target: 'examination' },
-      { label: 'Hall Tickets', target: 'examination' },
-    ],
-    chipBottom: { label: 'View syllabus & blueprints', target: 'examination' },
+function getBannerTheme(category: string): Pick<
+  SpotlightBanner,
+  'accentColor' | 'badgeBg' | 'badgeBorder' | 'bgGradient' | 'iconType'
+> {
+  const lower = category.toLowerCase();
+  if (lower.includes('fee')) {
+    return {
+      accentColor: '#059669',
+      badgeBg: '#D1FAE5',
+      badgeBorder: '#A7F3D0',
+      bgGradient: ['#ECFDF5', '#FFFFFF'],
+      iconType: 'fees',
+    };
+  }
+  if (lower.includes('event') || lower.includes('activit')) {
+    return {
+      accentColor: '#7C3AED',
+      badgeBg: '#EDE9FE',
+      badgeBorder: '#DDD6FE',
+      bgGradient: ['#F5F3FF', '#FFFFFF'],
+      iconType: 'event',
+    };
+  }
+  return {
     accentColor: '#0066FF',
     badgeBg: '#EFF6FF',
     badgeBorder: '#DBEAFE',
-    badgeText: 'EXAMS',
     bgGradient: ['#F0F7FF', '#FFFFFF'],
     iconType: 'exam',
-  },
-  {
-    id: 'banner-2',
-    category: 'CAMPUS EVENT',
-    title: 'Annual Science & Tech Expo 2026',
-    chipsTop: [
-      { label: 'Register Team', target: 'notices' },
-      { label: 'Expo Rules', target: 'notices' },
-    ],
-    chipBottom: { label: 'Campus auditorium • 15 Dec', target: 'notices' },
-    accentColor: '#7C3AED',
-    badgeBg: '#EDE9FE',
-    badgeBorder: '#DDD6FE',
-    badgeText: '15 DEC',
-    bgGradient: ['#F5F3FF', '#FFFFFF'],
-    iconType: 'event',
-  },
-  {
-    id: 'banner-3',
-    category: 'ACADEMIC SERVICES',
-    title: 'Term 2 Fee Clearance & Receipts Live',
-    chipsTop: [
-      { label: 'Pay Balance', target: 'fees' },
-      { label: 'Fee Ledger', target: 'fees' },
-    ],
-    chipBottom: { label: 'Download official receipts', target: 'fees' },
-    accentColor: '#059669',
-    badgeBg: '#D1FAE5',
-    badgeBorder: '#A7F3D0',
-    badgeText: 'RECEIPTS',
-    bgGradient: ['#ECFDF5', '#FFFFFF'],
-    iconType: 'fees',
-  },
-];
+  };
+}
 
 interface QuickActionItem {
   key: string;
@@ -147,14 +122,6 @@ export default function StudentHomeScreen() {
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
   const cardContainerWidth = Math.min(windowWidth - 32, 600 - 32);
-
-  const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const contentOffsetX = e.nativeEvent.contentOffset.x;
-    const index = Math.round(contentOffsetX / cardContainerWidth);
-    if (index !== activeBannerIndex && index >= 0 && index < ADMIN_BANNERS.length) {
-      setActiveBannerIndex(index);
-    }
-  };
 
   // Generous, robust status bar clearance
   const statusBarHeight =
@@ -223,7 +190,51 @@ export default function StudentHomeScreen() {
     void noticesQuery.refetch();
   };
 
-  const notices = noticesQuery.data ?? [];
+  const noticesData = noticesQuery.data;
+  const notices = noticesData ?? [];
+
+  const spotlightBanners = useMemo<SpotlightBanner[]>(() => {
+    const list = noticesData ?? [];
+    if (list.length === 0) {
+      return [
+        {
+          id: 'empty-notice-banner',
+          category: 'CAMPUS NOTICES',
+          title: 'No Active Circulars Yet',
+          subtitle: 'Announcements published by your institution will appear here.',
+          dateLabel: 'Live DB Sync',
+          accentColor: '#0066FF',
+          badgeBg: '#EFF6FF',
+          badgeBorder: '#DBEAFE',
+          badgeText: 'SYNCED',
+          bgGradient: ['#F0F7FF', '#FFFFFF'],
+          iconType: 'exam',
+        },
+      ];
+    }
+
+    return list.slice(0, 3).map((n) => {
+      const cat = (n.category || 'Notice').toUpperCase();
+      const theme = getBannerTheme(cat);
+      return {
+        id: n.id,
+        category: cat,
+        title: n.title,
+        subtitle: n.content,
+        dateLabel: n.date || 'Notice',
+        badgeText: cat.slice(0, 10),
+        ...theme,
+      };
+    });
+  }, [noticesData]);
+
+  const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const contentOffsetX = e.nativeEvent.contentOffset.x;
+    const index = Math.round(contentOffsetX / cardContainerWidth);
+    if (index !== activeBannerIndex && index >= 0 && index < spotlightBanners.length) {
+      setActiveBannerIndex(index);
+    }
+  };
 
   const rawCampusName = student?.institution_name || 'Alpha Edu Hub';
   const campusName = formatCampusName(rawCampusName);
@@ -451,7 +462,7 @@ export default function StudentHomeScreen() {
               scrollEventThrottle={16}
               style={{ width: cardContainerWidth }}
             >
-              {ADMIN_BANNERS.map((banner) => (
+              {spotlightBanners.map((banner) => (
                 <View
                   key={banner.id}
                   style={[styles.bannerSlide, { width: cardContainerWidth }]}
@@ -462,7 +473,7 @@ export default function StudentHomeScreen() {
                     end={{ x: 1, y: 1 }}
                     style={styles.bannerCard}
                   >
-                    {/* Left Column: Category, Title, Action Chips */}
+                    {/* Left Column: Category, Title, Live Notice Action */}
                     <View style={styles.bannerLeftCol}>
                       <Text
                         style={[
@@ -476,17 +487,14 @@ export default function StudentHomeScreen() {
                         {banner.title}
                       </Text>
 
-                      {/* Top Row Action Chips with Arrow */}
                       <View style={styles.bannerChipRow}>
                         <Pressable
-                          onPress={() =>
-                            handleQuickAction(banner.chipsTop[0].target)
-                          }
+                          onPress={() => handleQuickAction('notices')}
                           style={[
                             styles.bannerChip,
                             { borderColor: banner.badgeBorder },
                           ]}
-                          accessibilityLabel={banner.chipsTop[0].label}
+                          accessibilityLabel="Read Notice"
                         >
                           <Text
                             style={[
@@ -494,7 +502,7 @@ export default function StudentHomeScreen() {
                               { color: banner.accentColor },
                             ]}
                           >
-                            {banner.chipsTop[0].label}
+                            Read Notice
                           </Text>
                         </Pressable>
                         <ArrowRight
@@ -503,14 +511,12 @@ export default function StudentHomeScreen() {
                           style={{ marginHorizontal: 4 }}
                         />
                         <Pressable
-                          onPress={() =>
-                            handleQuickAction(banner.chipsTop[1].target)
-                          }
+                          onPress={() => handleQuickAction('notices')}
                           style={[
                             styles.bannerChip,
                             { borderColor: banner.badgeBorder },
                           ]}
-                          accessibilityLabel={banner.chipsTop[1].label}
+                          accessibilityLabel="All Circulars"
                         >
                           <Text
                             style={[
@@ -518,29 +524,27 @@ export default function StudentHomeScreen() {
                               { color: banner.accentColor },
                             ]}
                           >
-                            {banner.chipsTop[1].label}
+                            All Circulars
                           </Text>
                         </Pressable>
                       </View>
 
-                      {/* Bottom Row Action Chip */}
                       <Pressable
-                        onPress={() =>
-                          handleQuickAction(banner.chipBottom.target)
-                        }
+                        onPress={() => handleQuickAction('notices')}
                         style={[
                           styles.bannerChipBottom,
                           { borderColor: banner.badgeBorder },
                         ]}
-                        accessibilityLabel={banner.chipBottom.label}
+                        accessibilityLabel={banner.dateLabel}
                       >
                         <Text
+                          numberOfLines={1}
                           style={[
                             styles.bannerChipText,
                             { color: banner.accentColor },
                           ]}
                         >
-                          {banner.chipBottom.label}
+                          Published {banner.dateLabel}
                         </Text>
                       </Pressable>
                     </View>
@@ -613,7 +617,7 @@ export default function StudentHomeScreen() {
 
             {/* Carousel Pagination Dots */}
             <View style={styles.bannerPaginationRow}>
-              {ADMIN_BANNERS.map((banner, i) => (
+              {spotlightBanners.map((banner, i) => (
                 <View
                   key={banner.id}
                   style={[
