@@ -5,10 +5,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Mail, Sparkles, X } from 'lucide-react-native';
+import { Check, KeyRound, Mail, Sparkles, X } from 'lucide-react-native';
 import {
   ClassInvitationRecord,
   supabaseDataService,
@@ -19,6 +20,7 @@ interface ClassInviteBannerProps {
   userId?: string;
   inviteeType: 'STUDENT' | 'TEACHER';
   accentColor?: string;
+  allowJoinByCode?: boolean;
   onAccepted?: () => void;
 }
 
@@ -26,10 +28,13 @@ export function ClassInviteBanner({
   userId,
   inviteeType,
   accentColor = '#0066FF',
+  allowJoinByCode = false,
   onAccepted,
 }: ClassInviteBannerProps) {
   const queryClient = useQueryClient();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [inviteCodeInput, setInviteCodeInput] = useState('');
+  const [showCodeBox, setShowCodeBox] = useState(false);
 
   const invitesQuery = useQuery({
     queryKey: ['pending-class-invitations', userId, inviteeType],
@@ -37,6 +42,21 @@ export function ClassInviteBanner({
       supabaseDataService.getPendingInvitationsForUser(userId!, inviteeType),
     enabled: Boolean(userId),
   });
+
+  const invalidateAllClassQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['pending-class-invitations'] }),
+      queryClient.invalidateQueries({ queryKey: ['student-bundle'] }),
+      queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] }),
+      queryClient.invalidateQueries({ queryKey: ['student-profile'] }),
+      queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['teacher-canonical-homeroom'] }),
+      queryClient.invalidateQueries({ queryKey: ['homeroom-students'] }),
+      queryClient.invalidateQueries({ queryKey: ['student-fee-overview'] }),
+      queryClient.invalidateQueries({ queryKey: ['student-assignments'] }),
+      queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] }),
+    ]);
+  };
 
   const respondMutation = useMutation({
     mutationFn: (vars: {
@@ -55,17 +75,7 @@ export function ClassInviteBanner({
       setBusyId(null);
     },
     onSuccess: async (res, vars) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['pending-class-invitations'] }),
-        queryClient.invalidateQueries({ queryKey: ['student-bundle'] }),
-        queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] }),
-        queryClient.invalidateQueries({ queryKey: ['student-profile'] }),
-        queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['teacher-canonical-homeroom'] }),
-        queryClient.invalidateQueries({ queryKey: ['homeroom-students'] }),
-        queryClient.invalidateQueries({ queryKey: ['student-fee-overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['student-assignments'] }),
-      ]);
+      await invalidateAllClassQueries();
 
       const classLabel =
         res?.class_label ||
@@ -95,8 +105,34 @@ export function ClassInviteBanner({
     },
   });
 
+  const joinByCodeMutation = useMutation({
+    mutationFn: (code: string) =>
+      supabaseDataService.joinClassByInviteCode({
+        inviteCode: code,
+        userId: userId!,
+      }),
+    onSuccess: async (res) => {
+      await invalidateAllClassQueries();
+      setInviteCodeInput('');
+      setShowCodeBox(false);
+      void haptics.success();
+      Alert.alert(
+        'Joined Class Successfully',
+        `You are now bound to ${res?.class_label || 'your class'}.`
+      );
+      onAccepted?.();
+    },
+    onError: (err: unknown) => {
+      void haptics.error();
+      Alert.alert(
+        'Invalid Invite Code',
+        err instanceof Error ? err.message : 'No matching pending class invite was found for that code.'
+      );
+    },
+  });
+
   const invites = invitesQuery.data ?? [];
-  if (!userId || invites.length === 0) {
+  if (!userId || (invites.length === 0 && !allowJoinByCode)) {
     return null;
   }
 
@@ -187,6 +223,63 @@ export function ClassInviteBanner({
           </View>
         );
       })}
+
+      {allowJoinByCode && invites.length === 0 && (
+        <View style={[styles.card, { borderColor: '#E2E8F0' }]}>
+          <Pressable
+            onPress={() => setShowCodeBox((prev) => !prev)}
+            style={styles.topRow}
+          >
+            <View
+              style={[
+                styles.iconBadge,
+                { backgroundColor: `${accentColor}15` },
+              ]}
+            >
+              <KeyRound size={18} color={accentColor} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>Join Class via Invite Code</Text>
+              <Text style={styles.subtitle}>
+                Enter the 8-character class code sent by your administrator
+              </Text>
+            </View>
+          </Pressable>
+
+          {showCodeBox && (
+            <View style={styles.codeRow}>
+              <TextInput
+                value={inviteCodeInput}
+                onChangeText={(txt) => setInviteCodeInput(txt.toUpperCase())}
+                placeholder="e.g. A1B2C3D4"
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="characters"
+                maxLength={12}
+                style={styles.codeInput}
+              />
+              <Pressable
+                disabled={
+                  joinByCodeMutation.isPending || !inviteCodeInput.trim()
+                }
+                onPress={() => joinByCodeMutation.mutate(inviteCodeInput)}
+                style={[
+                  styles.joinCodeBtn,
+                  {
+                    backgroundColor: accentColor,
+                    opacity: !inviteCodeInput.trim() ? 0.55 : 1,
+                  },
+                ]}
+              >
+                {joinByCodeMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.acceptText}>Join</Text>
+                )}
+              </Pressable>
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -286,5 +379,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  codeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  codeInput: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 1.2,
+  },
+  joinCodeBtn: {
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

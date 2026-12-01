@@ -43,6 +43,7 @@ import {
 } from '@/features/assignments';
 import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS';
@@ -112,13 +113,16 @@ export default function StudentAcademicScreen() {
   });
 
   const student = profileQuery.data;
-  const studentGrade = student?.class_grade || 'Class 10';
-  const studentSection = student?.section || 'A';
+  const studentGrade =
+    studentBundleQuery.data?.homeroom?.class_grade || student?.class_grade || '';
+  const studentSection =
+    studentBundleQuery.data?.homeroom?.section || student?.section || '';
+  const hasActiveClass = Boolean(studentGrade && studentSection);
 
   const assignmentsQuery = useQuery({
     queryKey: ['student-assignments', studentGrade, studentSection],
     queryFn: () => studentService.getAssignments(studentGrade, studentSection),
-    enabled: Boolean(user?.userId),
+    enabled: Boolean(user?.userId && hasActiveClass),
   });
 
   const submissionsQuery = useQuery({
@@ -145,11 +149,68 @@ export default function StudentAcademicScreen() {
       }
       return grouped;
     }
-    return timetableQuery.data?.schedule ?? {};
-  }, [studentBundleQuery.data?.timetable, timetableQuery.data?.schedule]);
+    return hasActiveClass ? (timetableQuery.data?.schedule ?? {}) : {};
+  }, [hasActiveClass, studentBundleQuery.data?.timetable, timetableQuery.data?.schedule]);
   const classKeys = Object.keys(schedule);
-  const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
-  const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);
+
+  const assignments = useMemo<AssignmentItem[]>(() => {
+    if (!hasActiveClass) return [];
+    const bundleAsg = (studentBundleQuery.data?.assignments ?? []).map((db: any) => ({
+      id: db.id,
+      institutionId: db.institution_id,
+      title: db.title,
+      description: db.description || '',
+      subject: db.subject || '',
+      classGrade: db.class_grade || studentGrade,
+      section: db.section || studentSection,
+      targetClass: db.class_target || `${studentGrade}-${studentSection}`,
+      teacherId: db.teacher_id || '',
+      teacherName: db.teacher_name || 'Faculty',
+      dueDate: db.due_date,
+      totalMarks: db.max_marks || 0,
+      type: (db.assignment_type as any) || 'ONLINE_TEST',
+      timeLimitMinutes: db.time_limit_minutes || undefined,
+      status: (db.status as any) || 'ACTIVE',
+      questions: db.questions || [],
+      submissionsCount: db.total_submissions || 0,
+      evaluatedCount: db.evaluated_count || 0,
+      createdAt: db.created_at || new Date().toISOString(),
+    }));
+    if (bundleAsg.length > 0) return bundleAsg;
+    return assignmentsQuery.data ?? [];
+  }, [
+    assignmentsQuery.data,
+    hasActiveClass,
+    studentBundleQuery.data?.assignments,
+    studentGrade,
+    studentSection,
+  ]);
+
+  const submissions = useMemo<StudentSubmission[]>(() => {
+    const bundleSubs = (studentBundleQuery.data?.submissions ?? []).map((sub: any) => ({
+      id: sub.id,
+      assignmentId: sub.assignment_id,
+      studentId: sub.student_id,
+      studentName: sub.student_name,
+      studentCode: sub.student_code,
+      rollNumber: sub.roll_number || '',
+      classGrade: sub.class_grade || '',
+      section: sub.section || '',
+      submittedAt: sub.submitted_at || new Date().toISOString(),
+      status: sub.status || 'SUBMITTED',
+      submissionType: sub.submission_type || 'HOMEWORK',
+      writtenAnswer: sub.written_answer,
+      attachedFileName: sub.attached_file_name,
+      attachedFileSize: sub.attached_file_size,
+      selectedAnswers: sub.selected_answers,
+      obtainedMarks: sub.obtained_marks,
+      maxMarks: sub.max_marks || 0,
+      feedback: sub.feedback,
+      gradedBy: sub.graded_by,
+      gradedAt: sub.graded_at,
+    }));
+    return bundleSubs.length > 0 ? bundleSubs : (submissionsQuery.data ?? []);
+  }, [studentBundleQuery.data?.submissions, submissionsQuery.data]);
 
   // Match assignments with student's submissions map
   const submissionsMap = useMemo(() => {
@@ -477,7 +538,25 @@ export default function StudentAcademicScreen() {
             />
           }
         >
-          {timetableQuery.isLoading ? (
+          {!hasActiveClass && !profileQuery.isLoading && !studentBundleQuery.isLoading ? (
+            <View style={{ gap: 12 }}>
+              <View style={{ marginHorizontal: -18 }}>
+                <ClassInviteBanner
+                  userId={user?.userId}
+                  inviteeType="STUDENT"
+                  accentColor="#0066FF"
+                  allowJoinByCode
+                />
+              </View>
+              <View style={styles.emptyContainer}>
+                <GraduationCap size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>Awaiting Class Enrollment</Text>
+                <Text style={styles.emptyDesc}>
+                  Accept a pending class invitation or enter your invite code above to unlock your class timetable.
+                </Text>
+              </View>
+            </View>
+          ) : timetableQuery.isLoading || studentBundleQuery.isLoading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator color="#0066FF" size="small" />
               <Text style={styles.loadingText}>Fetching academic schedule...</Text>
@@ -623,7 +702,25 @@ export default function StudentAcademicScreen() {
           </ScrollView>
 
           {/* List of Tasks */}
-          {filteredAssignments.length > 0 ? (
+          {!hasActiveClass && !profileQuery.isLoading && !studentBundleQuery.isLoading ? (
+            <View style={{ gap: 12 }}>
+              <View style={{ marginHorizontal: -18 }}>
+                <ClassInviteBanner
+                  userId={user?.userId}
+                  inviteeType="STUDENT"
+                  accentColor="#0066FF"
+                  allowJoinByCode
+                />
+              </View>
+              <View style={styles.emptyContainer}>
+                <GraduationCap size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>Not Enrolled in a Class Yet</Text>
+                <Text style={styles.emptyDesc}>
+                  Once you accept your class invite, all class assignments and quizzes will appear here automatically.
+                </Text>
+              </View>
+            </View>
+          ) : filteredAssignments.length > 0 ? (
             <View style={styles.tasksList}>
               {filteredAssignments.map((item) => {
                 const sub = submissionsMap.get(item.id);

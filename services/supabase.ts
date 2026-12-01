@@ -354,6 +354,37 @@ export interface ClassInvitationRecord {
   academic_year?: string;
 }
 
+export interface ExamSeatingRecord {
+  id: string;
+  institution_id: string;
+  exam_id: string;
+  paper_id?: string | null;
+  room_id?: string | null;
+  room_number: string;
+  student_id: string;
+  student_name: string;
+  roll_number?: string | null;
+  class_grade: string;
+  section: string;
+  desk_number: number;
+  seat_label?: string | null;
+  row_number?: number | null;
+  col_number?: number | null;
+  exam_date?: string | null;
+}
+
+export interface PendingEvaluationItem {
+  submission_id: string;
+  assignment_id: string;
+  assignment_title: string;
+  subject: string;
+  class_target: string;
+  student_name: string;
+  student_code: string;
+  submitted_at: string;
+  max_marks: number;
+}
+
 export interface StudentCompleteBundle {
   student: Record<string, any> | null;
   institution: Record<string, any> | null;
@@ -372,10 +403,11 @@ export interface StudentCompleteBundle {
   };
   assignments: any[];
   submissions: any[];
+  study_materials?: any[];
   examinations: {
     exams: ExamRecord[];
     papers: ExamPaperRecord[];
-    seating: any[];
+    seating: ExamSeatingRecord[];
     published_marks: ExamMarkRecord[];
   };
   leaves: LeaveApplicationRecord[];
@@ -1685,5 +1717,89 @@ export const supabaseDataService = {
         p_action: params.action,
       },
     });
+  },
+
+  /**
+   * Join an invited class by 8-character invite code (calls atomic PostgreSQL RPC).
+   */
+  async joinClassByInviteCode(params: {
+    inviteCode: string;
+    userId: string;
+  }): Promise<{
+    status: string;
+    invitation_id: string;
+    class_id?: string;
+    class_label?: string;
+    role?: string;
+  }> {
+    return supabaseFetch('rpc/join_class_by_invite_code', {
+      method: 'POST',
+      body: {
+        p_invite_code: params.inviteCode.trim().toUpperCase(),
+        p_user_id: params.userId,
+      },
+    });
+  },
+
+  /**
+   * Fetch pending ungraded assignment submissions for a teacher within an institution.
+   */
+  async getPendingEvaluationQueue(
+    staffId: string,
+    institutionId?: string
+  ): Promise<PendingEvaluationItem[]> {
+    if (!staffId) return [];
+    try {
+      const asgFilters = ['select=id,title,subject,class_target,max_marks,teacher_id,institution_id'];
+      if (institutionId) {
+        asgFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+      }
+      asgFilters.push(`teacher_id=eq.${encodeURIComponent(staffId)}`);
+
+      const teacherAssignments = await supabaseFetch<
+        Array<{
+          id: string;
+          title: string;
+          subject: string;
+          class_target: string;
+          max_marks?: number;
+        }>
+      >(`institutional_assignments?${asgFilters.join('&')}`);
+
+      if (!teacherAssignments.length) return [];
+
+      const asgMap = new Map(teacherAssignments.map((a) => [a.id, a]));
+      const idsFilter = teacherAssignments.map((a) => encodeURIComponent(a.id)).join(',');
+      const submissions = await supabaseFetch<
+        Array<{
+          id: string;
+          assignment_id: string;
+          student_name: string;
+          student_code: string;
+          submitted_at?: string;
+          status: string;
+          max_marks?: number;
+        }>
+      >(
+        `institutional_assignment_submissions?assignment_id=in.(${idsFilter})&status=eq.SUBMITTED&order=submitted_at.asc`
+      );
+
+      return submissions.map((s) => {
+        const asg = asgMap.get(s.assignment_id);
+        return {
+          submission_id: s.id,
+          assignment_id: s.assignment_id,
+          assignment_title: asg?.title || 'Assignment',
+          subject: asg?.subject || 'General',
+          class_target: asg?.class_target || '',
+          student_name: s.student_name,
+          student_code: s.student_code,
+          submitted_at: s.submitted_at || '',
+          max_marks: Number(s.max_marks ?? asg?.max_marks ?? 100),
+        };
+      });
+    } catch {
+      return [];
+    }
   },
 };

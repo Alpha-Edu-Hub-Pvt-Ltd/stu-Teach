@@ -642,6 +642,7 @@ export default function StudentHomeScreen() {
             userId={user?.userId}
             inviteeType="STUDENT"
             accentColor="#0066FF"
+            allowJoinByCode={!student?.class_grade || !student?.section}
           />
 
           {/* 3x3 Quick Action Grid */}

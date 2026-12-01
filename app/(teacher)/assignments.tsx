@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import {
   AssignmentType,
@@ -106,6 +107,13 @@ export default function TeacherAssignmentsScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const assignmentsQuery = useQuery({
     queryKey: ['teacher-assignments', user?.userId],
     queryFn: () => teacherService.getAssignments(user?.userId),
@@ -113,7 +121,38 @@ export default function TeacherAssignmentsScreen() {
   });
 
   const dashboard = dashboardQuery.data;
-  const teacherClasses = useMemo(() => dashboard?.classes ?? [], [dashboard?.classes]);
+  const bundle = facultyBundleQuery.data;
+
+  const teacherClasses = useMemo(() => {
+    const base = dashboard?.classes ?? [];
+    const bundleClasses = bundle?.assigned_classes ?? [];
+    if (bundleClasses.length === 0) return base;
+
+    const merged = [...base];
+    for (const bc of bundleClasses) {
+      const label = bc.class_label || `${bc.class_grade}-${bc.section}`;
+      const exists = merged.some(
+        (m) =>
+          (m.name || '').toLowerCase() === label.toLowerCase() ||
+          ((m.class_grade || '').toLowerCase() === bc.class_grade.toLowerCase() &&
+            (m.section || '').toUpperCase() === bc.section.toUpperCase())
+      );
+      if (!exists) {
+        merged.push({
+          name: label,
+          class_grade: bc.class_grade,
+          section: bc.section,
+          subject: bc.subjects?.[0] || 'General',
+          studentCount: (bundle?.roster_students ?? []).filter(
+            (st) =>
+              st.class_grade?.toLowerCase() === bc.class_grade.toLowerCase() &&
+              st.section?.toUpperCase() === bc.section.toUpperCase()
+          ).length,
+        });
+      }
+    }
+    return merged;
+  }, [bundle, dashboard]);
   const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
 
   const activeClassTarget = selectedClassTarget || teacherClasses[0]?.name || '';

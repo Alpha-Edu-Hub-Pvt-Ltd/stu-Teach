@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { HomeroomMarksEntry } from '@/components/teacher/HomeroomMarksEntry';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 type EvalOperation = 'marks' | 'exams' | 'pending' | 'directory';
@@ -44,6 +45,7 @@ export default function TeacherEvaluationScreen() {
   const user = useAuthStore((s) => s.user);
   const params = useLocalSearchParams<{ op?: string }>();
   const nav = useNavigation();
+  const router = useRouter();
 
   const [selectedOperationOverride, setSelectedOperationOverride] = useState<
     EvalOperation | null | 'HUB'
@@ -96,8 +98,39 @@ export default function TeacherEvaluationScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const pendingQueueQuery = useQuery({
+    queryKey: ['teacher-pending-evaluations', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getPendingEvaluationQueue(
+        user!.userId,
+        user?.tenantId
+      ),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboard = dashboardQuery.data;
-  const students = dashboard?.students ?? [];
+  const bundle = facultyBundleQuery.data;
+  const examDuties = useMemo(() => bundle?.exam_duties ?? [], [bundle]);
+  const pendingQueue = useMemo(
+    () => pendingQueueQuery.data ?? [],
+    [pendingQueueQuery.data]
+  );
+
+  const students = useMemo(() => {
+    if (bundle?.roster_students && bundle.roster_students.length > 0) {
+      return bundle.roster_students as unknown as NonNullable<
+        typeof dashboard
+      >['students'];
+    }
+    return dashboard?.students ?? [];
+  }, [bundle, dashboard]);
 
   const q = (searchQuery || '').trim().toLowerCase();
   const filteredStudents = students.filter(
@@ -121,7 +154,7 @@ export default function TeacherEvaluationScreen() {
       id: 'exams',
       title: 'Exam Duties',
       subtitle: 'Set invigilation & duty rosters',
-      badge: 'INVIGILATION',
+      badge: `${examDuties.length} DUTIES`,
       badgeBg: '#EFF6FF',
       badgeColor: '#2563EB',
       actionText: 'View duty schedule',
@@ -130,7 +163,7 @@ export default function TeacherEvaluationScreen() {
       id: 'pending',
       title: 'Pending Reviews',
       subtitle: 'Review evaluations & checks',
-      badge: `${dashboard?.stats?.pendingEvaluationsCount ?? 0} OVERDUE`,
+      badge: `${pendingQueue.length} QUEUED`,
       badgeBg: '#FEF3C7',
       badgeColor: '#D97706',
       actionText: 'Check evaluation queue',
@@ -269,14 +302,14 @@ export default function TeacherEvaluationScreen() {
                 <View style={styles.heroStatDivider} />
                 <View style={styles.heroStatItem}>
                   <Text style={styles.heroStatVal}>
-                    {dashboard?.stats?.pendingEvaluationsCount ?? 0}
+                    {pendingQueue.length}
                   </Text>
                   <Text style={styles.heroStatLabel}>Backlog</Text>
                 </View>
                 <View style={styles.heroStatDivider} />
                 <View style={styles.heroStatItem}>
-                  <Text style={styles.heroStatVal}>—</Text>
-                  <Text style={styles.heroStatLabel}>Active Exam</Text>
+                  <Text style={styles.heroStatVal}>{examDuties.length}</Text>
+                  <Text style={styles.heroStatLabel}>Exam Duties</Text>
                 </View>
               </View>
             </View>
@@ -355,16 +388,43 @@ export default function TeacherEvaluationScreen() {
               <View style={styles.cardSection}>
                 <View style={styles.sectionTitleRow}>
                   <Text style={styles.sectionTitle}>Invigilation & Duties</Text>
-                  <Text style={styles.sectionMeta}>0 Assigned Duties</Text>
-                </View>
-
-                <View style={styles.emptyContainer}>
-                  <Calendar size={36} color="#94A3B8" />
-                  <Text style={styles.emptyTitle}>No Examination Duties Assigned</Text>
-                  <Text style={styles.emptyDesc}>
-                    You have no scheduled invigilation, practical examination, or paper evaluation duties in the institutional roster.
+                  <Text style={styles.sectionMeta}>
+                    {examDuties.length} Assigned {examDuties.length === 1 ? 'Duty' : 'Duties'}
                   </Text>
                 </View>
+
+                {examDuties.length > 0 ? (
+                  <View style={styles.directoryList}>
+                    {examDuties.map((duty) => (
+                      <View key={duty.id} style={styles.directoryCard}>
+                        <View style={[styles.dirAvatar, { backgroundColor: '#EFF6FF' }]}>
+                          <Calendar size={18} color="#2563EB" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.dirName}>
+                            {duty.role || 'Room Invigilator'} • {duty.room_number ? `Room ${duty.room_number}` : 'Hall TBA'}
+                          </Text>
+                          <Text style={styles.dirMeta}>
+                            {duty.exam_date} • {duty.start_time} – {duty.end_time}
+                          </Text>
+                        </View>
+                        <View style={[styles.attendanceRateBadge, { backgroundColor: '#ECFDF5' }]}>
+                          <Text style={[styles.attendanceRateText, { color: '#059669' }]}>
+                            {duty.status || 'Assigned'}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <Calendar size={36} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>No Examination Duties Assigned</Text>
+                    <Text style={styles.emptyDesc}>
+                      You have no scheduled invigilation, practical examination, or paper evaluation duties in the institutional roster.
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
 
@@ -373,16 +433,46 @@ export default function TeacherEvaluationScreen() {
               <View style={styles.cardSection}>
                 <View style={styles.sectionTitleRow}>
                   <Text style={styles.sectionTitle}>Evaluation Queue</Text>
-                  <Text style={styles.sectionMeta}>0 Overdue</Text>
+                  <Text style={styles.sectionMeta}>{pendingQueue.length} Queued</Text>
                 </View>
 
-                <View style={styles.emptyContainer}>
-                  <CheckCircle2 size={36} color="#059669" />
-                  <Text style={styles.emptyTitle}>All Caught Up!</Text>
-                  <Text style={styles.emptyDesc}>
-                    There are no pending assignment submissions or test evaluations waiting in your backlog.
-                  </Text>
-                </View>
+                {pendingQueue.length > 0 ? (
+                  <View style={styles.directoryList}>
+                    {pendingQueue.map((item) => (
+                      <Pressable
+                        key={item.submission_id}
+                        onPress={() =>
+                          router.push(
+                            `/(teacher)/assignment-report?assignmentId=${encodeURIComponent(item.assignment_id)}`
+                          )
+                        }
+                        style={styles.directoryCard}
+                      >
+                        <View style={[styles.dirAvatar, { backgroundColor: '#FEF3C7' }]}>
+                          <Clock size={18} color="#D97706" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.dirName}>{item.student_name}</Text>
+                          <Text style={styles.dirMeta}>
+                            {item.assignment_title} • {item.class_target || item.subject}
+                          </Text>
+                          <Text style={styles.dirRoll}>
+                            {item.student_code} • Max {item.max_marks} Marks
+                          </Text>
+                        </View>
+                        <ChevronRight size={16} color="#94A3B8" />
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <CheckCircle2 size={36} color="#059669" />
+                    <Text style={styles.emptyTitle}>All Caught Up!</Text>
+                    <Text style={styles.emptyDesc}>
+                      There are no pending assignment submissions or test evaluations waiting in your backlog.
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
 

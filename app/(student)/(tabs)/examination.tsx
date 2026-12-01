@@ -33,6 +33,7 @@ import {
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
 export default function StudentExaminationScreen() {
@@ -47,9 +48,20 @@ export default function StudentExaminationScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const studentBundleQuery = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const profile = profileQuery.data;
   const resolvedInstitutionId =
     profile?.institution_id || user?.tenantId || '';
+  const effectiveGrade =
+    studentBundleQuery.data?.homeroom?.class_grade || profile?.class_grade || '';
+  const effectiveSection =
+    studentBundleQuery.data?.homeroom?.section || profile?.section || '';
 
   const examBundleQuery = useQuery({
     queryKey: [
@@ -57,23 +69,23 @@ export default function StudentExaminationScreen() {
       resolvedInstitutionId,
       profile?.id,
       profile?.student_code,
-      profile?.class_grade,
-      profile?.section,
+      effectiveGrade,
+      effectiveSection,
     ],
     queryFn: () =>
       supabaseDataService.getStudentExamReports({
         institutionId: resolvedInstitutionId,
         studentId: profile!.id,
         studentCode: profile!.student_code,
-        classGrade: profile!.class_grade,
-        section: profile!.section,
+        classGrade: effectiveGrade,
+        section: effectiveSection,
       }),
     enabled: Boolean(
       resolvedInstitutionId &&
         profile?.id &&
         profile?.student_code &&
-        profile?.class_grade &&
-        profile?.section
+        effectiveGrade &&
+        effectiveSection
     ),
   });
 
@@ -127,6 +139,8 @@ export default function StudentExaminationScreen() {
 
   const reports = examBundleQuery.data?.reports ?? [];
   const upcomingPapers = examBundleQuery.data?.upcomingPapers ?? [];
+  const seatingRecords = studentBundleQuery.data?.examinations?.seating ?? [];
+  const hasAssignedClass = Boolean(effectiveGrade && effectiveSection);
   const activeReport = reports[0] ?? null;
   const isLoading = profileQuery.isLoading || examBundleQuery.isLoading;
 
@@ -301,6 +315,52 @@ export default function StudentExaminationScreen() {
               , your report cards and subject breakdowns will appear here automatically.
             </Text>
           </View>
+        )}
+
+        {!isLoading && !hasAssignedClass && (
+          <View style={{ marginHorizontal: -18 }}>
+            <ClassInviteBanner
+              userId={user?.userId}
+              inviteeType="STUDENT"
+              accentColor="#0066FF"
+              allowJoinByCode
+            />
+          </View>
+        )}
+
+        {/* Hall Ticket & Seating Allocation (from DB) */}
+        {seatingRecords.length > 0 && (
+          <>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Exam Hall & Seating</Text>
+              <Text style={styles.sectionMeta}>{seatingRecords.length} Assigned</Text>
+            </View>
+            <View style={styles.scheduleCard}>
+              {seatingRecords.map((seat, idx) => (
+                <View
+                  key={seat.id}
+                  style={[
+                    styles.scheduleRow,
+                    idx === seatingRecords.length - 1 && { borderBottomWidth: 0 },
+                  ]}
+                >
+                  <View style={styles.reportIconCircle}>
+                    <ShieldCheck size={17} color="#0066FF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.reportTitle}>
+                      Room {seat.room_number} • Desk {seat.desk_number}
+                    </Text>
+                    <Text style={styles.reportMeta}>
+                      {seat.seat_label ? `Seat ${seat.seat_label} • ` : ''}
+                      {seat.exam_date || 'Exam Session'}
+                    </Text>
+                  </View>
+                  <Text style={styles.scheduleMaxText}>HALL PASS</Text>
+                </View>
+              ))}
+            </View>
+          </>
         )}
 
         {/* Scheduled Examination Papers (from DB) */}

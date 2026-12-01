@@ -747,3 +747,29 @@ export interface TeacherPayrollResponse {
   salarySlips: SalarySlipItem[];
 }
 ```
+
+---
+
+## 9. Unified Class-First Architecture, Invitations & Single-Go Atomic RPCs
+
+To eliminate string mismatches (`class_grade` drift) and keep Admin, Teacher, and Student portals synchronized across academic years:
+
+### 9.1 Canonical Schema Tables (Supabase)
+- `public.institutional_classes` (`id`, `institution_id`, `class_grade`, `section`, `class_label`, `homeroom_teacher_id`, `subjects`, `room_number`, `academic_year`)
+  - Unique `(institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section)))`
+  - Unique 1 homeroom per teacher: `(institution_id, homeroom_teacher_id) WHERE homeroom_teacher_id IS NOT NULL`
+  - Bidirectional triggers (`trg_sync_homeroom_from_class`, `trg_sync_homeroom_from_staff`) keep `institutional_staff.academic_duties.homeroomClass` synchronized automatically.
+- `public.institutional_class_enrollments` (`id`, `institution_id`, `class_id`, `student_id`, `academic_year`, `roll_number`, `status`, `fee_amount_paid`, `fee_amount_due`, `fee_status`, `attendance_percentage`)
+  - Enforces at most one `'ACTIVE'` class per student (`uq_inst_one_active_enrollment`) while retaining prior academic years as `'ARCHIVED'`.
+  - Universal student profiles (`institutional_students`) allow `NULL` `class_grade`, `section`, and `roll_number` until an enrollment or invitation is accepted.
+- `public.institutional_class_invitations` (`id`, `institution_id`, `class_id`, `invitee_type: 'STUDENT'|'TEACHER'`, `invitee_id`, `role: 'STUDENT'|'HOMEROOM'|'SUBJECT_TEACHER'`, `subjects`, `roll_number`, `invite_code`, `status: 'PENDING'|'ACCEPTED'|'DECLINED'|'EXPIRED'`)
+- All class-scoped & historical records (`institutional_students`, `institutional_timetable_master`, `institutional_assignments`, `institutional_exam_papers`, `institutional_exam_marks`, `institutional_study_materials`, `institutional_attendance_records`, `institutional_fee_receipts`, `institutional_fee_structures`) include `class_id UUID REFERENCES institutional_classes(id)`.
+
+### 9.2 Atomic PostgreSQL RPCs
+- `send_class_invitations(p_institution_id uuid, p_class_id uuid, p_invitees jsonb, p_invited_by uuid)` — Batch-invites students and faculty to a class and generates 8-char `invite_code`s.
+- `respond_to_class_invitation(p_invitation_id uuid, p_user_id uuid, p_action 'ACCEPTED'|'DECLINED')` — Atomically archives prior year enrollment, binds the student/faculty to `class_id`, initializes fee dues from `institutional_fee_structures`, and syncs homeroom/subject duties.
+- `join_class_by_invite_code(p_invite_code text, p_user_id uuid)` — Looks up a `PENDING` invite code for the authenticated user and calls `respond_to_class_invitation`.
+- `record_fee_payment_atomic(...)` — Locks student row (`FOR UPDATE`), inserts `institutional_fee_receipts`, and updates `institutional_students` + active enrollment fee balances in one ACID transaction.
+- `get_student_complete_bundle(p_student_id uuid, p_institution_id uuid)` — Single-go JSON bundle scoped by student UUID + active enrollment `class_id`.
+- `get_faculty_complete_bundle(p_staff_id uuid, p_institution_id uuid)` — Single-go JSON bundle scoped by staff UUID (`homeroom`, `assigned_classes`, `roster_students`, `timetable`, `payslips`, `exam_duties`, `assignments`, `leaves`, `homeroom_pending_leaves`, `notices`, `pending_invitations`).
+
