@@ -66,10 +66,13 @@ class AssignmentRepository {
   private assignmentsCache: AssignmentItem[] | null = null;
   private submissionsCache: StudentSubmission[] | null = null;
 
-  async getAssignments(): Promise<AssignmentItem[]> {
-    // Attempt loading live institutional assignments from Supabase
+  async getAssignments(institutionId?: string): Promise<AssignmentItem[]> {
+    // Attempt loading live institutional assignments from Supabase scoped by institutionId
     try {
-      const dbItems = await supabaseDataService.getAssignments();
+      const dbItems = await supabaseDataService.getAssignments(
+        undefined,
+        institutionId
+      );
       if (dbItems) {
         const mapped: AssignmentItem[] = dbItems.map((db) => ({
           id: db.id,

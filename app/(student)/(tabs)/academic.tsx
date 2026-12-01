@@ -120,8 +120,9 @@ export default function StudentAcademicScreen() {
   const hasActiveClass = Boolean(studentGrade && studentSection);
 
   const assignmentsQuery = useQuery({
-    queryKey: ['student-assignments', studentGrade, studentSection],
-    queryFn: () => studentService.getAssignments(studentGrade, studentSection),
+    queryKey: ['student-assignments', studentGrade, studentSection, user?.tenantId],
+    queryFn: () =>
+      studentService.getAssignments(studentGrade, studentSection, user?.tenantId),
     enabled: Boolean(user?.userId && hasActiveClass),
   });
 

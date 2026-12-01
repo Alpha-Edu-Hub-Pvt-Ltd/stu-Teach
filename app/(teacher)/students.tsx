@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 export default function TeacherStudentsScreen() {
@@ -75,8 +76,23 @@ export default function TeacherStudentsScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboard = dashboardQuery.data;
-  const students = dashboard?.students ?? [];
+  const bundle = facultyBundleQuery.data;
+  const students = useMemo(() => {
+    if (bundle?.roster_students && bundle.roster_students.length > 0) {
+      return bundle.roster_students as unknown as NonNullable<
+        typeof dashboard
+      >['students'];
+    }
+    return dashboard?.students ?? [];
+  }, [bundle, dashboard]);
 
   const q = (searchQuery || '').trim().toLowerCase();
   const filteredStudents = students.filter(

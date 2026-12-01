@@ -77,8 +77,8 @@ export default function AssignmentResultReportScreen() {
   });
 
   const assignmentsQuery = useQuery({
-    queryKey: ['teacher-assignments', user?.userId],
-    queryFn: () => teacherService.getAssignments(user?.userId),
+    queryKey: ['teacher-assignments', user?.userId, user?.tenantId],
+    queryFn: () => teacherService.getAssignments(user?.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 

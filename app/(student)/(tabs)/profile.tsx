@@ -41,6 +41,7 @@ import {
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
 import { authService, studentService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -85,6 +86,13 @@ export default function StudentProfileScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const { data: studentBundle } = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const { data: timetable } = useQuery({
     queryKey: ['student-timetable'],
     queryFn: () => studentService.getTimetable(),
@@ -104,17 +112,34 @@ export default function StudentProfileScreen() {
   const initialLetter = displayName.charAt(0).toUpperCase() || 'S';
 
   const studentCode = student?.student_code || 'Not assigned yet';
-  const classGrade = student?.class_grade || '';
-  const section = student?.section || '';
+  const classGrade = studentBundle?.homeroom?.class_grade || student?.class_grade || '';
+  const section = studentBundle?.homeroom?.section || student?.section || '';
   const rollNo = student?.roll_number || 'Not assigned yet';
   const campusName =
-    student?.institution_name || user?.tenantId || 'Not assigned yet';
-  const academicYear = timetable?.academicYear ? `AY ${timetable.academicYear}` : '—';
+    student?.institution_name ||
+    studentBundle?.institution?.name ||
+    user?.institutionName ||
+    'Not assigned yet';
+  const academicYear = studentBundle?.homeroom?.academic_year
+    ? `AY ${studentBundle.homeroom.academic_year}`
+    : timetable?.academicYear
+      ? `AY ${timetable.academicYear}`
+      : '—';
 
-  // Extract unique subject faculty from the backend timetable
+  // Extract unique subject faculty from Supabase timetable first, falling back to Express timetable
   const subjectFacultyList: { subject: string; teacher: string }[] = [];
-  if (timetable?.schedule) {
-    const seenSubjects = new Set<string>();
+  const seenSubjects = new Set<string>();
+  if (studentBundle?.timetable && studentBundle.timetable.length > 0) {
+    studentBundle.timetable.forEach((slot) => {
+      if (slot.subject && !slot.is_break && !seenSubjects.has(slot.subject)) {
+        seenSubjects.add(slot.subject);
+        subjectFacultyList.push({
+          subject: slot.subject,
+          teacher: slot.teacher_name?.trim() || 'Not assigned yet',
+        });
+      }
+    });
+  } else if (timetable?.schedule) {
     Object.values(timetable.schedule).forEach((daySchedule) => {
       Object.values(daySchedule).forEach((slotList) => {
         slotList.forEach((slot) => {
@@ -130,12 +155,12 @@ export default function StudentProfileScreen() {
     });
   }
 
-  // Derive homeroom teacher from backend timetable or fallback to 'Not assigned yet'
   const homeroomTeacher =
-    subjectFacultyList.length > 0 &&
+    studentBundle?.homeroom?.homeroom_teacher_name ||
+    (subjectFacultyList.length > 0 &&
     subjectFacultyList[0].teacher !== 'Not assigned yet'
       ? subjectFacultyList[0].teacher
-      : 'Not assigned yet';
+      : 'Not assigned yet');
 
   const handleChangePasswordSubmit = async () => {
     setPasswordError(null);

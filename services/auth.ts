@@ -108,7 +108,11 @@ export const studentService = {
     return res.data;
   },
 
-  async getAssignments(classGrade?: string, section?: string): Promise<AssignmentItem[]> {
+  async getAssignments(
+    classGrade?: string,
+    section?: string,
+    institutionId?: string
+  ): Promise<AssignmentItem[]> {
     try {
       const queryParams = new URLSearchParams();
       if (classGrade) queryParams.append('class_grade', classGrade);
@@ -124,7 +128,7 @@ export const studentService = {
     } catch {
       // Backend route pending or offline fallback
     }
-    const all = await assignmentRepo.getAssignments();
+    const all = await assignmentRepo.getAssignments(institutionId);
     if (!classGrade) return all;
     return all.filter((a) => {
       const matchGrade = !classGrade || a.classGrade.toLowerCase() === classGrade.toLowerCase();
@@ -245,7 +249,10 @@ export const teacherService = {
     return res.data;
   },
 
-  async getAssignments(teacherId?: string): Promise<AssignmentItem[]> {
+  async getAssignments(
+    teacherId?: string,
+    institutionId?: string
+  ): Promise<AssignmentItem[]> {
     try {
       if (teacherId) {
         const res = await apiClient.get<
@@ -261,7 +268,7 @@ export const teacherService = {
     } catch {
       // Backend pending or offline fallback
     }
-    return assignmentRepo.getAssignments();
+    return assignmentRepo.getAssignments(institutionId);
   },
 
   async createAssignment(

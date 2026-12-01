@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +28,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import {
+  parseClassGradeSection,
+  supabaseDataService,
+} from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 export default function TeacherMaterialsScreen() {
@@ -86,6 +90,13 @@ export default function TeacherMaterialsScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const materialsQuery = useQuery({
     queryKey: ['teacher-materials', user?.userId],
     queryFn: () => teacherService.getMaterials({ staff_id: user?.userId }),
@@ -115,7 +126,26 @@ export default function TeacherMaterialsScreen() {
   });
 
   const dashboard = dashboardQuery.data;
-  const classes = dashboard?.classes ?? [];
+  const bundle = facultyBundleQuery.data;
+  const classes = useMemo(() => {
+    const base = dashboard?.classes ?? [];
+    const bundleClasses = bundle?.assigned_classes ?? [];
+    if (bundleClasses.length === 0) return base;
+    const merged = [...base];
+    for (const bc of bundleClasses) {
+      const label = bc.class_label || `${bc.class_grade}-${bc.section}`;
+      if (!merged.some((m) => (m.name || '').toLowerCase() === label.toLowerCase())) {
+        merged.push({
+          name: label,
+          class_grade: bc.class_grade,
+          section: bc.section,
+          subject: bc.subjects?.[0] || 'General',
+          studentCount: 0,
+        });
+      }
+    }
+    return merged;
+  }, [bundle, dashboard]);
   const materials = materialsQuery.data ?? [];
 
   const handleUpload = () => {
@@ -124,12 +154,28 @@ export default function TeacherMaterialsScreen() {
       return;
     }
 
+    const parsedFallback = parseClassGradeSection(materialClass || classes[0]?.name);
+    const resolvedGrade =
+      (materialClass ? parsedFallback.classGrade || materialClass.trim() : '') ||
+      classes[0]?.class_grade ||
+      parsedFallback.classGrade;
+    const resolvedSection =
+      materialSection.trim() ||
+      parsedFallback.section ||
+      classes[0]?.section ||
+      '';
+
+    if (!resolvedGrade) {
+      Alert.alert('Class Required', 'Please select a target class for this material.');
+      return;
+    }
+
     uploadMaterialMutation.mutate({
       title: materialTitle.trim(),
       description: materialDescription.trim() || undefined,
-      subject: materialSubject.trim() || classes[0]?.subject || '—',
-      classGrade: materialClass.trim() || classes[0]?.name?.split(' ')?.[0] || '—',
-      section: materialSection.trim() || classes[0]?.section || '—',
+      subject: materialSubject.trim() || classes[0]?.subject || 'General',
+      classGrade: resolvedGrade,
+      section: resolvedSection,
       staff_id: user?.userId || '',
       fileUrl:
         'https://storage.institution.edu/courseware/' +
@@ -374,8 +420,10 @@ export default function TeacherMaterialsScreen() {
                       <TouchableOpacity
                         key={`${cls.name}-${idx}`}
                         onPress={() => {
-                          setMaterialClass(cls.name);
-                          setMaterialSection(cls.section || 'A');
+                          setMaterialClass(cls.class_grade || cls.name);
+                          setMaterialSection(
+                            cls.section || parseClassGradeSection(cls.name).section
+                          );
                           if (!materialSubject) setMaterialSubject(cls.subject);
                         }}
                         style={[

@@ -40,7 +40,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
-import { supabaseDataService } from '@/services/supabase';
+import {
+  parseClassGradeSection,
+  supabaseDataService,
+} from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import {
   AssignmentType,
@@ -115,8 +118,8 @@ export default function TeacherAssignmentsScreen() {
   });
 
   const assignmentsQuery = useQuery({
-    queryKey: ['teacher-assignments', user?.userId],
-    queryFn: () => teacherService.getAssignments(user?.userId),
+    queryKey: ['teacher-assignments', user?.userId, user?.tenantId],
+    queryFn: () => teacherService.getAssignments(user?.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 
@@ -267,8 +270,14 @@ export default function TeacherAssignmentsScreen() {
   // Submit manual assignment
   const handlePublishAssignment = () => {
     const targetClassObj = teacherClasses.find((c) => c.name === activeClassTarget) || teacherClasses[0];
-    const grade = targetClassObj?.class_grade || targetClassObj?.name?.split('-')?.[0]?.trim() || 'Class 10';
-    const section = targetClassObj?.section || targetClassObj?.name?.split('-')?.[1]?.trim() || 'A';
+    const parsedTarget = parseClassGradeSection(targetClassObj?.name || activeClassTarget);
+    const grade = targetClassObj?.class_grade || parsedTarget.classGrade;
+    const section = targetClassObj?.section || parsedTarget.section;
+
+    if (!grade || !section) {
+      Alert.alert('Class Required', 'Please select an assigned class before publishing.');
+      return;
+    }
 
     const calculatedMarks =
       taskType === 'ONLINE_TEST'
@@ -327,8 +336,15 @@ export default function TeacherAssignmentsScreen() {
 
   const handlePublishAiTest = () => {
     const targetClassObj = teacherClasses.find((c) => c.name === activeAiClassTarget) || teacherClasses[0];
-    const grade = targetClassObj?.class_grade || targetClassObj?.name?.split('-')?.[0]?.trim() || 'Class 10';
-    const section = targetClassObj?.section || targetClassObj?.name?.split('-')?.[1]?.trim() || 'A';
+    const parsedTarget = parseClassGradeSection(targetClassObj?.name || activeAiClassTarget);
+    const grade = targetClassObj?.class_grade || parsedTarget.classGrade;
+    const section = targetClassObj?.section || parsedTarget.section;
+
+    if (!grade || !section) {
+      Alert.alert('Class Required', 'Please select an assigned class before publishing.');
+      return;
+    }
+
     const totalMarks = aiGeneratedQuestions.reduce((acc, q) => acc + q.marks, 0);
 
     createAssignmentMutation.mutate({
