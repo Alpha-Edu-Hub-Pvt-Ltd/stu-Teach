@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
   LayoutAnimation,
@@ -25,8 +24,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  CreditCard,
-  Download,
   Eye,
   EyeOff,
   FileText,
@@ -37,7 +34,6 @@ import {
   Mail,
   MapPin,
   Phone,
-  Receipt,
   Settings,
   ShieldCheck,
   User,
@@ -65,7 +61,7 @@ export default function StudentProfileScreen() {
   const user = useAuthStore((s) => s.user);
   const { logout, isLoggingOut } = useLogout();
 
-  // Expanded pill: 'bio' | 'faculty' | 'campus' | 'fee' | 'security' | null
+  // Expanded pill: 'bio' | 'faculty' | 'campus' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>(null);
 
   // Notification preference toggles
@@ -141,20 +137,6 @@ export default function StudentProfileScreen() {
       ? subjectFacultyList[0].teacher
       : 'Not assigned yet';
 
-  // Fee calculation from backend values
-  const totalTermFee =
-    (student?.fee_amount_paid ?? 0) + (student?.fee_amount_due ?? 0);
-  const totalFeeDisplay =
-    totalTermFee > 0 ? `₹${totalTermFee.toLocaleString()}` : 'Not assigned yet';
-  const feePaidDisplay =
-    student?.fee_amount_paid !== undefined
-      ? `₹${student.fee_amount_paid.toLocaleString()}`
-      : '₹0';
-  const feeDueDisplay =
-    student?.fee_amount_due !== undefined
-      ? `₹${student.fee_amount_due.toLocaleString()}`
-      : '₹0';
-
   const handleChangePasswordSubmit = async () => {
     setPasswordError(null);
     setPasswordSuccess(null);
@@ -203,13 +185,6 @@ export default function StudentProfileScreen() {
     } finally {
       setIsChangingPassword(false);
     }
-  };
-
-  const handleDownloadReceipt = (receiptNo: string) => {
-    Alert.alert(
-      'Fee Receipt Downloaded',
-      `Official receipt ${receiptNo} for ${studentCode} has been saved to your downloads.`
-    );
   };
 
   return (
@@ -519,132 +494,7 @@ export default function StudentProfileScreen() {
               )}
             </View>
 
-            {/* PILL 4: Fee & Invoices */}
-            <View
-              style={[
-                styles.pillCard,
-                expandedPill === 'fee' && styles.pillCardExpanded,
-              ]}
-            >
-              <Pressable
-                onPress={() => togglePill('fee')}
-                style={styles.pillHeader}
-                accessibilityRole="button"
-                accessibilityLabel="Fee & Invoices"
-              >
-                <View style={styles.iconCircle}>
-                  <CreditCard size={22} color="#0066FF" strokeWidth={2.2} />
-                </View>
-                <View style={styles.pillTextColumn}>
-                  <Text style={styles.pillTitle}>Fee & Invoices</Text>
-                  <Text style={styles.pillSubtitle}>
-                    Paid status, term ledger & receipts
-                  </Text>
-                </View>
-                <View style={styles.chevronBox}>
-                  {expandedPill === 'fee' ? (
-                    <ChevronDown size={20} color="#0066FF" strokeWidth={2.2} />
-                  ) : (
-                    <ChevronRight size={20} color="#CBD5E1" strokeWidth={2.2} />
-                  )}
-                </View>
-              </Pressable>
-
-              {expandedPill === 'fee' && (
-                <View style={styles.pillBody}>
-                  {/* Fee Summary Cards */}
-                  <View style={styles.feeSummaryBox}>
-                    <View style={styles.feeSummaryRow}>
-                      <Text style={styles.feeSummaryTitle}>Academic Fee Status</Text>
-                      <View
-                        style={[
-                          styles.statusTag,
-                          student?.fee_status === 'Paid'
-                            ? styles.statusPaid
-                            : styles.statusDue,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.statusTagText,
-                            student?.fee_status === 'Paid'
-                              ? styles.statusPaidText
-                              : styles.statusDueText,
-                          ]}
-                        >
-                          {student?.fee_status || '—'}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={styles.feeMetricsRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.miniLabel}>TOTAL TERM FEE</Text>
-                        <Text style={styles.metricVal}>{totalFeeDisplay}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.miniLabel}>AMOUNT PAID</Text>
-                        <Text style={[styles.metricVal, { color: '#059669' }]}>
-                          {feePaidDisplay}
-                        </Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.miniLabel}>BALANCE DUE</Text>
-                        <Text
-                          style={[
-                            styles.metricVal,
-                            {
-                              color:
-                                (student?.fee_amount_due ?? 0) > 0
-                                  ? '#DC2626'
-                                  : '#64748B',
-                            },
-                          ]}
-                        >
-                          {feeDueDisplay}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Payment History & Downloadable Receipts from Backend */}
-                  <Text style={styles.sectionHeader}>Payment History & Receipts</Text>
-                  {student?.fee_history && student.fee_history.length > 0 ? (
-                    <View style={styles.receiptsList}>
-                      {student.fee_history.map((receipt) => (
-                        <View key={receipt.receiptNo} style={styles.receiptItem}>
-                          <View style={styles.receiptIcon}>
-                            <Receipt size={18} color="#0066FF" />
-                          </View>
-                          <View style={{ flex: 1, marginHorizontal: 10 }}>
-                            <Text style={styles.receiptNo}>{receipt.receiptNo}</Text>
-                            <Text style={styles.receiptTerm}>{receipt.term}</Text>
-                            <Text style={styles.receiptDate}>
-                              {receipt.date} • ₹{receipt.amount.toLocaleString()}
-                            </Text>
-                          </View>
-                          <Pressable
-                            onPress={() => handleDownloadReceipt(receipt.receiptNo)}
-                            style={styles.downloadBtn}
-                            accessibilityLabel="Download receipt"
-                          >
-                            <Download size={15} color="#0066FF" />
-                          </Pressable>
-                        </View>
-                      ))}
-                    </View>
-                  ) : (
-                    <View style={styles.emptyCardBox}>
-                      <Receipt size={22} color="#94A3B8" />
-                      <Text style={[styles.emptyCardText, { marginTop: 6 }]}>
-                        No fee transaction receipts recorded in system yet.
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-
-            {/* PILL 5: Account & Security */}
+            {/* PILL 4: Account & Security */}
             <View
               style={[
                 styles.pillCard,

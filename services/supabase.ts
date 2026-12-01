@@ -74,9 +74,14 @@ export interface FeeStructureRecord {
 }
 
 export interface StudentFeeOverview {
+  student_id?: string;
+  institution_id?: string;
   student_code: string;
   student_name: string;
+  student_email?: string;
+  student_phone?: string;
   class_grade: string;
+  section?: string;
   fee_status: 'paid' | 'due' | 'partial';
   total_annual_fee: number;
   amount_paid: number;
@@ -232,9 +237,15 @@ export const supabaseDataService = {
       // 1. Fetch student record
       const students = await supabaseFetch<
         {
+          id: string;
+          institution_id?: string;
           student_code: string;
           full_name: string;
+          student_email?: string;
+          parent_phone?: string;
+          emergency_contact?: string;
           class_grade: string;
+          section?: string;
           fee_status: 'paid' | 'due' | 'partial';
           fee_amount_paid: number;
           fee_amount_due: number;
@@ -268,9 +279,14 @@ export const supabaseDataService = {
       const totalAnnual = structure?.total_annual_fee ?? amountPaid + amountDue;
 
       return {
+        student_id: student?.id,
+        institution_id: student?.institution_id,
         student_code: studentCode,
         student_name: student?.full_name || 'Student',
+        student_email: student?.student_email,
+        student_phone: student?.parent_phone || student?.emergency_contact,
         class_grade: grade,
+        section: student?.section,
         fee_status: student?.fee_status || (amountDue <= 0 ? 'paid' : 'due'),
         total_annual_fee: totalAnnual,
         amount_paid: amountPaid,
@@ -627,5 +643,90 @@ export const supabaseDataService = {
       console.warn('Error grading submission in Supabase:', err);
       return null;
     }
+  },
+
+  /**
+   * Record a completed Razorpay fee payment into Supabase:
+   * - Inserts official receipt into institutional_fee_receipts
+   * - Updates fee_amount_paid, fee_amount_due, and fee_status on institutional_students
+   */
+  async recordStudentFeePayment(payload: {
+    student_code: string;
+    student_id?: string;
+    institution_id?: string;
+    amount_paid: number;
+    payment_mode?: string;
+    transaction_id: string;
+    title?: string;
+    term?: string;
+    breakdown?: Record<string, number>;
+  }): Promise<{
+    receipt: FeeReceiptRecord;
+    fee_amount_paid: number;
+    fee_amount_due: number;
+    fee_status: 'paid' | 'partial' | 'due';
+  }> {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const yearStr = todayStr.slice(0, 4);
+    const receiptNo = `REC-${yearStr}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    // 1. Fetch current student ledger values
+    const students = await supabaseFetch<
+      {
+        id: string;
+        institution_id?: string;
+        fee_amount_paid?: number;
+        fee_amount_due?: number;
+      }[]
+    >(`institutional_students?student_code=eq.${encodeURIComponent(payload.student_code)}&limit=1`);
+
+    const studentRow = students[0];
+    const currentPaid = Number(studentRow?.fee_amount_paid ?? 0);
+    const currentDue = Number(studentRow?.fee_amount_due ?? 0);
+    const paidNow = Number(payload.amount_paid);
+
+    const newPaid = Math.round((currentPaid + paidNow) * 100) / 100;
+    const newDue = Math.max(0, Math.round((currentDue - paidNow) * 100) / 100);
+    const newStatus: 'paid' | 'partial' | 'due' = newDue <= 0 ? 'paid' : 'partial';
+
+    // 2. Insert receipt into institutional_fee_receipts
+    const insertedReceipts = await supabaseFetch<FeeReceiptRecord[]>('institutional_fee_receipts', {
+      method: 'POST',
+      body: {
+        institution_id: payload.institution_id || studentRow?.institution_id || null,
+        student_id: payload.student_id || studentRow?.id || null,
+        student_code: payload.student_code,
+        receipt_number: receiptNo,
+        title: payload.title || 'Academic Fee Payment (Razorpay)',
+        term: payload.term || `Installment ${todayStr}`,
+        payment_date: todayStr,
+        payment_mode: payload.payment_mode || 'Razorpay Gateway',
+        transaction_id: payload.transaction_id,
+        amount_paid: paidNow,
+        payment_status: 'PAID',
+        breakdown: payload.breakdown || { 'Institutional Fee Payment': paidNow },
+      },
+    });
+
+    // 3. Update institutional_students totals and status
+    await supabaseFetch(
+      `institutional_students?student_code=eq.${encodeURIComponent(payload.student_code)}`,
+      {
+        method: 'PATCH',
+        body: {
+          fee_amount_paid: newPaid,
+          fee_amount_due: newDue,
+          fee_status: newStatus,
+          updated_at: new Date().toISOString(),
+        },
+      }
+    );
+
+    return {
+      receipt: insertedReceipts[0],
+      fee_amount_paid: newPaid,
+      fee_amount_due: newDue,
+      fee_status: newStatus,
+    };
   },
 };
