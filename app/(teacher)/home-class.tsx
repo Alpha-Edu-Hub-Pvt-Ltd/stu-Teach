@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   BackHandler,
   Pressable,
@@ -13,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
@@ -110,8 +111,10 @@ const RollCallRow = React.memo(function RollCallRow({
 export default function TeacherHomeClassScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
 
   const [step, setStep] = useState<1 | 2>(1);
+  const [isSaving, setIsSaving] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<
     Record<string, 'present' | 'absent' | 'late'>
   >({});
@@ -196,34 +199,43 @@ export default function TeacherHomeClassScreen() {
     });
   }, [attendanceRecords, students]);
 
-  const handleFinalSave = () => {
-    // Sync marked attendance directly into Supabase institutional_attendance_records
-    const todayStr = new Date().toISOString().split('T')[0];
-    const entries = students.map((s) => {
-      const st = attendanceRecords[s.id];
-      const isAbs = st === 'absent';
-      return {
-        student_code: s.student_code,
-        date: todayStr,
-        status: (isAbs ? 'ABSENT' : 'PRESENT') as 'PRESENT' | 'ABSENT',
-        remarks: isAbs ? 'Absent marked by homeroom teacher' : 'Present - On time',
-      };
-    });
-    void supabaseDataService.saveHomeroomAttendance(entries);
+  const handleFinalSave = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const entries = students.map((s) => {
+        const st = attendanceRecords[s.id];
+        const isAbs = st === 'absent';
+        const customRemark = absenceRemarks[s.id]?.trim();
+        return {
+          student_code: s.student_code,
+          date: todayStr,
+          status: (isAbs ? 'ABSENT' : 'PRESENT') as 'PRESENT' | 'ABSENT',
+          remarks: customRemark || (st === 'late' ? 'Late arrival' : ''),
+        };
+      });
+      await supabaseDataService.saveHomeroomAttendance(entries);
+      void queryClient.invalidateQueries({ queryKey: ['student-attendance'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-profile'] });
 
-    Alert.alert(
-      'Homeroom Attendance Saved',
-      `Daily attendance for ${homeroom} officially synchronized.\nPresent: ${presentCount} • Absent: ${absentCount} • Late: ${lateCount}`,
-      [
-        {
-          text: 'Done',
-          onPress: () => {
-            setStep(1);
-            router.replace('/(teacher)/(tabs)/home');
+      Alert.alert(
+        'Homeroom Attendance Saved',
+        `Daily attendance for ${homeroom} officially synchronized.\nPresent: ${presentCount} • Absent: ${absentCount} • Late: ${lateCount}`,
+        [
+          {
+            text: 'Done',
+            onPress: () => {
+              setStep(1);
+              router.replace('/(teacher)/(tabs)/home');
+            },
           },
-        },
-      ]
-    );
+        ]
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -261,11 +273,16 @@ export default function TeacherHomeClassScreen() {
         ) : (
           <TouchableOpacity
             onPress={handleFinalSave}
-            style={styles.saveBtn}
+            disabled={isSaving}
+            style={[styles.saveBtn, isSaving && { opacity: 0.75 }]}
             activeOpacity={0.85}
           >
-            <Check size={14} color="#FFFFFF" strokeWidth={3} />
-            <Text style={styles.saveBtnText}>Save</Text>
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Check size={14} color="#FFFFFF" strokeWidth={3} />
+            )}
+            <Text style={styles.saveBtnText}>{isSaving ? 'Saving...' : 'Save'}</Text>
           </TouchableOpacity>
         )}
       </View>

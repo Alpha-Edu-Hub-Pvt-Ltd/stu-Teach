@@ -177,14 +177,48 @@ export default function AttendanceScreen() {
               <View>
                 <Text style={styles.heroLabel}>OVERALL ATTENDANCE</Text>
                 <View style={styles.percentageRow}>
-                  <Text style={styles.percentageText}>{percentage}%</Text>
-                  <View style={styles.badgeGood}>
-                    <TrendingUp size={14} color="#059669" strokeWidth={2.5} />
-                    <Text style={styles.badgeGoodText}>Compliant</Text>
+                  <Text style={styles.percentageText}>
+                    {totalWorking > 0 ? `${percentage}%` : '--'}
+                  </Text>
+                  <View
+                    style={[
+                      styles.badgeGood,
+                      totalWorking === 0
+                        ? { backgroundColor: '#F1F5F9' }
+                        : percentage < 75
+                        ? { backgroundColor: '#FEF2F2' }
+                        : null,
+                    ]}
+                  >
+                    <TrendingUp
+                      size={14}
+                      color={
+                        totalWorking === 0 ? '#64748B' : percentage >= 75 ? '#059669' : '#DC2626'
+                      }
+                      strokeWidth={2.5}
+                    />
+                    <Text
+                      style={[
+                        styles.badgeGoodText,
+                        totalWorking === 0
+                          ? { color: '#64748B' }
+                          : percentage < 75
+                          ? { color: '#DC2626' }
+                          : null,
+                      ]}
+                    >
+                      {totalWorking === 0
+                        ? 'No Records Yet'
+                        : percentage >= 75
+                        ? 'Compliant'
+                        : 'Below 75%'}
+                    </Text>
                   </View>
                 </View>
                 <Text style={styles.heroNote}>
-                  Minimum requirement: 75% for board examination eligibility
+                  {totalWorking > 0
+                    ? 'Minimum requirement: 75% for board examination eligibility'
+                    : 'Attendance metrics appear once marked by your homeroom teacher'}
                 </Text>
               </View>
 
@@ -192,10 +226,22 @@ export default function AttendanceScreen() {
                 <View
                   style={[
                     styles.radialOuter,
-                    { borderColor: percentage >= 75 ? '#10B981' : '#EF4444' },
+                    {
+                      borderColor:
+                        totalWorking === 0
+                          ? '#CBD5E1'
+                          : percentage >= 75
+                          ? '#10B981'
+                          : '#EF4444',
+                    },
                   ]}
                 >
-                  <ShieldCheck size={26} color={percentage >= 75 ? '#059669' : '#DC2626'} />
+                  <ShieldCheck
+                    size={26}
+                    color={
+                      totalWorking === 0 ? '#64748B' : percentage >= 75 ? '#059669' : '#DC2626'
+                    }
+                  />
                 </View>
               </View>
             </View>
@@ -411,8 +457,23 @@ export default function AttendanceScreen() {
 
         {/* Recent Daily Logs List */}
         <View style={styles.listSection}>
-          <Text style={styles.listSectionTitle}>Chronological Logs</Text>
-          {records.slice(0, 15).map((r) => {
+          <Text style={styles.listSectionTitle}>Daily Attendance Logs</Text>
+          {records.length === 0 ? (
+            <View style={styles.logItemCard}>
+              <View style={styles.logLeft}>
+                <View style={[styles.logIconWrap, { backgroundColor: '#F1F5F9' }]}>
+                  <CalendarIcon size={18} color="#64748B" strokeWidth={2.2} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.logDateText}>No Attendance Logs Yet</Text>
+                  <Text style={styles.logRemarksText}>
+                    Daily present/absent logs will appear here once recorded by faculty.
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : (
+            records.slice(0, 15).map((r) => {
             const isPres = r.status === 'PRESENT';
             const isAbs = r.status === 'ABSENT';
 
@@ -435,7 +496,7 @@ export default function AttendanceScreen() {
                   <View>
                     <Text style={styles.logDateText}>{r.date}</Text>
                     <Text style={styles.logRemarksText}>
-                      {r.remarks || (isPres ? 'Regular Class Attendance' : 'Absent without note')}
+                      {r.remarks || (isPres ? 'Present' : 'Absent')}
                     </Text>
                   </View>
                 </View>
@@ -459,7 +520,8 @@ export default function AttendanceScreen() {
                 </View>
               </View>
             );
-          })}
+          })
+          )}
         </View>
       </ScrollView>
     </View>

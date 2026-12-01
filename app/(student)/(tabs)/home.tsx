@@ -200,20 +200,29 @@ export default function StudentHomeScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const student = profileQuery.data;
+
+  const attendanceQuery = useQuery({
+    queryKey: ['student-attendance', student?.student_code],
+    queryFn: () => studentService.getAttendance(student!.student_code),
+    enabled: Boolean(student?.student_code),
+  });
+
   const noticesQuery = useQuery({
     queryKey: ['campus-notices'],
     queryFn: () => studentService.getNotices(),
     enabled: Boolean(user?.userId),
   });
 
-  const isRefreshing = profileQuery.isRefetching || noticesQuery.isRefetching;
+  const isRefreshing =
+    profileQuery.isRefetching || noticesQuery.isRefetching || attendanceQuery.isRefetching;
 
   const onRefresh = () => {
     void profileQuery.refetch();
+    void attendanceQuery.refetch();
     void noticesQuery.refetch();
   };
 
-  const student = profileQuery.data;
   const notices = noticesQuery.data ?? [];
 
   const rawCampusName = student?.institution_name || 'Alpha Edu Hub';
@@ -229,9 +238,13 @@ export default function StudentHomeScreen() {
     ? `${student.class_grade} - Section ${student.section}`
     : student?.class_grade || '—';
 
-  const attendanceValue = student?.attendance_percentage
-    ? `${student.attendance_percentage}%`
-    : '--';
+  const liveAttendanceSummary = attendanceQuery.data;
+  const attendanceValue =
+    liveAttendanceSummary && liveAttendanceSummary.totalWorkingDays > 0
+      ? `${liveAttendanceSummary.attendancePercentage}%`
+      : student?.attendance_percentage !== null && student?.attendance_percentage !== undefined
+      ? `${student.attendance_percentage}%`
+      : '--';
   const pendingTasksCount = student?.remarks?.length ?? 0;
   const feeStatusLabel = formatFeeStatus(student?.fee_status);
 

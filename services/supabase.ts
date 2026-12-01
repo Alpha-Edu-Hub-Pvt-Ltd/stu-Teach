@@ -342,7 +342,8 @@ export const supabaseDataService = {
   },
 
   /**
-   * Save homeroom daily attendance marked by faculty into Supabase.
+   * Save homeroom daily attendance marked by faculty into Supabase
+   * and update each student's live attendance_percentage.
    */
   async saveHomeroomAttendance(
     entries: {
@@ -354,7 +355,8 @@ export const supabaseDataService = {
   ): Promise<void> {
     try {
       for (const entry of entries) {
-        await supabaseFetch('institutional_attendance_records', {
+        if (!entry.student_code) continue;
+        await supabaseFetch('institutional_attendance_records?on_conflict=student_code,date', {
           method: 'POST',
           headers: {
             Prefer: 'resolution=merge-duplicates,return=representation',
@@ -364,9 +366,21 @@ export const supabaseDataService = {
             date: entry.date,
             status: entry.status,
             session: 'FULL_DAY',
-            remarks: entry.remarks || (entry.status === 'PRESENT' ? 'Present - On time' : 'Absent - Homeroom Roll Call'),
+            remarks: entry.remarks || '',
           },
         });
+
+        // Recalculate and update live attendance_percentage on institutional_students
+        const summary = await this.getStudentAttendance(entry.student_code);
+        if (summary.totalWorkingDays > 0) {
+          await supabaseFetch(
+            `institutional_students?student_code=eq.${encodeURIComponent(entry.student_code)}`,
+            {
+              method: 'PATCH',
+              body: { attendance_percentage: summary.attendancePercentage },
+            }
+          ).catch(() => {});
+        }
       }
     } catch (err) {
       console.warn('Error saving homeroom attendance to Supabase:', err);
