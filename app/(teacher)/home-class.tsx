@@ -141,10 +141,23 @@ export default function TeacherHomeClassScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const homeroomClassQuery = useQuery({
+    queryKey: ['teacher-canonical-homeroom', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getHomeroomByTeacher(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboard = dashboardQuery.data;
   const resolvedInstitutionId =
-    user?.tenantId || staffQuery.data?.institution_id || '';
+    user?.tenantId ||
+    homeroomClassQuery.data?.institution_id ||
+    staffQuery.data?.institution_id ||
+    '';
   const rawHomeroom =
+    (homeroomClassQuery.data
+      ? `${homeroomClassQuery.data.class_grade}-${homeroomClassQuery.data.section}`
+      : '') ||
     dashboard?.assignedHomeroom ||
     dashboard?.teacher?.academic_duties?.homeroomClass ||
     staffQuery.data?.academic_duties?.homeroomClass ||
@@ -356,7 +369,10 @@ export default function TeacherHomeClassScreen() {
         }
       >
         {/* ================= HOMEROOM GUARD ================= */}
-        {!hasHomeroom && !dashboardQuery.isLoading && !staffQuery.isLoading ? (
+        {!hasHomeroom &&
+        !dashboardQuery.isLoading &&
+        !staffQuery.isLoading &&
+        !homeroomClassQuery.isLoading ? (
           <View style={styles.restrictedCard}>
             <View style={styles.restrictedIconBox}>
               <ShieldCheck size={28} color="#D97706" />

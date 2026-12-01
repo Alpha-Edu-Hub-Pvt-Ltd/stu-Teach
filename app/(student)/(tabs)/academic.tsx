@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import {
   AssignmentItem,
@@ -98,6 +99,13 @@ export default function StudentAcademicScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const studentBundleQuery = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const timetableQuery = useQuery({
     queryKey: ['timetable'],
     queryFn: () => studentService.getTimetable(),
@@ -119,7 +127,26 @@ export default function StudentAcademicScreen() {
     enabled: Boolean(user?.userId),
   });
 
-  const schedule = timetableQuery.data?.schedule ?? {};
+  const schedule = useMemo(() => {
+    const dbRows = studentBundleQuery.data?.timetable ?? [];
+    if (dbRows.length > 0) {
+      const grouped: Record<string, Record<string, { period: number; time: string; subject: string; teacher: string; room: string }[]>> = {};
+      for (const row of dbRows) {
+        const clsKey = row.class_name || `${row.grade} - Section ${row.section}`;
+        if (!grouped[clsKey]) grouped[clsKey] = {};
+        if (!grouped[clsKey][row.day_of_week]) grouped[clsKey][row.day_of_week] = [];
+        grouped[clsKey][row.day_of_week].push({
+          period: row.period_number,
+          time: row.time_slot || `${row.start_time} - ${row.end_time}`,
+          subject: row.subject,
+          teacher: row.teacher_name || 'Faculty',
+          room: row.room_number || '—',
+        });
+      }
+      return grouped;
+    }
+    return timetableQuery.data?.schedule ?? {};
+  }, [studentBundleQuery.data?.timetable, timetableQuery.data?.schedule]);
   const classKeys = Object.keys(schedule);
   const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
   const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);

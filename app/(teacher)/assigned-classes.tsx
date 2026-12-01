@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BackHandler,
   Linking,
@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -42,6 +43,13 @@ export default function TeacherAssignedClassesScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
@@ -49,8 +57,34 @@ export default function TeacherAssignedClassesScreen() {
   });
 
   const dashboard = dashboardQuery.data;
-  const classes = dashboard?.classes ?? [];
-  const students = dashboard?.students ?? [];
+  const bundle = facultyBundleQuery.data;
+
+  const classes = useMemo(() => {
+    const bundleClasses = bundle?.assigned_classes;
+    const bundleRoster = bundle?.roster_students ?? [];
+    if (bundleClasses && bundleClasses.length > 0) {
+      return bundleClasses.map((c) => ({
+        name: c.class_label || `${c.class_grade}-${c.section}`,
+        class_grade: c.class_grade,
+        section: c.section,
+        subject: c.subjects?.[0] || (c.is_homeroom ? 'Homeroom' : 'General'),
+        schedule: c.is_homeroom ? 'Homeroom Class' : 'Scheduled Class',
+        studentCount: bundleRoster.filter(
+          (st) =>
+            st.class_grade?.toLowerCase() === c.class_grade?.toLowerCase() &&
+            st.section?.toUpperCase() === c.section?.toUpperCase()
+        ).length,
+      }));
+    }
+    return dashboard?.classes ?? [];
+  }, [bundle, dashboard]);
+
+  const students = useMemo(() => {
+    if (bundle?.roster_students && bundle.roster_students.length > 0) {
+      return bundle.roster_students as unknown as NonNullable<typeof dashboard>['students'];
+    }
+    return dashboard?.students ?? [];
+  }, [bundle, dashboard]);
 
   const [selectedClassIndex, setSelectedClassIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -83,6 +117,13 @@ export default function TeacherAssignedClassesScreen() {
 
   const q = (searchQuery || '').trim().toLowerCase();
   const filteredStudents = students.filter((s) => {
+    const matchesClass = activeClass
+      ? (!activeClass.class_grade ||
+          (s.class_grade || '').toLowerCase() === activeClass.class_grade.toLowerCase()) &&
+        (!activeClass.section ||
+          (s.section || '').toUpperCase() === activeClass.section.toUpperCase())
+      : true;
+    if (!matchesClass) return false;
     if (!q) return true;
     const matchesSearch =
       (s.full_name || '').toLowerCase().includes(q) ||

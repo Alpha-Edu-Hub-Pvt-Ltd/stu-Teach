@@ -237,6 +237,135 @@ export interface StudentExaminationBundle {
   upcomingPapers: ExamPaperRecord[];
 }
 
+export interface CanonicalClassRecord {
+  id: string;
+  institution_id: string;
+  class_grade: string;
+  section: string;
+  class_label?: string | null;
+  homeroom_teacher_id?: string | null;
+  homeroom_teacher_name?: string | null;
+  room_number?: string | null;
+  academic_year?: string | null;
+}
+
+export interface TimetableMasterRow {
+  id: string;
+  institution_id: string;
+  class_id?: string | null;
+  academic_year?: string;
+  status?: string;
+  class_name: string;
+  grade: string;
+  section: string;
+  room_number: string;
+  day_of_week: string;
+  period_number: number;
+  time_slot: string;
+  start_time: string;
+  end_time: string;
+  subject: string;
+  teacher_id?: string | null;
+  teacher_name: string;
+  is_break?: boolean;
+}
+
+export interface PeriodSlotRecord {
+  id: string;
+  institution_id: string;
+  slot_order: number;
+  label: string;
+  start_time: string;
+  end_time: string;
+  is_break?: boolean;
+  break_name?: string | null;
+}
+
+export interface SalarySlipDbRecord {
+  id: string;
+  institution_id: string;
+  staff_id: string;
+  billing_month: string;
+  billing_year: string;
+  basic_pay: number;
+  hra: number;
+  special_allowance: number;
+  pf_deduction: number;
+  tax_deduction: number;
+  other_deductions: number;
+  net_salary: number;
+  payment_status?: string;
+  transaction_ref?: string | null;
+  disbursed_at?: string | null;
+}
+
+export interface ExamDutyRecord {
+  id: string;
+  institution_id: string;
+  exam_id: string;
+  paper_id?: string | null;
+  staff_id: string;
+  staff_name: string;
+  role?: string;
+  room_number?: string | null;
+  exam_date: string;
+  start_time: string;
+  end_time: string;
+  status?: string;
+}
+
+export interface StudentCompleteBundle {
+  student: Record<string, any> | null;
+  institution: Record<string, any> | null;
+  homeroom: CanonicalClassRecord | null;
+  period_slots: PeriodSlotRecord[];
+  timetable: TimetableMasterRow[];
+  attendance: AttendanceSummary;
+  fees: {
+    structure: FeeStructureRecord | null;
+    amount_paid: number;
+    amount_due: number;
+    fee_status: 'paid' | 'partial' | 'due';
+    receipts: FeeReceiptRecord[];
+  };
+  assignments: any[];
+  submissions: any[];
+  examinations: {
+    exams: ExamRecord[];
+    papers: ExamPaperRecord[];
+    seating: any[];
+    published_marks: ExamMarkRecord[];
+  };
+  leaves: LeaveApplicationRecord[];
+  notices: NoticeRecord[];
+}
+
+export interface FacultyAssignedClassSummary {
+  class_id?: string | null;
+  class_grade: string;
+  section: string;
+  class_label: string;
+  room_number?: string | null;
+  is_homeroom: boolean;
+  subjects: string[];
+}
+
+export interface FacultyCompleteBundle {
+  teacher: Record<string, any> | null;
+  institution: Record<string, any> | null;
+  homeroom: (CanonicalClassRecord & { students: HomeroomStudentRecord[] }) | null;
+  assigned_classes: FacultyAssignedClassSummary[];
+  roster_students: HomeroomStudentRecord[];
+  period_slots: PeriodSlotRecord[];
+  timetable: TimetableMasterRow[];
+  payslips: SalarySlipDbRecord[];
+  exam_duties: ExamDutyRecord[];
+  assignments: any[];
+  leaves: LeaveApplicationRecord[];
+  homeroom_pending_leaves: LeaveApplicationRecord[];
+  notices: NoticeRecord[];
+}
+
 /**
  * Parse a homeroom or class string such as "Class 10-A", "Class 10 - Section A", "10 A", "Class 10"
  * into normalized { classGrade, section } matching `institutional_students` & `institutional_exam_papers`.
@@ -1341,5 +1470,81 @@ export const supabaseDataService = {
       reports,
       upcomingPapers,
     };
+  },
+
+  /**
+   * Resolve canonical homeroom class directly from institutional_classes by teacher UUID.
+   */
+  async getHomeroomByTeacher(
+    staffId: string,
+    institutionId?: string
+  ): Promise<CanonicalClassRecord | null> {
+    if (!staffId) return null;
+    const filters = [`homeroom_teacher_id=eq.${encodeURIComponent(staffId)}`];
+    if (institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+    }
+    try {
+      const rows = await supabaseFetch<CanonicalClassRecord[]>(
+        `institutional_classes?${filters.join('&')}&limit=1`
+      );
+      return rows?.[0] ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Fetch all data linked to a single Student UUID in one atomic PostgreSQL RPC call:
+   * profile, institution, homeroom class, period slots, timetable, attendance, fees,
+   * assignments, submissions, exams/papers/seating/marks, leaves, and notices.
+   */
+  async getStudentBundle(
+    studentId: string,
+    institutionId?: string
+  ): Promise<StudentCompleteBundle | null> {
+    if (!studentId) return null;
+    try {
+      return await supabaseFetch<StudentCompleteBundle | null>(
+        'rpc/get_student_complete_bundle',
+        {
+          method: 'POST',
+          body: {
+            p_student_id: studentId,
+            p_institution_id: institutionId || null,
+          },
+        }
+      );
+    } catch (err) {
+      console.warn('Error fetching student complete bundle:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Fetch all data linked to a single Faculty UUID in one atomic PostgreSQL RPC call:
+   * profile, institution, homeroom + homeroom students, assigned classes, scoped roster,
+   * personal timetable, payslips, exam duties, assignments, leaves, and notices.
+   */
+  async getFacultyBundle(
+    staffId: string,
+    institutionId?: string
+  ): Promise<FacultyCompleteBundle | null> {
+    if (!staffId) return null;
+    try {
+      return await supabaseFetch<FacultyCompleteBundle | null>(
+        'rpc/get_faculty_complete_bundle',
+        {
+          method: 'POST',
+          body: {
+            p_staff_id: staffId,
+            p_institution_id: institutionId || null,
+          },
+        }
+      );
+    } catch (err) {
+      console.warn('Error fetching faculty complete bundle:', err);
+      return null;
+    }
   },
 };

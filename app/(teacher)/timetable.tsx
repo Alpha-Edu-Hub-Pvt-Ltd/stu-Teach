@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
 
@@ -65,14 +66,41 @@ export default function TeacherTimetableScreen() {
     return () => sub.remove();
   }, [handleBack, selectedSlot]);
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const facultyTimetableQuery = useQuery({
     queryKey: ['teacher-timetable', user?.userId, selectedDay],
     queryFn: () => teacherService.getTimetable(user!.userId, selectedDay),
     enabled: Boolean(user?.userId),
   });
 
-  const facultySlots: FacultyTimetableSlot[] =
-    facultyTimetableQuery.data?.daySchedule ?? [];
+  const facultySlots: FacultyTimetableSlot[] = useMemo(() => {
+    const dbRows = facultyBundleQuery.data?.timetable ?? [];
+    if (dbRows.length > 0) {
+      return dbRows
+        .filter((r) => r.day_of_week?.toLowerCase() === selectedDay.toLowerCase())
+        .sort((a, b) => a.period_number - b.period_number)
+        .map((r) => ({
+          id: r.id,
+          day: r.day_of_week,
+          periodNumber: r.period_number,
+          timeRange: r.time_slot || `${r.start_time} - ${r.end_time}`,
+          startTime: r.start_time,
+          endTime: r.end_time,
+          subject: r.subject,
+          classTitle: r.class_name || `${r.grade}-${r.section}`,
+          room: r.room_number || '—',
+          isBreak: Boolean(r.is_break),
+          status: r.status || 'published',
+        }));
+    }
+    return facultyTimetableQuery.data?.daySchedule ?? [];
+  }, [facultyBundleQuery.data?.timetable, facultyTimetableQuery.data?.daySchedule, selectedDay]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>

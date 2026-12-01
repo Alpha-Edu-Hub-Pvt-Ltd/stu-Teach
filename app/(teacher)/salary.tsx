@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   BackHandler,
@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 function InfoRow({
@@ -48,6 +49,13 @@ export default function TeacherSalaryScreen() {
   const user = useAuthStore((s) => s.user);
   const [selectedSlip, setSelectedSlip] = useState<any>(null);
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const payrollQuery = useQuery({
     queryKey: ['teacher-payroll', user?.userId],
     queryFn: () => teacherService.getPayroll(user!.userId),
@@ -60,10 +68,33 @@ export default function TeacherSalaryScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const dbSlips = useMemo(() => {
+    const raw = facultyBundleQuery.data?.payslips ?? [];
+    return raw.map((s) => ({
+      id: s.id,
+      cycle: `${s.billing_month} ${s.billing_year}`.trim(),
+      basicPay: Number(s.basic_pay ?? 0),
+      hra: Number(s.hra ?? 0),
+      specialAllowance: Number(s.special_allowance ?? 0),
+      pfDeduction: Number(s.pf_deduction ?? 0),
+      taxDeduction: Number(s.tax_deduction ?? 0) + Number(s.other_deductions ?? 0),
+      grossSalary:
+        Number(s.basic_pay ?? 0) +
+        Number(s.hra ?? 0) +
+        Number(s.special_allowance ?? 0),
+      netSalary: Number(s.net_salary ?? 0),
+      paymentStatus: s.payment_status || 'Disbursed',
+      transactionRef: s.transaction_ref || undefined,
+    }));
+  }, [facultyBundleQuery.data?.payslips]);
+
   const payrollData = payrollQuery.data;
-  const latestSlip = payrollData?.latestSlip;
+  const salarySlips = dbSlips.length > 0 ? dbSlips : (payrollData?.salarySlips ?? []);
+  const latestSlip = salarySlips[0] ?? payrollData?.latestSlip;
   const salaryNet =
+    latestSlip?.netSalary ??
     payrollData?.salary_net ??
+    facultyBundleQuery.data?.teacher?.monthly_salary ??
     dashboardQuery.data?.teacher?.salary_net ??
     dashboardQuery.data?.teacher?.monthly_salary;
 
@@ -240,11 +271,11 @@ export default function TeacherSalaryScreen() {
             </View>
 
             {/* Past Disbursed Statements */}
-            {payrollData?.salarySlips && payrollData.salarySlips.length > 0 && (
+            {salarySlips.length > 0 && (
               <>
                 <Text style={styles.sectionTitle}>Previous Statements</Text>
                 <View style={styles.slipsList}>
-                  {payrollData.salarySlips.map((slip, idx) => (
+                  {salarySlips.map((slip, idx) => (
                     <TouchableOpacity
                       key={slip.id || idx}
                       style={styles.slipCard}

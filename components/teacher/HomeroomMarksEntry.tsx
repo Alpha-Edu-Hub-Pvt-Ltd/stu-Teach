@@ -60,10 +60,22 @@ export function HomeroomMarksEntry({
     enabled: Boolean(userId),
   });
 
+  const homeroomClassQuery = useQuery({
+    queryKey: ['teacher-canonical-homeroom', userId, institutionId],
+    queryFn: () => supabaseDataService.getHomeroomByTeacher(userId!, institutionId),
+    enabled: Boolean(userId),
+  });
+
   const resolvedInstitutionId =
-    institutionId || staffQuery.data?.institution_id || '';
+    institutionId ||
+    homeroomClassQuery.data?.institution_id ||
+    staffQuery.data?.institution_id ||
+    '';
 
   const rawHomeroom =
+    (homeroomClassQuery.data
+      ? `${homeroomClassQuery.data.class_grade}-${homeroomClassQuery.data.section}`
+      : '') ||
     dashboard?.assignedHomeroom ||
     dashboard?.teacher?.academic_duties?.homeroomClass ||
     staffQuery.data?.academic_duties?.homeroomClass ||
@@ -365,7 +377,7 @@ export function HomeroomMarksEntry({
     upsertMutation.mutate({ status: targetStatus, entries });
   };
 
-  if (staffQuery.isLoading && !rawHomeroom) {
+  if ((staffQuery.isLoading || homeroomClassQuery.isLoading) && !rawHomeroom) {
     return (
       <View style={styles.centerCard}>
         <ActivityIndicator color="#059669" />
