@@ -356,6 +356,20 @@ export const supabaseDataService = {
   },
 
   /**
+   * Fetch institutional AI service configuration (e.g. Groq API key & active model).
+   */
+  async getAiConfig(provider = 'groq'): Promise<{ api_key: string; model_name?: string } | null> {
+    try {
+      const rows = await supabaseFetch<{ api_key: string; model_name?: string }[]>(
+        `platform_ai_config?provider=eq.${encodeURIComponent(provider)}&is_active=eq.true&limit=1`
+      );
+      return rows[0] || null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
    * Fetch active institutional assignments from Supabase.
    */
   async getAssignments(classTarget?: string): Promise<any[]> {
@@ -376,6 +390,7 @@ export const supabaseDataService = {
    * Publish new assignment or Groq AI quiz to Supabase.
    */
   async createAssignment(assignment: {
+    id?: string;
     title: string;
     description: string;
     class_target: string;
@@ -390,31 +405,193 @@ export const supabaseDataService = {
     teacher_name?: string;
   }): Promise<any> {
     try {
+      const bodyPayload: Record<string, any> = {
+        title: assignment.title,
+        description: assignment.description,
+        class_target: assignment.class_target,
+        class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || 'Class 10',
+        section: assignment.section || assignment.class_target.split('-')[1] || 'A',
+        subject: assignment.subject,
+        assignment_type: assignment.assignment_type,
+        due_date: assignment.due_date,
+        max_marks: assignment.max_marks,
+        time_limit_minutes: assignment.time_limit_minutes || null,
+        total_students: 38,
+        total_submissions: 0,
+        evaluated_count: 0,
+        status: 'ACTIVE',
+        teacher_name: assignment.teacher_name || 'Faculty',
+        questions: assignment.questions || [],
+        submissions: [],
+      };
+      if (assignment.id) {
+        bodyPayload.id = assignment.id;
+      }
       const records = await supabaseFetch<any[]>('institutional_assignments', {
         method: 'POST',
-        body: {
-          title: assignment.title,
-          description: assignment.description,
-          class_target: assignment.class_target,
-          class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || 'Class 10',
-          section: assignment.section || assignment.class_target.split('-')[1] || 'A',
-          subject: assignment.subject,
-          assignment_type: assignment.assignment_type,
-          due_date: assignment.due_date,
-          max_marks: assignment.max_marks,
-          time_limit_minutes: assignment.time_limit_minutes || null,
-          total_students: 38,
-          total_submissions: 0,
-          evaluated_count: 0,
-          status: 'ACTIVE',
-          teacher_name: assignment.teacher_name || 'Faculty',
-          questions: assignment.questions || [],
-          submissions: [],
-        },
+        body: bodyPayload,
       });
       return records[0];
     } catch (err) {
       console.warn('Error publishing assignment to Supabase:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Extend assignment due date in Supabase.
+   */
+  async extendAssignmentDueDate(assignmentId: string, newDueDate: string): Promise<boolean> {
+    try {
+      await supabaseFetch(
+        `institutional_assignments?id=eq.${encodeURIComponent(assignmentId)}`,
+        {
+          method: 'PATCH',
+          body: { due_date: newDueDate, updated_at: new Date().toISOString() },
+        }
+      );
+      return true;
+    } catch (err) {
+      console.warn('Error extending assignment due date:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Fetch student submissions from Supabase.
+   */
+  async getAssignmentSubmissions(assignmentId?: string): Promise<any[]> {
+    try {
+      let query = 'institutional_assignment_submissions?select=*&order=submitted_at.desc';
+      if (assignmentId) {
+        query += `&assignment_id=eq.${encodeURIComponent(assignmentId)}`;
+      }
+      const data = await supabaseFetch<any[]>(query);
+      return data;
+    } catch (err) {
+      console.warn('Error fetching assignment submissions from Supabase:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Persist or update a student's assignment/test submission in Supabase.
+   */
+  async upsertAssignmentSubmission(payload: {
+    assignment_id: string;
+    student_id: string;
+    student_name: string;
+    student_code: string;
+    roll_number?: string;
+    class_grade?: string;
+    section?: string;
+    status: string;
+    submission_type: string;
+    written_answer?: string;
+    attached_file_name?: string;
+    attached_file_size?: string;
+    selected_answers?: Record<string, number>;
+    obtained_marks?: number;
+    max_marks: number;
+    feedback?: string;
+    graded_by?: string;
+    graded_at?: string;
+  }): Promise<any> {
+    try {
+      const rows = await supabaseFetch<any[]>(
+        'institutional_assignment_submissions?on_conflict=assignment_id,student_id',
+        {
+          method: 'POST',
+          headers: {
+            Prefer: 'resolution=merge-duplicates,return=representation',
+          },
+          body: {
+            assignment_id: payload.assignment_id,
+            student_id: payload.student_id,
+            student_name: payload.student_name,
+            student_code: payload.student_code,
+            roll_number: payload.roll_number || '',
+            class_grade: payload.class_grade || '',
+            section: payload.section || '',
+            status: payload.status,
+            submission_type: payload.submission_type,
+            written_answer: payload.written_answer || null,
+            attached_file_name: payload.attached_file_name || null,
+            attached_file_size: payload.attached_file_size || null,
+            selected_answers: payload.selected_answers || {},
+            obtained_marks: payload.obtained_marks ?? null,
+            max_marks: payload.max_marks,
+            feedback: payload.feedback || null,
+            graded_by: payload.graded_by || null,
+            graded_at: payload.graded_at || null,
+          },
+        }
+      );
+
+      // Refresh aggregate counts on institutional_assignments
+      const allForAsg = await this.getAssignmentSubmissions(payload.assignment_id);
+      if (allForAsg.length > 0) {
+        const evalCount = allForAsg.filter((s) => s.status === 'EVALUATED').length;
+        await supabaseFetch(
+          `institutional_assignments?id=eq.${encodeURIComponent(payload.assignment_id)}`,
+          {
+            method: 'PATCH',
+            body: {
+              total_submissions: allForAsg.length,
+              evaluated_count: evalCount,
+            },
+          }
+        ).catch(() => {});
+      }
+
+      return rows[0];
+    } catch (err) {
+      console.warn('Error saving submission to Supabase:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Grade or update marks/feedback for a submission in Supabase.
+   */
+  async gradeSubmissionInDb(payload: {
+    submissionId: string;
+    assignmentId?: string;
+    obtainedMarks: number;
+    feedback: string;
+    gradedBy: string;
+  }): Promise<any> {
+    try {
+      const rows = await supabaseFetch<any[]>(
+        `institutional_assignment_submissions?id=eq.${encodeURIComponent(payload.submissionId)}`,
+        {
+          method: 'PATCH',
+          body: {
+            obtained_marks: payload.obtainedMarks,
+            feedback: payload.feedback,
+            graded_by: payload.gradedBy,
+            status: 'EVALUATED',
+            graded_at: new Date().toISOString(),
+          },
+        }
+      );
+      if (payload.assignmentId) {
+        const allForAsg = await this.getAssignmentSubmissions(payload.assignmentId);
+        const evalCount = allForAsg.filter((s) => s.status === 'EVALUATED').length;
+        await supabaseFetch(
+          `institutional_assignments?id=eq.${encodeURIComponent(payload.assignmentId)}`,
+          {
+            method: 'PATCH',
+            body: {
+              total_submissions: allForAsg.length,
+              evaluated_count: evalCount,
+            },
+          }
+        ).catch(() => {});
+      }
+      return rows[0];
+    } catch (err) {
+      console.warn('Error grading submission in Supabase:', err);
       return null;
     }
   },

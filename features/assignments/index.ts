@@ -184,9 +184,7 @@ class AssignmentRepository {
   private submissionsCache: StudentSubmission[] | null = null;
 
   async getAssignments(): Promise<AssignmentItem[]> {
-    if (this.assignmentsCache) return this.assignmentsCache;
-
-    // First attempt loading live institutional assignments from Supabase
+    // Attempt loading live institutional assignments from Supabase
     try {
       const dbItems = await supabaseDataService.getAssignments();
       if (dbItems && dbItems.length > 0) {
@@ -215,8 +213,10 @@ class AssignmentRepository {
         return this.assignmentsCache;
       }
     } catch {
-      // Fall through to storage
+      // Fall through to cache/storage
     }
+
+    if (this.assignmentsCache) return this.assignmentsCache;
 
     try {
       const stored = await secureStorage.getItem(STORAGE_ASSIGNMENTS_KEY);
@@ -232,54 +232,130 @@ class AssignmentRepository {
     return this.assignmentsCache;
   }
 
-  async getSubmissions(): Promise<StudentSubmission[]> {
-    if (this.submissionsCache) return this.submissionsCache;
+  async getSubmissions(assignmentId?: string): Promise<StudentSubmission[]> {
+    // Attempt loading live submissions from Supabase
+    try {
+      const dbSubs = await supabaseDataService.getAssignmentSubmissions(assignmentId);
+      if (dbSubs && dbSubs.length > 0) {
+        const mapped: StudentSubmission[] = dbSubs.map((row) => ({
+          id: row.id,
+          assignmentId: row.assignment_id,
+          studentId: row.student_id,
+          studentName: row.student_name,
+          studentCode: row.student_code,
+          rollNumber: row.roll_number || '',
+          classGrade: row.class_grade || '',
+          section: row.section || '',
+          submittedAt: row.submitted_at || new Date().toISOString(),
+          status: (row.status as SubmissionStatus) || 'SUBMITTED',
+          submissionType: (row.submission_type as AssignmentType) || 'ONLINE_TEST',
+          writtenAnswer: row.written_answer || undefined,
+          attachedFileName: row.attached_file_name || undefined,
+          attachedFileSize: row.attached_file_size || undefined,
+          selectedAnswers: row.selected_answers || undefined,
+          obtainedMarks: row.obtained_marks !== null && row.obtained_marks !== undefined ? Number(row.obtained_marks) : undefined,
+          maxMarks: Number(row.max_marks || 20),
+          feedback: row.feedback || undefined,
+          gradedBy: row.graded_by || undefined,
+          gradedAt: row.graded_at || undefined,
+        }));
+        if (!assignmentId) {
+          this.submissionsCache = mapped;
+          await this.persistSubmissions();
+        }
+        return mapped;
+      }
+    } catch {
+      // Fall through to cache/storage
+    }
+
+    if (this.submissionsCache) {
+      return assignmentId
+        ? this.submissionsCache.filter((s) => s.assignmentId === assignmentId)
+        : this.submissionsCache;
+    }
+
     try {
       const stored = await secureStorage.getItem(STORAGE_SUBMISSIONS_KEY);
       if (stored) {
         this.submissionsCache = JSON.parse(stored) as StudentSubmission[];
-        return this.submissionsCache;
+        return assignmentId
+          ? this.submissionsCache.filter((s) => s.assignmentId === assignmentId)
+          : this.submissionsCache;
       }
     } catch {
       // Fallback to initial
     }
     this.submissionsCache = [...INITIAL_SUBMISSIONS];
     await this.persistSubmissions();
-    return this.submissionsCache;
+    return assignmentId
+      ? this.submissionsCache.filter((s) => s.assignmentId === assignmentId)
+      : this.submissionsCache;
   }
 
   async createAssignment(assignment: Omit<AssignmentItem, 'id' | 'createdAt'>): Promise<AssignmentItem> {
     const assignments = await this.getAssignments();
+
+    // Synchronize to Supabase institutional_assignments first so we share its real UUID
+    const createdInDb = await supabaseDataService.createAssignment({
+      title: assignment.title,
+      description: assignment.description,
+      class_target: assignment.targetClass,
+      class_grade: assignment.classGrade,
+      section: assignment.section,
+      subject: assignment.subject,
+      assignment_type: assignment.type,
+      due_date: assignment.dueDate,
+      max_marks: assignment.totalMarks,
+      time_limit_minutes: assignment.timeLimitMinutes,
+      questions: assignment.questions,
+      teacher_name: assignment.teacherName,
+    });
+
     const newAssignment: AssignmentItem = {
       ...assignment,
-      id: `asg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      createdAt: new Date().toISOString(),
+      id: createdInDb?.id || `asg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      createdAt: createdInDb?.created_at || new Date().toISOString(),
       submissionsCount: 0,
       evaluatedCount: 0,
     };
-
-    // Synchronize to Supabase institutional_assignments
-    void supabaseDataService.createAssignment({
-      title: newAssignment.title,
-      description: newAssignment.description,
-      class_target: newAssignment.targetClass,
-      class_grade: newAssignment.classGrade,
-      section: newAssignment.section,
-      subject: newAssignment.subject,
-      assignment_type: newAssignment.type,
-      due_date: newAssignment.dueDate,
-      max_marks: newAssignment.totalMarks,
-      time_limit_minutes: newAssignment.timeLimitMinutes,
-      questions: newAssignment.questions,
-      teacher_name: newAssignment.teacherName,
-    });
 
     this.assignmentsCache = [newAssignment, ...assignments];
     await this.persistAssignments();
     return newAssignment;
   }
 
+  async extendDueDate(assignmentId: string, newDueDate: string): Promise<void> {
+    await supabaseDataService.extendAssignmentDueDate(assignmentId, newDueDate);
+    const assignments = await this.getAssignments();
+    this.assignmentsCache = assignments.map((a) =>
+      a.id === assignmentId ? { ...a, dueDate: newDueDate } : a
+    );
+    await this.persistAssignments();
+  }
+
   async submitAssignment(submission: Omit<StudentSubmission, 'id' | 'submittedAt'>): Promise<StudentSubmission> {
+    const savedInDb = await supabaseDataService.upsertAssignmentSubmission({
+      assignment_id: submission.assignmentId,
+      student_id: submission.studentId,
+      student_name: submission.studentName,
+      student_code: submission.studentCode,
+      roll_number: submission.rollNumber,
+      class_grade: submission.classGrade,
+      section: submission.section,
+      status: submission.status,
+      submission_type: submission.submissionType,
+      written_answer: submission.writtenAnswer,
+      attached_file_name: submission.attachedFileName,
+      attached_file_size: submission.attachedFileSize,
+      selected_answers: submission.selectedAnswers,
+      obtained_marks: submission.obtainedMarks,
+      max_marks: submission.maxMarks,
+      feedback: submission.feedback,
+      graded_by: submission.gradedBy,
+      graded_at: submission.gradedAt,
+    });
+
     const submissions = await this.getSubmissions();
     // Check if student already submitted this assignment
     const existingIndex = submissions.findIndex(
@@ -288,8 +364,8 @@ class AssignmentRepository {
 
     const newSubmission: StudentSubmission = {
       ...submission,
-      id: existingIndex >= 0 ? submissions[existingIndex].id : `sub-${Date.now()}`,
-      submittedAt: new Date().toISOString(),
+      id: savedInDb?.id || (existingIndex >= 0 ? submissions[existingIndex].id : `sub-${Date.now()}`),
+      submittedAt: savedInDb?.submitted_at || new Date().toISOString(),
     };
 
     if (existingIndex >= 0) {
@@ -337,6 +413,14 @@ class AssignmentRepository {
       status: 'EVALUATED',
       gradedAt: new Date().toISOString(),
     };
+
+    void supabaseDataService.gradeSubmissionInDb({
+      submissionId,
+      assignmentId: updated.assignmentId,
+      obtainedMarks,
+      feedback,
+      gradedBy,
+    });
 
     submissions[index] = updated;
     this.submissionsCache = [...submissions];

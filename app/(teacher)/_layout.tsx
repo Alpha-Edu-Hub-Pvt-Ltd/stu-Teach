@@ -14,6 +14,7 @@ export default function TeacherLayout() {
       <Stack.Screen name="home-class" />
       <Stack.Screen name="timetable" />
       <Stack.Screen name="assignments" />
+      <Stack.Screen name="assignment-report" />
       <Stack.Screen name="materials" />
       <Stack.Screen name="students" />
       <Stack.Screen name="leave" />

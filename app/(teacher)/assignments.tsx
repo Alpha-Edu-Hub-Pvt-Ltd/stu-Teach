@@ -20,21 +20,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   BookOpen,
   Bot,
   BrainCircuit,
   Calendar,
   Check,
-  CheckCircle2,
   ChevronRight,
   Clock,
   FilePlus2,
   FileText,
   GraduationCap,
-  KeyRound,
   ListFilter,
-  MessageSquare,
   PenTool,
   Plus,
   Send,
@@ -46,16 +42,12 @@ import {
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import {
-  AssignmentItem,
   AssignmentType,
-  StudentSubmission,
   TestQuestion,
 } from '@/features/assignments';
 import {
   generate10McqsWithGroq,
-  getGroqApiKey,
   QuestionDifficulty,
-  saveGroqApiKey,
 } from '@/services/groq';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -73,13 +65,6 @@ export default function TeacherAssignmentsScreen() {
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createStep, setCreateStep] = useState<1 | 2 | 3 | 4>(1);
-  const [selectedAssignment, setSelectedAssignment] = useState<AssignmentItem | null>(null);
-  const [dossierTab, setDossierTab] = useState<'SUBMISSIONS' | 'QUESTIONS' | 'ANALYTICS'>('SUBMISSIONS');
-
-  // Grading Modal
-  const [gradingSubmission, setGradingSubmission] = useState<StudentSubmission | null>(null);
-  const [gradeMarks, setGradeMarks] = useState('');
-  const [gradeFeedback, setGradeFeedback] = useState('');
 
   // AI 10-MCQ Generator Modal State (Powered by Groq)
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
@@ -93,8 +78,6 @@ export default function TeacherAssignmentsScreen() {
   const [aiGeneratorSource, setAiGeneratorSource] = useState<'GROQ_AI' | 'CURRICULUM_ENGINE' | null>(null);
   const [aiDueDate, setAiDueDate] = useState('');
   const [aiTimeLimit, setAiTimeLimit] = useState('20');
-  const [isApiKeySheetOpen, setIsApiKeySheetOpen] = useState(false);
-  const [customApiKeyInput, setCustomApiKeyInput] = useState('');
 
   // Manual Creation Wizard Form State
   const [taskType, setTaskType] = useState<AssignmentType>('ONLINE_TEST');
@@ -146,34 +129,15 @@ export default function TeacherAssignmentsScreen() {
     enabled: Boolean(user?.userId),
   });
 
-  const submissionsQuery = useQuery({
-    queryKey: ['assignment-submissions', selectedAssignment?.id],
-    queryFn: () => teacherService.getSubmissions(selectedAssignment?.id),
-    enabled: Boolean(selectedAssignment?.id),
-  });
-
   const dashboard = dashboardQuery.data;
   const teacherClasses = useMemo(() => dashboard?.classes ?? [], [dashboard?.classes]);
-  const dbStudents = useMemo(() => dashboard?.students ?? [], [dashboard?.students]);
   const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
-  const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);
 
   const activeClassTarget = selectedClassTarget || teacherClasses[0]?.name || '';
   const activeAiClassTarget = aiClassTarget || teacherClasses[0]?.name || '';
 
-  // Initialize Groq API key input
-  useEffect(() => {
-    void getGroqApiKey().then((k) => {
-      if (k) setCustomApiKeyInput(k);
-    });
-  }, []);
-
   // Handle hardware and UI back navigation
   const handleBack = useCallback(() => {
-    if (isApiKeySheetOpen) {
-      setIsApiKeySheetOpen(false);
-      return;
-    }
     if (isAiModalOpen) {
       if (aiStage === 'PREVIEW') {
         setAiStage('CONFIG');
@@ -182,24 +146,16 @@ export default function TeacherAssignmentsScreen() {
       setIsAiModalOpen(false);
       return;
     }
-    if (gradingSubmission) {
-      setGradingSubmission(null);
-      return;
-    }
-    if (selectedAssignment) {
-      setSelectedAssignment(null);
-      return;
-    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(teacher)/(tabs)/home');
     }
-  }, [aiStage, gradingSubmission, isAiModalOpen, isApiKeySheetOpen, router, selectedAssignment]);
+  }, [aiStage, isAiModalOpen, router]);
 
   useEffect(() => {
     const onBackPress = () => {
-      if (isApiKeySheetOpen || isAiModalOpen || gradingSubmission || selectedAssignment) {
+      if (isAiModalOpen) {
         handleBack();
         return true;
       }
@@ -216,7 +172,7 @@ export default function TeacherAssignmentsScreen() {
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [createStep, gradingSubmission, handleBack, isAiModalOpen, isApiKeySheetOpen, isCreateModalOpen, selectedAssignment]);
+  }, [createStep, handleBack, isAiModalOpen, isCreateModalOpen]);
 
   // Mutations
   const createAssignmentMutation = useMutation({
@@ -245,23 +201,6 @@ export default function TeacherAssignmentsScreen() {
     },
   });
 
-  const gradeSubmissionMutation = useMutation({
-    mutationFn: teacherService.gradeSubmission,
-    onSuccess: () => {
-      void haptics.success();
-      Alert.alert('Grade Published', 'Student submission graded and remarks recorded in institutional ledger.');
-      setGradingSubmission(null);
-      setGradeMarks('');
-      setGradeFeedback('');
-      void queryClient.invalidateQueries({ queryKey: ['assignment-submissions'] });
-      void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
-      void queryClient.invalidateQueries({ queryKey: ['student-submissions'] });
-    },
-    onError: () => {
-      Alert.alert('Error', 'Unable to record grade. Please try again.');
-    },
-  });
-
   // Filtered assignments
   const filteredAssignments = useMemo(() => {
     return assignments.filter((item) => {
@@ -279,69 +218,6 @@ export default function TeacherAssignmentsScreen() {
   const totalSubmissionsCount = assignments.reduce((acc, a) => acc + (a.submissionsCount ?? 0), 0);
   const totalEvaluatedCount = assignments.reduce((acc, a) => acc + (a.evaluatedCount ?? 0), 0);
   const pendingEvaluationCount = Math.max(totalSubmissionsCount - totalEvaluatedCount, 0);
-
-  // Submissions for Selected Assignment
-  const selectedAssignmentSubmissions = useMemo(() => {
-    if (!selectedAssignment) return [];
-    return submissions.filter((s) => s.assignmentId === selectedAssignment.id);
-  }, [selectedAssignment, submissions]);
-
-  // DATABASE SOURCE OF TRUTH: Student roster for selected assignment's class
-  const classRoster = useMemo(() => {
-    if (!selectedAssignment) return [];
-
-    // Filter students from the live database matching this class
-    const matchedStudents = dbStudents.filter((st) => {
-      const matchGrade = !selectedAssignment.classGrade || st.class_grade.toLowerCase() === selectedAssignment.classGrade.toLowerCase();
-      const matchSec = !selectedAssignment.section || st.section.toLowerCase() === selectedAssignment.section.toLowerCase();
-      return matchGrade && matchSec;
-    });
-
-    if (matchedStudents.length > 0) {
-      return matchedStudents.map((st) => {
-        const sub = selectedAssignmentSubmissions.find(
-          (s) => s.studentId === st.id || s.studentCode === st.student_code
-        );
-        return {
-          id: st.id,
-          studentName: st.full_name,
-          studentCode: st.student_code,
-          rollNumber: st.roll_number,
-          submission: sub ?? null,
-        };
-      });
-    }
-
-    // Fallback to recorded submissions if database student roster hasn't loaded
-    return selectedAssignmentSubmissions.map((s) => ({
-      id: s.studentId,
-      studentName: s.studentName,
-      studentCode: s.studentCode,
-      rollNumber: s.rollNumber,
-      submission: s,
-    }));
-  }, [dbStudents, selectedAssignment, selectedAssignmentSubmissions]);
-
-  // Class analytics for selected assignment
-  const selectedAssignmentStats = useMemo(() => {
-    if (!selectedAssignment) return { avgScore: 0, highestScore: 0, submissionRate: 0 };
-    const subs = selectedAssignmentSubmissions;
-    if (subs.length === 0) return { avgScore: 0, highestScore: 0, submissionRate: 0 };
-
-    const evaluated = subs.filter((s) => s.obtainedMarks !== undefined);
-    const sum = evaluated.reduce((acc, s) => acc + (s.obtainedMarks ?? 0), 0);
-    const avg = evaluated.length > 0 ? Math.round((sum / evaluated.length) * 10) / 10 : 0;
-    const highest = evaluated.length > 0 ? Math.max(...evaluated.map((s) => s.obtainedMarks ?? 0)) : 0;
-
-    // Use student count from target class
-    const targetClassObj = teacherClasses.find(
-      (c) => c.name.toLowerCase() === selectedAssignment.targetClass?.toLowerCase()
-    );
-    const classTotalStudents = targetClassObj?.studentCount || (classRoster.length > 0 ? classRoster.length : 35);
-    const rate = Math.round((subs.length / classTotalStudents) * 100);
-
-    return { avgScore: avg, highestScore: highest, submissionRate: rate };
-  }, [classRoster.length, selectedAssignment, selectedAssignmentSubmissions, teacherClasses]);
 
   // Add question to manual builder
   const handleAddQuestion = () => {
@@ -450,33 +326,6 @@ export default function TeacherAssignmentsScreen() {
     });
   };
 
-  // Open grading drawer for student
-  const openGradingDrawer = (sub: StudentSubmission) => {
-    void haptics.selection();
-    setGradingSubmission(sub);
-    setGradeMarks(sub.obtainedMarks !== undefined ? String(sub.obtainedMarks) : '');
-    setGradeFeedback(sub.feedback || '');
-  };
-
-  const handleSaveGrade = () => {
-    if (!gradingSubmission) return;
-    const marksNum = Number(gradeMarks);
-    if (isNaN(marksNum) || marksNum < 0 || marksNum > gradingSubmission.maxMarks) {
-      Alert.alert(
-        'Invalid Marks',
-        `Please enter a valid numeric score between 0 and ${gradingSubmission.maxMarks}.`
-      );
-      return;
-    }
-
-    gradeSubmissionMutation.mutate({
-      submissionId: gradingSubmission.id,
-      obtainedMarks: marksNum,
-      feedback: gradeFeedback.trim() || 'Work reviewed and verified by subject faculty.',
-      gradedBy: `${user?.firstName ?? 'Faculty'} ${user?.lastName ?? ''}`.trim(),
-    });
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       {/* TOP APP BAR */}
@@ -517,10 +366,9 @@ export default function TeacherAssignmentsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={assignmentsQuery.isRefetching || submissionsQuery.isRefetching}
+            refreshing={assignmentsQuery.isRefetching}
             onRefresh={() => {
               void assignmentsQuery.refetch();
-              void submissionsQuery.refetch();
             }}
           />
         }
@@ -662,7 +510,7 @@ export default function TeacherAssignmentsScreen() {
           <Text style={styles.sectionTitle}>
             Published Tasks ({filteredAssignments.length})
           </Text>
-          <Text style={styles.sectionMetaHint}>Tap any card to view class results</Text>
+          <Text style={styles.sectionMetaHint}>Tap any task for detailed report</Text>
         </View>
 
         {filteredAssignments.length > 0 ? (
@@ -676,8 +524,10 @@ export default function TeacherAssignmentsScreen() {
                   activeOpacity={0.8}
                   onPress={() => {
                     void haptics.selection();
-                    setSelectedAssignment(item);
-                    setDossierTab('SUBMISSIONS');
+                    router.push({
+                      pathname: '/(teacher)/assignment-report',
+                      params: { assignmentId: item.id },
+                    });
                   }}
                 >
                   {/* Card Header */}
@@ -750,7 +600,7 @@ export default function TeacherAssignmentsScreen() {
                     </View>
 
                     <View style={styles.viewResultPill}>
-                      <Text style={styles.viewResultPillText}>Class Results</Text>
+                      <Text style={styles.viewResultPillText}>View Result</Text>
                       <ChevronRight size={13} color="#059669" />
                     </View>
                   </View>
@@ -821,7 +671,7 @@ export default function TeacherAssignmentsScreen() {
                   <Text style={styles.aiModalTitle}>AI 10-MCQ Creator</Text>
                   <Text style={styles.aiModalSubtitle}>
                     {aiStage === 'CONFIG'
-                      ? 'Powered by Groq API (LLaMA-3.3 70B)'
+                      ? 'Instant 10-question assessment generator'
                       : `10 Questions Ready • ${aiTopic}`}
                   </Text>
                 </View>
@@ -947,17 +797,6 @@ export default function TeacherAssignmentsScreen() {
                     </View>
                   </View>
 
-                  {/* API Key Status / Config Row */}
-                  <Pressable
-                    onPress={() => setIsApiKeySheetOpen(true)}
-                    style={styles.apiKeyConfigLinkRow}
-                  >
-                    <KeyRound size={14} color="#64748B" />
-                    <Text style={styles.apiKeyConfigLinkText}>
-                      Groq API Configuration & Key Settings
-                    </Text>
-                  </Pressable>
-
                   {/* Trigger AI Button */}
                   <Pressable
                     onPress={handleGenerateAiMcqs}
@@ -974,14 +813,14 @@ export default function TeacherAssignmentsScreen() {
                         <>
                           <ActivityIndicator size="small" color="#FFFFFF" />
                           <Text style={styles.aiGenerateBtnText}>
-                            Groq LLaMA-3.3 generating 10 MCQs...
+                            Generating 10 MCQs...
                           </Text>
                         </>
                       ) : (
                         <>
                           <Sparkles size={16} color="#FFFFFF" strokeWidth={2.4} />
                           <Text style={styles.aiGenerateBtnText}>
-                            Generate 10 MCQs with Groq AI
+                            Generate 10 MCQs with AI
                           </Text>
                         </>
                       )}
@@ -998,7 +837,7 @@ export default function TeacherAssignmentsScreen() {
                   <BrainCircuit size={15} color="#0066FF" />
                   <Text style={styles.previewNoticeText}>
                     {aiGeneratorSource === 'GROQ_AI'
-                      ? 'Generated via Groq LLaMA-3.3 70B AI. Review all 10 MCQs below. Correct answers are revealed to students only after submission.'
+                      ? 'Generated via Institutional AI Engine. Review all 10 MCQs below. Correct answers are revealed to students only after submission.'
                       : 'Review all 10 MCQs below. Correct answers will be revealed to students only after completion.'}
                   </Text>
                 </View>
@@ -1108,510 +947,6 @@ export default function TeacherAssignmentsScreen() {
                 </View>
               </View>
             )}
-          </View>
-        </View>
-      </Modal>
-
-      {/* ================================================================ */}
-      {/* GROQ API KEY CONFIGURATION SHEET                                 */}
-      {/* ================================================================ */}
-      <Modal
-        visible={isApiKeySheetOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsApiKeySheetOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.apiKeySheetContent}>
-            <View style={styles.apiKeyHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <KeyRound size={18} color="#0066FF" />
-                <Text style={styles.apiKeyTitle}>Groq API Key Setup</Text>
-              </View>
-              <Pressable onPress={() => setIsApiKeySheetOpen(false)}>
-                <X size={18} color="#64748B" />
-              </Pressable>
-            </View>
-
-            <Text style={styles.apiKeyHelp}>
-              Enter your Groq Cloud API Key (`gsk_...`) to power real-time LLaMA-3.3 70B question generation. If left blank, the app will check `.env` or use the built-in curriculum generator.
-            </Text>
-
-            <TextInput
-              style={styles.aiTextInput}
-              placeholder="gsk_..."
-              placeholderTextColor="#94A3B8"
-              secureTextEntry
-              value={customApiKeyInput}
-              onChangeText={setCustomApiKeyInput}
-            />
-
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-              <Pressable
-                onPress={() => setIsApiKeySheetOpen(false)}
-                style={styles.apiKeyCancelBtn}
-              >
-                <Text style={styles.apiKeyCancelBtnText}>Cancel</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={async () => {
-                  await saveGroqApiKey(customApiKeyInput);
-                  void haptics.success();
-                  Alert.alert('Saved', 'Groq API Key securely stored.');
-                  setIsApiKeySheetOpen(false);
-                }}
-                style={styles.apiKeySaveBtn}
-              >
-                <Text style={styles.apiKeySaveBtnText}>Save Key</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ================================================================ */}
-      {/* CLASS RESULTS & SUBMISSIONS DOSSIER MODAL                        */}
-      {/* ================================================================ */}
-      <Modal
-        visible={Boolean(selectedAssignment)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedAssignment(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.dossierContainer}>
-            <View style={styles.dossierHeader}>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                  <View style={styles.dossierClassBadge}>
-                    <Text style={styles.dossierClassBadgeText}>{selectedAssignment?.targetClass}</Text>
-                  </View>
-                  <Text style={styles.dossierSubjectText}>{selectedAssignment?.subject}</Text>
-                </View>
-                <Text style={styles.dossierTitle} numberOfLines={1}>
-                  {selectedAssignment?.title}
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => setSelectedAssignment(null)}
-                style={styles.closeCircleBtn}
-                hitSlop={10}
-              >
-                <X size={18} color="#475569" strokeWidth={2.4} />
-              </Pressable>
-            </View>
-
-            {/* Performance Overview Banner */}
-            <View style={styles.dossierStatsBanner}>
-              <View style={styles.dossierStatBox}>
-                <Text style={styles.dossierStatNum}>{selectedAssignmentSubmissions.length}</Text>
-                <Text style={styles.dossierStatTag}>Submissions</Text>
-              </View>
-              <View style={styles.dossierStatDivider} />
-              <View style={styles.dossierStatBox}>
-                <Text style={[styles.dossierStatNum, { color: '#059669' }]}>
-                  {selectedAssignmentStats.avgScore} / {selectedAssignment?.totalMarks}
-                </Text>
-                <Text style={styles.dossierStatTag}>Class Avg</Text>
-              </View>
-              <View style={styles.dossierStatDivider} />
-              <View style={styles.dossierStatBox}>
-                <Text style={[styles.dossierStatNum, { color: '#7C3AED' }]}>
-                  {selectedAssignmentStats.highestScore}
-                </Text>
-                <Text style={styles.dossierStatTag}>Highest Score</Text>
-              </View>
-            </View>
-
-            {/* Dossier Tabs */}
-            <View style={styles.dossierNavTabs}>
-              <Pressable
-                onPress={() => setDossierTab('SUBMISSIONS')}
-                style={[styles.dossierNavTab, dossierTab === 'SUBMISSIONS' && styles.dossierNavTabActive]}
-              >
-                <Text
-                  style={[
-                    styles.dossierNavTabText,
-                    dossierTab === 'SUBMISSIONS' && styles.dossierNavTabTextActive,
-                  ]}
-                >
-                  Class Roster ({classRoster.length})
-                </Text>
-              </Pressable>
-
-              {selectedAssignment?.type === 'ONLINE_TEST' && (
-                <Pressable
-                  onPress={() => setDossierTab('QUESTIONS')}
-                  style={[styles.dossierNavTab, dossierTab === 'QUESTIONS' && styles.dossierNavTabActive]}
-                >
-                  <Text
-                    style={[
-                      styles.dossierNavTabText,
-                      dossierTab === 'QUESTIONS' && styles.dossierNavTabTextActive,
-                    ]}
-                  >
-                    Question Key ({selectedAssignment?.questions?.length ?? 0})
-                  </Text>
-                </Pressable>
-              )}
-
-              <Pressable
-                onPress={() => setDossierTab('ANALYTICS')}
-                style={[styles.dossierNavTab, dossierTab === 'ANALYTICS' && styles.dossierNavTabActive]}
-              >
-                <Text
-                  style={[
-                    styles.dossierNavTabText,
-                    dossierTab === 'ANALYTICS' && styles.dossierNavTabTextActive,
-                  ]}
-                >
-                  Class Tools & Actions
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* TAB CONTENT: SUBMISSIONS ROSTER (FROM DATABASE) */}
-            {dossierTab === 'SUBMISSIONS' && (
-              <ScrollView style={styles.dossierBodyScroll} showsVerticalScrollIndicator={false}>
-                {classRoster.length > 0 ? (
-                  <View style={{ gap: 10, paddingBottom: 20 }}>
-                    {classRoster.map((item) => {
-                      const sub = item.submission;
-                      const hasSubmitted = Boolean(sub);
-                      const isGraded = sub?.status === 'EVALUATED';
-
-                      return (
-                        <View key={item.id} style={styles.submissionRowCard}>
-                          <View style={styles.subCardTop}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.subStudentName}>{item.studentName}</Text>
-                              <Text style={styles.subStudentMeta}>
-                                Roll No: {item.rollNumber} • Code: {item.studentCode}
-                              </Text>
-                            </View>
-
-                            <View
-                              style={[
-                                styles.subStatusBadge,
-                                isGraded
-                                  ? { backgroundColor: '#ECFDF5' }
-                                  : hasSubmitted
-                                  ? { backgroundColor: '#FEF3C7' }
-                                  : { backgroundColor: '#F1F5F9' },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.subStatusBadgeText,
-                                  isGraded
-                                    ? { color: '#059669' }
-                                    : hasSubmitted
-                                    ? { color: '#D97706' }
-                                    : { color: '#64748B' },
-                                ]}
-                              >
-                                {isGraded
-                                  ? `Score: ${sub?.obtainedMarks}/${sub?.maxMarks}`
-                                  : hasSubmitted
-                                  ? 'Pending Grading'
-                                  : 'Not Submitted'}
-                              </Text>
-                            </View>
-                          </View>
-
-                          {Boolean(sub?.writtenAnswer) && (
-                            <Text style={styles.subAnswerPreview} numberOfLines={2}>
-                              &quot;{sub?.writtenAnswer}&quot;
-                            </Text>
-                          )}
-
-                          {Boolean(sub?.attachedFileName) && (
-                            <View style={styles.subFileBadge}>
-                              <FileText size={12} color="#0066FF" />
-                              <Text style={styles.subFileBadgeText}>
-                                {sub?.attachedFileName} ({sub?.attachedFileSize || 'File'})
-                              </Text>
-                            </View>
-                          )}
-
-                          {Boolean(sub?.feedback) && (
-                            <View style={styles.feedbackBox}>
-                              <MessageSquare size={12} color="#059669" />
-                              <Text style={styles.feedbackText}>Remarks: {sub?.feedback}</Text>
-                            </View>
-                          )}
-
-                          <View style={styles.subCardBottom}>
-                            <Text style={styles.submittedAtText}>
-                              {hasSubmitted && sub?.submittedAt
-                                ? `Submitted: ${new Date(sub.submittedAt).toLocaleDateString()}`
-                                : 'Awaiting Student Submission'}
-                            </Text>
-
-                            {hasSubmitted ? (
-                              <Pressable
-                                onPress={() => openGradingDrawer(sub!)}
-                                style={styles.gradeStudentBtn}
-                              >
-                                <Award size={13} color="#FFFFFF" />
-                                <Text style={styles.gradeStudentBtnText}>
-                                  {isGraded ? 'Edit Grade' : 'Grade Submission'}
-                                </Text>
-                              </Pressable>
-                            ) : (
-                              <Pressable
-                                onPress={() => {
-                                  void haptics.selection();
-                                  Alert.alert('Reminder Sent', `Notification dispatched to ${item.studentName}.`);
-                                }}
-                                style={[styles.gradeStudentBtn, { backgroundColor: '#0066FF' }]}
-                              >
-                                <Send size={11} color="#FFFFFF" />
-                                <Text style={styles.gradeStudentBtnText}>Remind</Text>
-                              </Pressable>
-                            )}
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : (
-                  <View style={styles.dossierEmpty}>
-                    <Users size={32} color="#94A3B8" />
-                    <Text style={styles.dossierEmptyTitle}>No Students Found</Text>
-                    <Text style={styles.dossierEmptyDesc}>
-                      No students are currently registered in this class in the database.
-                    </Text>
-                  </View>
-                )}
-              </ScrollView>
-            )}
-
-            {/* TAB CONTENT: QUESTIONS KEY */}
-            {dossierTab === 'QUESTIONS' && (
-              <ScrollView style={styles.dossierBodyScroll} showsVerticalScrollIndicator={false}>
-                <View style={{ gap: 12, paddingBottom: 20 }}>
-                  {selectedAssignment?.questions?.map((q, idx) => (
-                    <View key={q.id} style={styles.questionKeyCard}>
-                      <View style={styles.qKeyHeader}>
-                        <Text style={styles.qKeyNumber}>Question {idx + 1}</Text>
-                        <Text style={styles.qKeyMarks}>{q.marks} Marks</Text>
-                      </View>
-
-                      <Text style={styles.qKeyPrompt}>{q.question}</Text>
-
-                      <View style={styles.qKeyOptionsList}>
-                        {q.options.map((opt, optIdx) => {
-                          const isCorrect = optIdx === q.correctOptionIndex;
-                          return (
-                            <View
-                              key={`${q.id}-opt-${optIdx}`}
-                              style={[
-                                styles.qKeyOptionRow,
-                                isCorrect && styles.qKeyOptionRowCorrect,
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.qKeyRadio,
-                                  isCorrect && styles.qKeyRadioCorrect,
-                                ]}
-                              >
-                                {isCorrect && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
-                              </View>
-                              <Text
-                                style={[
-                                  styles.qKeyOptionText,
-                                  isCorrect && styles.qKeyOptionTextCorrect,
-                                ]}
-                              >
-                                {opt}
-                              </Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-
-                      {Boolean(q.explanation) && (
-                        <Text style={styles.qKeyExplanation}>
-                          Rationale: {q.explanation}
-                        </Text>
-                      )}
-                    </View>
-                  ))}
-                </View>
-              </ScrollView>
-            )}
-
-            {/* TAB CONTENT: ANALYTICS & ACTIONS */}
-            {dossierTab === 'ANALYTICS' && (
-              <ScrollView style={styles.dossierBodyScroll} showsVerticalScrollIndicator={false}>
-                <View style={{ gap: 14, paddingBottom: 20 }}>
-                  <View style={styles.toolActionCard}>
-                    <View style={styles.toolActionLeft}>
-                      <Send size={18} color="#059669" />
-                      <View>
-                        <Text style={styles.toolActionTitle}>Notify Pending Students</Text>
-                        <Text style={styles.toolActionSubtitle}>
-                          Dispatch push alert to students who have not attempted yet
-                        </Text>
-                      </View>
-                    </View>
-                    <Pressable
-                      onPress={() => {
-                        void haptics.success();
-                        Alert.alert('Reminders Sent', 'Institutional notification dispatched to unsubmitted students.');
-                      }}
-                      style={styles.toolActionButton}
-                    >
-                      <Text style={styles.toolActionButtonText}>Send Alert</Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.toolActionCard}>
-                    <View style={styles.toolActionLeft}>
-                      <Calendar size={18} color="#0066FF" />
-                      <View>
-                        <Text style={styles.toolActionTitle}>Extend Due Date</Text>
-                        <Text style={styles.toolActionSubtitle}>
-                          Add +3 days extension for this class assignment
-                        </Text>
-                      </View>
-                    </View>
-                    <Pressable
-                      onPress={() => {
-                        void haptics.success();
-                        Alert.alert('Extended', 'Due date extended by 3 calendar days.');
-                      }}
-                      style={[styles.toolActionButton, { backgroundColor: '#0066FF' }]}
-                    >
-                      <Text style={styles.toolActionButtonText}>Extend</Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.toolActionCard}>
-                    <View style={styles.toolActionLeft}>
-                      <CheckCircle2 size={18} color="#7C3AED" />
-                      <View>
-                        <Text style={styles.toolActionTitle}>Sync to Official Gradebook</Text>
-                        <Text style={styles.toolActionSubtitle}>
-                          Commit evaluated scores to institutional master ledger
-                        </Text>
-                      </View>
-                    </View>
-                    <Pressable
-                      onPress={() => {
-                        void haptics.success();
-                        Alert.alert('Synced', 'Assignment marks committed to institution gradebook.');
-                      }}
-                      style={[styles.toolActionButton, { backgroundColor: '#7C3AED' }]}
-                    >
-                      <Text style={styles.toolActionButtonText}>Publish Ledger</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
-
-      {/* ================================================================ */}
-      {/* INTERACTIVE STUDENT GRADING DRAWER                               */}
-      {/* ================================================================ */}
-      <Modal
-        visible={Boolean(gradingSubmission)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setGradingSubmission(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.gradingDrawerContent}>
-            <View style={styles.gradingHeader}>
-              <View>
-                <Text style={styles.gradingTitle}>Evaluate Submission</Text>
-                <Text style={styles.gradingSubtitle}>
-                  {gradingSubmission?.studentName} • Roll {gradingSubmission?.rollNumber}
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => setGradingSubmission(null)}
-                style={styles.closeCircleBtn}
-                hitSlop={10}
-              >
-                <X size={18} color="#475569" strokeWidth={2.4} />
-              </Pressable>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
-              <View style={{ gap: 12, paddingVertical: 10 }}>
-                {Boolean(gradingSubmission?.writtenAnswer) && (
-                  <View style={styles.gradingAnswerBox}>
-                    <Text style={styles.gradingBoxLabel}>STUDENT WRITTEN RESPONSE</Text>
-                    <Text style={styles.gradingBoxText}>{gradingSubmission?.writtenAnswer}</Text>
-                  </View>
-                )}
-
-                {Boolean(gradingSubmission?.attachedFileName) && (
-                  <View style={styles.subFileBadge}>
-                    <FileText size={13} color="#0066FF" />
-                    <Text style={styles.subFileBadgeText}>
-                      Attachment: {gradingSubmission?.attachedFileName}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.inputLabel}>
-                    Score Obtained (Max: {gradingSubmission?.maxMarks}) *
-                  </Text>
-                  <TextInput
-                    style={styles.textInput}
-                    keyboardType="numeric"
-                    placeholder={`0 - ${gradingSubmission?.maxMarks}`}
-                    value={gradeMarks}
-                    onChangeText={setGradeMarks}
-                  />
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.inputLabel}>Teacher Feedback / Remarks</Text>
-                  <TextInput
-                    style={[styles.textInput, { height: 75, textAlignVertical: 'top' }]}
-                    multiline
-                    placeholder="Enter academic feedback and constructive guidance..."
-                    value={gradeFeedback}
-                    onChangeText={setGradeFeedback}
-                  />
-                </View>
-              </View>
-            </ScrollView>
-
-            <View style={styles.gradingActionsRow}>
-              <Pressable
-                onPress={() => setGradingSubmission(null)}
-                style={styles.gradingCancelBtn}
-              >
-                <Text style={styles.gradingCancelBtnText}>Cancel</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handleSaveGrade}
-                style={styles.gradingSaveBtn}
-              >
-                {gradeSubmissionMutation.isPending ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Check size={16} color="#FFFFFF" strokeWidth={2.6} />
-                    <Text style={styles.gradingSaveBtnText}>Publish Grade</Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
           </View>
         </View>
       </Modal>

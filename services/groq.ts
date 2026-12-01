@@ -1,10 +1,10 @@
 import axios from 'axios';
 import { TestQuestion } from '@/features/assignments';
-import { secureStorage } from '@/utils/storage';
+import { supabaseDataService } from '@/services/supabase';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
-const STORAGE_GROQ_KEY = 'alpha_edu_groq_api_key_v1';
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
+const FALLBACK_GROQ_MODEL = 'qwen/qwen3.8-27b';
 
 export type QuestionDifficulty = 'Easy' | 'Medium' | 'Hard';
 
@@ -13,7 +13,6 @@ export interface GenerateMcqParams {
   subject?: string;
   difficulty: QuestionDifficulty;
   classGrade?: string;
-  apiKey?: string;
 }
 
 export interface GeneratedMcqResult {
@@ -23,37 +22,51 @@ export interface GeneratedMcqResult {
   source: 'GROQ_AI' | 'CURRICULUM_ENGINE';
 }
 
+let cachedConfig: { apiKey: string; model?: string } | null = null;
+
 /**
- * Retrieves the stored Groq API key from environment or local secure storage.
+ * Automatically retrieves the institutional Groq API key from environment or Supabase config.
+ * Never prompts the teacher for credentials.
  */
-export async function getGroqApiKey(): Promise<string> {
-  const envKey = process.env.EXPO_PUBLIC_GROQ_API_KEY;
-  if (envKey && envKey.trim().length > 0) {
-    return envKey.trim();
+async function resolveGroqConfig(): Promise<{ apiKey: string; model: string }> {
+  const envKey = process.env.EXPO_PUBLIC_GROQ_API_KEY?.trim();
+  if (envKey) {
+    return { apiKey: envKey, model: DEFAULT_GROQ_MODEL };
   }
-  const stored = await secureStorage.getItem(STORAGE_GROQ_KEY);
-  return stored?.trim() ?? '';
+
+  if (cachedConfig?.apiKey) {
+    return {
+      apiKey: cachedConfig.apiKey,
+      model: cachedConfig.model || DEFAULT_GROQ_MODEL,
+    };
+  }
+
+  const dbConfig = await supabaseDataService.getAiConfig('groq');
+  if (dbConfig?.api_key) {
+    cachedConfig = {
+      apiKey: dbConfig.api_key.trim(),
+      model: dbConfig.model_name || DEFAULT_GROQ_MODEL,
+    };
+    return {
+      apiKey: cachedConfig.apiKey,
+      model: cachedConfig.model || DEFAULT_GROQ_MODEL,
+    };
+  }
+
+  return { apiKey: '', model: DEFAULT_GROQ_MODEL };
 }
 
 /**
- * Saves a user-supplied Groq API key securely.
- */
-export async function saveGroqApiKey(key: string): Promise<void> {
-  await secureStorage.setItem(STORAGE_GROQ_KEY, key.trim());
-}
-
-/**
- * Calls the Groq AI API (llama-3.3-70b-versatile) to generate 10 institutional MCQs.
- * Falls back to tailored institutional curriculum generation if key is absent or network fails.
+ * Calls the Groq AI API to generate 10 institutional MCQs directly.
+ * Automatically tries primary and secondary Groq models before falling back to curriculum templates.
  */
 export async function generate10McqsWithGroq(
   params: GenerateMcqParams
 ): Promise<GeneratedMcqResult> {
-  const activeKey = params.apiKey || (await getGroqApiKey());
+  const { apiKey, model } = await resolveGroqConfig();
 
-  if (activeKey) {
-    try {
-      const systemPrompt = `You are an expert institutional academic curriculum examiner and professor.
+  if (apiKey) {
+    const systemPrompt = `You are an expert institutional academic curriculum examiner and professor.
 Your task is to generate exactly 10 rigorous, high-quality Multiple Choice Questions (MCQs) for students based on the user's topic, subject, and difficulty level.
 Rules:
 1. Generate exactly 10 questions.
@@ -61,7 +74,8 @@ Rules:
 3. "correctOptionIndex" must be an integer between 0 and 3 indicating the zero-based index of the correct answer in the "options" array.
 4. "marks" must be 2 for each question (total 20 marks).
 5. "explanation" must provide a clear, educational, step-by-step rationale for why the correct option is right.
-6. Return strictly valid JSON with no markdown wrapping, matching this schema:
+6. Use clean plain text and Unicode math symbols (e.g. x², √, Δ, π, °, →). Do NOT wrap math in LaTeX $...$ delimiters.
+7. Return strictly valid JSON with no markdown wrapping, matching this schema:
 {
   "questions": [
     {
@@ -74,66 +88,77 @@ Rules:
   ]
 }`;
 
-      const userPrompt = `Topic: "${params.topic}"
+    const userPrompt = `Topic: "${params.topic}"
 Subject: "${params.subject || 'General Academic'}"
 Difficulty Level: "${params.difficulty}"
 Target Standard: "${params.classGrade || 'Secondary Education'}"
 
 Generate exactly 10 educational MCQs now in JSON format.`;
 
-      const response = await axios.post(
-        GROQ_API_URL,
-        {
-          model: GROQ_MODEL,
+    const modelsToTry = Array.from(new Set([model, DEFAULT_GROQ_MODEL, FALLBACK_GROQ_MODEL]));
+
+    for (const candidateModel of modelsToTry) {
+      try {
+        const isReasoningModel = candidateModel.includes('gpt-oss');
+        const requestBody: Record<string, unknown> = {
+          model: candidateModel,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
           ],
           response_format: { type: 'json_object' },
-          temperature: 0.5,
-          max_tokens: 3500,
-        },
-        {
+          temperature: 0.4,
+          max_completion_tokens: 8192,
+        };
+
+        if (isReasoningModel) {
+          requestBody.reasoning_effort = 'low';
+        }
+
+        const response = await axios.post(GROQ_API_URL, requestBody, {
           headers: {
-            Authorization: `Bearer ${activeKey}`,
+            Authorization: `Bearer ${apiKey}`,
             'Content-Type': 'application/json',
           },
-          timeout: 25000,
-        }
-      );
+          timeout: 30000,
+        });
 
-      const content = response.data?.choices?.[0]?.message?.content;
-      if (content) {
-        const parsed = JSON.parse(content);
-        if (Array.isArray(parsed.questions) && parsed.questions.length > 0) {
-          const formattedQuestions: TestQuestion[] = parsed.questions
-            .slice(0, 10)
-            .map((q: any, idx: number) => ({
-              id: `gq-${Date.now()}-${idx + 1}`,
-              question: String(q.question || `Question ${idx + 1}`),
-              options: Array.isArray(q.options) && q.options.length >= 4
-                ? q.options.slice(0, 4).map(String)
-                : ['Option A', 'Option B', 'Option C', 'Option D'],
-              correctOptionIndex:
-                typeof q.correctOptionIndex === 'number' &&
-                q.correctOptionIndex >= 0 &&
-                q.correctOptionIndex <= 3
-                  ? q.correctOptionIndex
-                  : 0,
-              marks: typeof q.marks === 'number' ? q.marks : 2,
-              explanation: String(q.explanation || 'Refer to standard institutional curriculum theorems.'),
-            }));
+        const content = response.data?.choices?.[0]?.message?.content;
+        if (content) {
+          const parsed = JSON.parse(content);
+          if (Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+            const formattedQuestions: TestQuestion[] = parsed.questions
+              .slice(0, 10)
+              .map((q: any, idx: number) => ({
+                id: `gq-${Date.now()}-${idx + 1}`,
+                question: String(q.question || `Question ${idx + 1}`),
+                options:
+                  Array.isArray(q.options) && q.options.length >= 4
+                    ? q.options.slice(0, 4).map(String)
+                    : ['Option A', 'Option B', 'Option C', 'Option D'],
+                correctOptionIndex:
+                  typeof q.correctOptionIndex === 'number' &&
+                  q.correctOptionIndex >= 0 &&
+                  q.correctOptionIndex <= 3
+                    ? q.correctOptionIndex
+                    : 0,
+                marks: typeof q.marks === 'number' ? q.marks : 2,
+                explanation: String(
+                  q.explanation || 'Refer to standard institutional curriculum theorems.'
+                ),
+              }));
 
-          return {
-            questions: formattedQuestions,
-            topic: params.topic,
-            difficulty: params.difficulty,
-            source: 'GROQ_AI',
-          };
+            return {
+              questions: formattedQuestions,
+              topic: params.topic,
+              difficulty: params.difficulty,
+              source: 'GROQ_AI',
+            };
+          }
         }
+      } catch (err) {
+        console.warn(`Groq model ${candidateModel} attempt failed:`, err);
       }
-    } catch (err) {
-      console.warn('Groq API call failed or timed out. Falling back to institutional syllabus generator.', err);
     }
   }
 

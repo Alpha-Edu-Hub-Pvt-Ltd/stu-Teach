@@ -291,11 +291,11 @@ export const teacherService = {
     } catch {
       // Fallback
     }
-    const all = await assignmentRepo.getSubmissions();
-    if (assignmentId) {
-      return all.filter((s) => s.assignmentId === assignmentId);
-    }
-    return all;
+    return assignmentRepo.getSubmissions(assignmentId);
+  },
+
+  async extendAssignmentDueDate(assignmentId: string, newDueDate: string): Promise<void> {
+    return assignmentRepo.extendDueDate(assignmentId, newDueDate);
   },
 
   async gradeSubmission(payload: {
