@@ -66,9 +66,17 @@ export default function StudentLeaveScreen() {
   const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [reason, setReason] = useState('');
 
+  const resolvedInstitutionId =
+    studentProfile?.institution_id || user?.tenantId || '';
+
   const leavesQuery = useQuery({
-    queryKey: ['student-leaves', studentCode],
-    queryFn: () => supabaseDataService.getStudentLeaves(studentCode),
+    queryKey: ['student-leaves', studentCode, resolvedInstitutionId, studentProfile?.id],
+    queryFn: () =>
+      supabaseDataService.getStudentLeaves(
+        studentCode,
+        resolvedInstitutionId,
+        studentProfile?.id
+      ),
     enabled: Boolean(studentCode),
   });
 
@@ -83,7 +91,12 @@ export default function StudentLeaveScreen() {
       end_date: string;
       days_count: number;
       reason: string;
-    }) => supabaseDataService.applyStudentLeave(payload),
+    }) =>
+      supabaseDataService.applyStudentLeave({
+        ...payload,
+        institution_id: resolvedInstitutionId || undefined,
+        applicant_id: studentProfile?.id || undefined,
+      }),
     onSuccess: () => {
       void haptics.success();
       setReason('');

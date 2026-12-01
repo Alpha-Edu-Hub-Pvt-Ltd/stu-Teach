@@ -16,6 +16,7 @@ export interface TestQuestion {
 
 export interface AssignmentItem {
   id: string;
+  institutionId?: string;
   title: string;
   description: string;
   subject: string;
@@ -178,6 +179,8 @@ class AssignmentRepository {
 
     // Synchronize to Supabase institutional_assignments first so we share its real UUID
     const createdInDb = await supabaseDataService.createAssignment({
+      institution_id: assignment.institutionId,
+      teacher_id: assignment.teacherId,
       title: assignment.title,
       description: assignment.description,
       class_target: assignment.targetClass,

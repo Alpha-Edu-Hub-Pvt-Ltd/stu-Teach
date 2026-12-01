@@ -237,6 +237,7 @@ export default function TeacherAssignmentsScreen() {
         : Number(taskTotalMarks) || 25;
 
     createAssignmentMutation.mutate({
+      institutionId: user?.tenantId,
       title: taskTitle.trim(),
       description: taskDesc.trim() || 'Complete the assigned task thoroughly before the deadline.',
       subject: taskSubject.trim() || 'Mathematics',
@@ -292,6 +293,7 @@ export default function TeacherAssignmentsScreen() {
     const totalMarks = aiGeneratedQuestions.reduce((acc, q) => acc + q.marks, 0);
 
     createAssignmentMutation.mutate({
+      institutionId: user?.tenantId,
       title: `${aiTopic.trim()} - 10-MCQ Diagnostic Quiz`,
       description: `Institutional 10-question evaluation on ${aiTopic.trim()} (${aiDifficulty} Difficulty). Solved questions reveal comprehensive solution explanations after submission.`,
       subject: aiSubject.trim() || 'Mathematics',

@@ -57,9 +57,13 @@ export default function AttendanceScreen() {
   // Current calendar month view state (year and month)
   const [calendarDate, setCalendarDate] = useState(() => new Date());
 
+  const resolvedInstitutionId =
+    profileQuery.data?.institution_id || user?.tenantId || '';
+
   const attendanceQuery = useQuery({
-    queryKey: ['student-attendance', studentCode],
-    queryFn: () => supabaseDataService.getStudentAttendance(studentCode),
+    queryKey: ['student-attendance', studentCode, resolvedInstitutionId],
+    queryFn: () =>
+      supabaseDataService.getStudentAttendance(studentCode, resolvedInstitutionId),
     enabled: Boolean(studentCode),
   });
 

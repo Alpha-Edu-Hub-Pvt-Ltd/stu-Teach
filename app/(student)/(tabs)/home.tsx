@@ -170,14 +170,18 @@ export default function StudentHomeScreen() {
   const student = profileQuery.data;
 
   const attendanceQuery = useQuery({
-    queryKey: ['student-attendance', student?.student_code],
-    queryFn: () => studentService.getAttendance(student!.student_code),
+    queryKey: ['student-attendance', student?.student_code, student?.institution_id || user?.tenantId],
+    queryFn: () =>
+      studentService.getAttendance(
+        student!.student_code,
+        student?.institution_id || user?.tenantId
+      ),
     enabled: Boolean(student?.student_code),
   });
 
   const noticesQuery = useQuery({
-    queryKey: ['campus-notices'],
-    queryFn: () => studentService.getNotices(),
+    queryKey: ['campus-notices', user?.tenantId],
+    queryFn: () => studentService.getNotices(user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 

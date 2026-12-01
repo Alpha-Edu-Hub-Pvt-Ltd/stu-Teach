@@ -86,10 +86,24 @@ export default function FeesScreen() {
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [activePaymentSession, setActivePaymentSession] = useState<RazorpayLinkSession | null>(null);
 
+  const resolvedInstitutionId =
+    studentProfile?.institution_id || user?.tenantId || '';
+
   const feeQuery = useQuery({
-    queryKey: ['student-fee-overview', studentCode, studentProfile?.class_grade],
+    queryKey: [
+      'student-fee-overview',
+      studentCode,
+      studentProfile?.class_grade,
+      resolvedInstitutionId,
+      studentProfile?.id,
+    ],
     queryFn: () =>
-      supabaseDataService.getStudentFeeOverview(studentCode, studentProfile?.class_grade || ''),
+      supabaseDataService.getStudentFeeOverview(
+        studentCode,
+        studentProfile?.class_grade || '',
+        resolvedInstitutionId,
+        studentProfile?.id
+      ),
     enabled: Boolean(studentCode),
   });
 

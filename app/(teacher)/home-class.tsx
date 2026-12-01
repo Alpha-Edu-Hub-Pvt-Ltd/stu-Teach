@@ -22,11 +22,15 @@ import {
   Check,
   CheckCircle2,
   GraduationCap,
+  ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
-import { supabaseDataService } from '@/services/supabase';
+import {
+  parseClassGradeSection,
+  supabaseDataService,
+} from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 interface RollCallRowProps {
@@ -127,12 +131,53 @@ export default function TeacherHomeClassScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const staffQuery = useQuery({
+    queryKey: ['teacher-staff-homeroom', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getTeacherStaffRecord({
+        staffId: user?.userId,
+        institutionId: user?.tenantId,
+      }),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboard = dashboardQuery.data;
-  const students = useMemo(() => dashboard?.students ?? [], [dashboard?.students]);
-  const homeroom =
+  const resolvedInstitutionId =
+    user?.tenantId || staffQuery.data?.institution_id || '';
+  const rawHomeroom =
     dashboard?.assignedHomeroom ||
     dashboard?.teacher?.academic_duties?.homeroomClass ||
-    'Not assigned';
+    staffQuery.data?.academic_duties?.homeroomClass ||
+    '';
+  const parsedHomeroom = useMemo(
+    () => parseClassGradeSection(rawHomeroom),
+    [rawHomeroom]
+  );
+  const hasHomeroom = Boolean(parsedHomeroom.classGrade && parsedHomeroom.section);
+
+  const homeroomStudentsQuery = useQuery({
+    queryKey: [
+      'homeroom-students',
+      resolvedInstitutionId,
+      parsedHomeroom.classGrade,
+      parsedHomeroom.section,
+    ],
+    queryFn: () =>
+      supabaseDataService.getHomeroomStudents({
+        institutionId: resolvedInstitutionId,
+        classGrade: parsedHomeroom.classGrade,
+        section: parsedHomeroom.section,
+      }),
+    enabled: Boolean(resolvedInstitutionId && hasHomeroom),
+  });
+
+  const students = useMemo(
+    () => (hasHomeroom ? (homeroomStudentsQuery.data ?? []) : []),
+    [hasHomeroom, homeroomStudentsQuery.data]
+  );
+  const homeroom = hasHomeroom
+    ? `${parsedHomeroom.classGrade}-${parsedHomeroom.section}`
+    : 'Not assigned';
 
   const handleBack = useCallback(() => {
     if (step === 2) {
@@ -200,7 +245,7 @@ export default function TeacherHomeClassScreen() {
   }, [attendanceRecords, students]);
 
   const handleFinalSave = async () => {
-    if (isSaving) return;
+    if (isSaving || !hasHomeroom || !resolvedInstitutionId) return;
     setIsSaving(true);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
@@ -209,6 +254,8 @@ export default function TeacherHomeClassScreen() {
         const isAbs = st === 'absent';
         const customRemark = absenceRemarks[s.id]?.trim();
         return {
+          institution_id: resolvedInstitutionId,
+          student_id: s.id,
           student_code: s.student_code,
           date: todayStr,
           status: (isAbs ? 'ABSENT' : 'PRESENT') as 'PRESENT' | 'ABSENT',
@@ -219,6 +266,7 @@ export default function TeacherHomeClassScreen() {
       void queryClient.invalidateQueries({ queryKey: ['student-attendance'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['student-profile'] });
+      void queryClient.invalidateQueries({ queryKey: ['homeroom-students'] });
 
       Alert.alert(
         'Homeroom Attendance Saved',
@@ -232,6 +280,11 @@ export default function TeacherHomeClassScreen() {
             },
           },
         ]
+      );
+    } catch (err: unknown) {
+      Alert.alert(
+        'Save Failed',
+        err instanceof Error ? err.message : 'Unable to save homeroom attendance to Supabase.'
       );
     } finally {
       setIsSaving(false);
@@ -261,7 +314,7 @@ export default function TeacherHomeClassScreen() {
           </View>
         </View>
 
-        {step === 1 ? (
+        {hasHomeroom && (step === 1 ? (
           <TouchableOpacity
             onPress={() => setStep(2)}
             style={styles.saveBtn}
@@ -284,7 +337,7 @@ export default function TeacherHomeClassScreen() {
             )}
             <Text style={styles.saveBtnText}>{isSaving ? 'Saving...' : 'Save'}</Text>
           </TouchableOpacity>
-        )}
+        ))}
       </View>
 
       <ScrollView
@@ -293,13 +346,30 @@ export default function TeacherHomeClassScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
-            onRefresh={() => void dashboardQuery.refetch()}
+            refreshing={dashboardQuery.isRefetching || homeroomStudentsQuery.isRefetching}
+            onRefresh={() => {
+              void dashboardQuery.refetch();
+              void staffQuery.refetch();
+              void homeroomStudentsQuery.refetch();
+            }}
           />
         }
       >
+        {/* ================= HOMEROOM GUARD ================= */}
+        {!hasHomeroom && !dashboardQuery.isLoading && !staffQuery.isLoading ? (
+          <View style={styles.restrictedCard}>
+            <View style={styles.restrictedIconBox}>
+              <ShieldCheck size={28} color="#D97706" />
+            </View>
+            <Text style={styles.restrictedTitle}>Homeroom Faculty Access Only</Text>
+            <Text style={styles.restrictedDesc}>
+              Daily homeroom attendance is restricted to each class&apos;s designated Homeroom Faculty. No homeroom class is currently assigned to your staff profile in the database.
+            </Text>
+          </View>
+        ) : null}
+
         {/* ================= STEP 1: ROLL CALL REGISTRY ================= */}
-        {step === 1 && (
+        {hasHomeroom && step === 1 && (
           <View style={styles.stepContainer}>
             {/* Homeroom Info Card */}
             <View style={styles.homeroomCard}>
@@ -360,7 +430,7 @@ export default function TeacherHomeClassScreen() {
               <Text style={styles.sectionMeta}>{students.length} Candidates</Text>
             </View>
 
-            {dashboardQuery.isLoading ? (
+            {dashboardQuery.isLoading || homeroomStudentsQuery.isLoading ? (
               <View style={styles.loadingContainer}>
                 <Text style={styles.loadingText}>Fetching homeroom roster...</Text>
               </View>
@@ -1026,5 +1096,36 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  restrictedCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 18,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    alignItems: 'center',
+    gap: 8,
+  },
+  restrictedIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  restrictedTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#92400E',
+    textAlign: 'center',
+  },
+  restrictedDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#B45309',
+    textAlign: 'center',
+    fontWeight: '500',
   },
 });

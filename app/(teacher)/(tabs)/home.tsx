@@ -151,8 +151,8 @@ export default function TeacherHomeScreen() {
   });
 
   const noticesQuery = useQuery({
-    queryKey: ['campus-notices'],
-    queryFn: () => studentService.getNotices(),
+    queryKey: ['campus-notices', user?.tenantId],
+    queryFn: () => studentService.getNotices(user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 

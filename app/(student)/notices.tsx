@@ -27,6 +27,7 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { supabaseDataService } from '@/services/supabase';
+import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
@@ -56,14 +57,15 @@ function formatNoticeDateTime(dateString: string): { date: string; time: string 
 }
 
 export default function NoticesScreen() {
+  const user = useAuthStore((s) => s.user);
   const insets = useSafeAreaInsets();
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const noticesQuery = useQuery({
-    queryKey: ['campus-notices-all', selectedCategory],
-    queryFn: () => supabaseDataService.getNotices(selectedCategory),
+    queryKey: ['campus-notices-all', selectedCategory, user?.tenantId],
+    queryFn: () => supabaseDataService.getNotices(selectedCategory, user?.tenantId),
   });
 
   const { data: rawNotices = [], isLoading, isRefetching, refetch } = noticesQuery;

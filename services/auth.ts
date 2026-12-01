@@ -61,8 +61,8 @@ export const studentService = {
     return res.data;
   },
 
-  async getNotices(): Promise<NoticeItem[]> {
-    const dbNotices = await supabaseDataService.getNotices();
+  async getNotices(institutionId?: string): Promise<NoticeItem[]> {
+    const dbNotices = await supabaseDataService.getNotices(undefined, institutionId);
     return dbNotices.map((n) => ({
       id: n.id,
       title: n.title,
@@ -75,16 +75,26 @@ export const studentService = {
     }));
   },
 
-  async getAttendance(studentCode: string) {
-    return supabaseDataService.getStudentAttendance(studentCode);
+  async getAttendance(studentCode: string, institutionId?: string) {
+    return supabaseDataService.getStudentAttendance(studentCode, institutionId);
   },
 
-  async getFeeOverview(studentCode: string, classGrade?: string) {
-    return supabaseDataService.getStudentFeeOverview(studentCode, classGrade);
+  async getFeeOverview(
+    studentCode: string,
+    classGrade?: string,
+    institutionId?: string,
+    studentId?: string
+  ) {
+    return supabaseDataService.getStudentFeeOverview(
+      studentCode,
+      classGrade,
+      institutionId,
+      studentId
+    );
   },
 
-  async getLeaves(studentCode: string) {
-    return supabaseDataService.getStudentLeaves(studentCode);
+  async getLeaves(studentCode: string, institutionId?: string, studentId?: string) {
+    return supabaseDataService.getStudentLeaves(studentCode, institutionId, studentId);
   },
 
   async applyLeave(payload: Parameters<typeof supabaseDataService.applyStudentLeave>[0]) {
