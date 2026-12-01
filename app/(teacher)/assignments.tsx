@@ -89,25 +89,8 @@ export default function TeacherAssignmentsScreen() {
   const [taskTimeLimit, setTaskTimeLimit] = useState('20');
   const [selectedClassTarget, setSelectedClassTarget] = useState<string>('');
 
-  // Creation Wizard Questions (for online tests)
-  const [customQuestions, setCustomQuestions] = useState<TestQuestion[]>([
-    {
-      id: 'cq-1',
-      question: 'What is the sum of angles in a triangle?',
-      options: ['180°', '90°', '360°', '270°'],
-      correctOptionIndex: 0,
-      marks: 5,
-      explanation: 'The interior angles of any planar Euclidean triangle always sum to 180°.',
-    },
-    {
-      id: 'cq-2',
-      question: 'Solve for x: 3x + 12 = 27',
-      options: ['x = 5', 'x = 3', 'x = 9', 'x = 15'],
-      correctOptionIndex: 0,
-      marks: 5,
-      explanation: '3x = 27 - 12 = 15; x = 5.',
-    },
-  ]);
+  // Creation Wizard Questions (for online tests) — starts clean with zero hardcoded sample questions
+  const [customQuestions, setCustomQuestions] = useState<TestQuestion[]>([]);
   const [newQPrompt, setNewQPrompt] = useState('');
   const [newQOpt1, setNewQOpt1] = useState('');
   const [newQOpt2, setNewQOpt2] = useState('');
@@ -259,8 +242,8 @@ export default function TeacherAssignmentsScreen() {
       subject: taskSubject.trim() || 'Mathematics',
       classGrade: grade,
       section,
-      targetClass: targetClassObj?.name || 'Class 10-A',
-      teacherId: user?.userId || 'fac-uuid-1234',
+      targetClass: targetClassObj?.name || activeClassTarget || '',
+      teacherId: user?.userId || '',
       teacherName: `${user?.firstName ?? 'Faculty'} ${user?.lastName ?? ''}`.trim(),
       dueDate: taskDueDate.trim() || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
       totalMarks: calculatedMarks,
@@ -314,8 +297,8 @@ export default function TeacherAssignmentsScreen() {
       subject: aiSubject.trim() || 'Mathematics',
       classGrade: grade,
       section,
-      targetClass: targetClassObj?.name || 'Class 10-A',
-      teacherId: user?.userId || 'fac-uuid-1234',
+      targetClass: targetClassObj?.name || activeClassTarget || '',
+      teacherId: user?.userId || '',
       teacherName: `${user?.firstName ?? 'Faculty'} ${user?.lastName ?? ''}`.trim(),
       dueDate: aiDueDate.trim() || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
       totalMarks: totalMarks > 0 ? totalMarks : 20,

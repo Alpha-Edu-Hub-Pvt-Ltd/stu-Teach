@@ -13,5 +13,5 @@ export default function IndexScreen() {
     return <Redirect href="/(teacher)/(tabs)/home" />;
   }
 
-  return <Redirect href="/(student)/home" />;
+  return <Redirect href="/(student)/(tabs)/home" />;
 }

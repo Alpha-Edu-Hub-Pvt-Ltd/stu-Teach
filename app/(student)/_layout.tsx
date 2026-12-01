@@ -1,67 +1,19 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
-import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
+import { Stack } from 'expo-router';
 
 export default function StudentLayout() {
   return (
-    <Tabs
-      tabBar={(props) => <FloatingTabBar {...props} />}
+    <Stack
       screenOptions={{
         headerShown: false,
+        animation: 'slide_from_right',
       }}
     >
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: 'Home',
-        }}
-      />
-      <Tabs.Screen
-        name="academic"
-        options={{
-          title: 'Academic',
-        }}
-      />
-      <Tabs.Screen
-        name="examination"
-        options={{
-          title: 'Examination',
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-        }}
-      />
-      <Tabs.Screen
-        name="attendance"
-        options={{
-          title: 'Attendance',
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="notices"
-        options={{
-          title: 'Notices',
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="fees"
-        options={{
-          title: 'Fees',
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="leave"
-        options={{
-          title: 'Leave',
-          href: null,
-        }}
-      />
-    </Tabs>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="attendance" />
+      <Stack.Screen name="notices" />
+      <Stack.Screen name="fees" />
+      <Stack.Screen name="leave" />
+    </Stack>
   );
 }

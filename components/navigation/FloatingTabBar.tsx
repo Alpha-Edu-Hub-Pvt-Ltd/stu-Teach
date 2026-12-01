@@ -67,13 +67,7 @@ export function FloatingTabBar({
   const bottomMargin = Math.max(insets.bottom + 14, 28);
   const lastTapRef = React.useRef<{ key: string; time: number }>({ key: '', time: 0 });
 
-  const activeRouteName = state.routes[state.index]?.name;
-  const isSubScreen = ['attendance', 'notices', 'fees', 'leave'].includes(activeRouteName);
-  if (isSubScreen) {
-    return null;
-  }
-
-  // Filter out non-tab sub-screens
+  // Only show main tabs registered in TAB_LABELS
   const visibleRoutes = state.routes.filter((route) => {
     const descriptor = descriptors[route.key];
     if ((descriptor?.options as any)?.href === null) return false;

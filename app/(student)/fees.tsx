@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react-native';
+import { studentService } from '@/services/auth';
 import { supabaseDataService, FeeReceiptRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -42,19 +43,30 @@ function formatCurrency(amount: number): string {
 export default function FeesScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+
+  const profileQuery = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const studentProfile = profileQuery.data;
   const studentCode =
+    studentProfile?.student_code ||
     (user?.userId && user.userId.startsWith('STU-') ? user.userId : null) ||
     (user?.email?.split('@')[0]?.toUpperCase().startsWith('STU-')
       ? user.email.split('@')[0].toUpperCase()
       : null) ||
-    'STU-2026-101';
+    '';
 
   // Receipt Modal State
   const [activeReceipt, setActiveReceipt] = useState<FeeReceiptRecord | null>(null);
 
   const feeQuery = useQuery({
-    queryKey: ['student-fee-overview', studentCode],
-    queryFn: () => supabaseDataService.getStudentFeeOverview(studentCode),
+    queryKey: ['student-fee-overview', studentCode, studentProfile?.class_grade],
+    queryFn: () =>
+      supabaseDataService.getStudentFeeOverview(studentCode, studentProfile?.class_grade || ''),
+    enabled: Boolean(studentCode),
   });
 
   const { data: feeData, isLoading, isRefetching, refetch } = feeQuery;
@@ -64,11 +76,13 @@ export default function FeesScreen() {
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
 
   const isPaid = feeData?.fee_status === 'paid' || (feeData?.amount_due ?? 0) <= 0;
-  const totalAnnual = feeData?.total_annual_fee ?? 45000;
-  const amountPaid = feeData?.amount_paid ?? 45000;
+  const totalAnnual = feeData?.total_annual_fee ?? 0;
+  const amountPaid = feeData?.amount_paid ?? 0;
   const amountDue = feeData?.amount_due ?? 0;
   const structure = feeData?.structure;
   const receipts = feeData?.receipts ?? [];
+  const campusName =
+    studentProfile?.institution_name || user?.institutionName || 'Institutional Academy';
 
   return (
     <View style={styles.screen}>
@@ -83,7 +97,11 @@ export default function FeesScreen() {
         <AnimatedPressable
           onPress={() => {
             void haptics.selection();
-            router.back();
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(student)/(tabs)/home');
+            }
           }}
           style={styles.backButton}
         >
@@ -194,50 +212,63 @@ export default function FeesScreen() {
               <Layers size={18} color="#0066FF" strokeWidth={2.2} />
               <Text style={styles.cardTitle}>Institutional Fee Breakdown</Text>
             </View>
-            <Text style={styles.gradeBadge}>Class {feeData?.class_grade || '7th'}</Text>
+            {Boolean(feeData?.class_grade || studentProfile?.class_grade) && (
+              <Text style={styles.gradeBadge}>
+                Class {feeData?.class_grade || studentProfile?.class_grade}
+              </Text>
+            )}
           </View>
 
-          <View style={styles.breakdownTable}>
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownName}>Academic Tuition Fee</Text>
-              <Text style={styles.breakdownAmount}>
-                {formatCurrency(structure?.tuition_fee || 32000)}
+          {structure ? (
+            <View style={styles.breakdownTable}>
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownName}>Academic Tuition Fee</Text>
+                <Text style={styles.breakdownAmount}>
+                  {formatCurrency(Number(structure.tuition_fee || 0))}
+                </Text>
+              </View>
+
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownName}>Campus Development Fund</Text>
+                <Text style={styles.breakdownAmount}>
+                  {formatCurrency(Number(structure.development_fee || 0))}
+                </Text>
+              </View>
+
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownName}>Science & IT Laboratory Charges</Text>
+                <Text style={styles.breakdownAmount}>
+                  {formatCurrency(Number(structure.laboratory_fee || 0))}
+                </Text>
+              </View>
+
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownName}>Library & Digital Learning Resources</Text>
+                <Text style={styles.breakdownAmount}>
+                  {formatCurrency(Number(structure.library_fee || 0))}
+                </Text>
+              </View>
+
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownName}>Sports & Co-Curricular Activities</Text>
+                <Text style={styles.breakdownAmount}>
+                  {formatCurrency(Number(structure.sports_activity_fee || 0))}
+                </Text>
+              </View>
+
+              <View style={[styles.breakdownRow, styles.breakdownTotalRow]}>
+                <Text style={styles.breakdownTotalName}>Total Annual Structure</Text>
+                <Text style={styles.breakdownTotalAmount}>{formatCurrency(totalAnnual)}</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.emptyReceiptsWrap}>
+              <Layers size={28} color="#94A3B8" strokeWidth={1.8} />
+              <Text style={styles.emptyReceiptsText}>
+                Fee structure will appear here once published by your campus accounts office.
               </Text>
             </View>
-
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownName}>Campus Development Fund</Text>
-              <Text style={styles.breakdownAmount}>
-                {formatCurrency(structure?.development_fee || 5000)}
-              </Text>
-            </View>
-
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownName}>Science & IT Laboratory Charges</Text>
-              <Text style={styles.breakdownAmount}>
-                {formatCurrency(structure?.laboratory_fee || 3500)}
-              </Text>
-            </View>
-
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownName}>Library & Digital Learning Resources</Text>
-              <Text style={styles.breakdownAmount}>
-                {formatCurrency(structure?.library_fee || 2000)}
-              </Text>
-            </View>
-
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownName}>Sports & Co-Curricular Activities</Text>
-              <Text style={styles.breakdownAmount}>
-                {formatCurrency(structure?.sports_activity_fee || 2500)}
-              </Text>
-            </View>
-
-            <View style={[styles.breakdownRow, styles.breakdownTotalRow]}>
-              <Text style={styles.breakdownTotalName}>Total Annual Structure</Text>
-              <Text style={styles.breakdownTotalAmount}>{formatCurrency(totalAnnual)}</Text>
-            </View>
-          </View>
+          )}
         </View>
 
         {/* Paid Receipts Ledger */}
@@ -339,9 +370,9 @@ export default function FeesScreen() {
               >
                 {/* Institution Branding Stamp */}
                 <View style={styles.voucherInstitutionBox}>
-                  <Text style={styles.voucherInstName}>Alpha Edu Hub Institutional Academy</Text>
+                  <Text style={styles.voucherInstName}>{campusName}</Text>
                   <Text style={styles.voucherInstAddress}>
-                    Recognized Educational Board • Affiliation #AEH-2026-PB
+                    Official Institutional Fee Receipt Voucher
                   </Text>
                 </View>
 

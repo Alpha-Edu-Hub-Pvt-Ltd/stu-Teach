@@ -111,7 +111,7 @@ export default function LoginScreen() {
       const targetRoute =
         response.user.role === 'TEACHER'
           ? '/(teacher)/(tabs)/home'
-          : '/(student)/home';
+          : '/(student)/(tabs)/home';
 
       setTimeout(() => {
         router.replace(targetRoute);

@@ -352,7 +352,7 @@ export default function StudentExaminationScreen() {
                 </View>
                 <View style={styles.infoRow}>
                   <Text style={styles.infoRowLabel}>Institutional ID</Text>
-                  <Text style={styles.infoRowVal}>{user?.userId || 'STU-2026-101'}</Text>
+                  <Text style={styles.infoRowVal}>{user?.userId || '—'}</Text>
                 </View>
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <Text style={styles.infoRowLabel}>Total Points</Text>

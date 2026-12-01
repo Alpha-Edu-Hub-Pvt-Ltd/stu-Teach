@@ -142,29 +142,35 @@ export const supabaseDataService = {
    * Fetch attendance records and computed summary for a student.
    */
   async getStudentAttendance(studentCode: string): Promise<AttendanceSummary> {
+    if (!studentCode) {
+      return {
+        totalWorkingDays: 0,
+        attendedDays: 0,
+        absentDays: 0,
+        leaveDays: 0,
+        attendancePercentage: 0,
+        records: [],
+      };
+    }
+
     try {
-      // Query attendance records for the given student code, ordered by date descending
-      const records = await supabaseFetch<AttendanceRecord[]>(
+      // Query attendance records strictly for the authenticated student code
+      const effectiveRecords = await supabaseFetch<AttendanceRecord[]>(
         `institutional_attendance_records?student_code=eq.${encodeURIComponent(studentCode)}&order=date.desc`
       );
-
-      // If no records found specifically for this code, fetch sample active records to ensure view is populated
-      let effectiveRecords = records;
-      if (!effectiveRecords || effectiveRecords.length === 0) {
-        effectiveRecords = await supabaseFetch<AttendanceRecord[]>(
-          `institutional_attendance_records?order=date.desc&limit=60`
-        );
-      }
 
       // Compute statistics
       const workingRecords = effectiveRecords.filter(
         (r) => r.status === 'PRESENT' || r.status === 'ABSENT' || r.status === 'LEAVE'
       );
-      const totalWorkingDays = workingRecords.length || 1;
+      const totalWorkingDays = workingRecords.length;
       const attendedDays = effectiveRecords.filter((r) => r.status === 'PRESENT').length;
       const absentDays = effectiveRecords.filter((r) => r.status === 'ABSENT').length;
       const leaveDays = effectiveRecords.filter((r) => r.status === 'LEAVE').length;
-      const attendancePercentage = Math.round((attendedDays / totalWorkingDays) * 1000) / 10;
+      const attendancePercentage =
+        totalWorkingDays > 0
+          ? Math.round((attendedDays / totalWorkingDays) * 1000) / 10
+          : 0;
 
       return {
         totalWorkingDays,
@@ -176,7 +182,6 @@ export const supabaseDataService = {
       };
     } catch (err) {
       console.warn('Error fetching student attendance from Supabase:', err);
-      // Return safe empty state with computed metrics
       return {
         totalWorkingDays: 0,
         attendedDays: 0,
@@ -208,7 +213,21 @@ export const supabaseDataService = {
   /**
    * Fetch student fee breakdown, current balance, and past receipts.
    */
-  async getStudentFeeOverview(studentCode: string, classGrade = '7th'): Promise<StudentFeeOverview> {
+  async getStudentFeeOverview(studentCode: string, classGrade = ''): Promise<StudentFeeOverview> {
+    if (!studentCode) {
+      return {
+        student_code: '',
+        student_name: 'Student',
+        class_grade: classGrade,
+        fee_status: 'paid',
+        total_annual_fee: 0,
+        amount_paid: 0,
+        amount_due: 0,
+        structure: null,
+        receipts: [],
+      };
+    }
+
     try {
       // 1. Fetch student record
       const students = await supabaseFetch<
@@ -227,11 +246,10 @@ export const supabaseDataService = {
 
       // 2. Fetch fee structure for class grade
       const structures = await supabaseFetch<FeeStructureRecord[]>(
-        `institutional_fee_structures?order=total_annual_fee.desc&limit=5`
+        `institutional_fee_structures?order=total_annual_fee.desc&limit=10`
       );
       const structure =
-        structures.find((s) => s.class_grade.toLowerCase() === grade.toLowerCase()) ||
-        structures[0] ||
+        structures.find((s) => grade && s.class_grade.toLowerCase() === grade.toLowerCase()) ||
         null;
 
       // 3. Fetch past paid receipts
@@ -239,7 +257,6 @@ export const supabaseDataService = {
         `institutional_fee_receipts?student_code=eq.${encodeURIComponent(studentCode)}&order=payment_date.desc`
       );
 
-      const totalAnnual = structure?.total_annual_fee || 50000;
       const amountPaid =
         student?.fee_amount_paid !== undefined
           ? Number(student.fee_amount_paid)
@@ -247,7 +264,8 @@ export const supabaseDataService = {
       const amountDue =
         student?.fee_amount_due !== undefined
           ? Number(student.fee_amount_due)
-          : Math.max(0, totalAnnual - amountPaid);
+          : Math.max(0, (structure?.total_annual_fee || 0) - amountPaid);
+      const totalAnnual = structure?.total_annual_fee ?? amountPaid + amountDue;
 
       return {
         student_code: studentCode,
@@ -267,8 +285,8 @@ export const supabaseDataService = {
         student_name: 'Student',
         class_grade: classGrade,
         fee_status: 'paid',
-        total_annual_fee: 45000,
-        amount_paid: 45000,
+        total_annual_fee: 0,
+        amount_paid: 0,
         amount_due: 0,
         structure: null,
         receipts: [],
@@ -401,6 +419,7 @@ export const supabaseDataService = {
     due_date: string;
     max_marks: number;
     time_limit_minutes?: number;
+    total_students?: number;
     questions?: any[];
     teacher_name?: string;
   }): Promise<any> {
@@ -409,14 +428,14 @@ export const supabaseDataService = {
         title: assignment.title,
         description: assignment.description,
         class_target: assignment.class_target,
-        class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || 'Class 10',
-        section: assignment.section || assignment.class_target.split('-')[1] || 'A',
+        class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || '',
+        section: assignment.section || assignment.class_target.split('-')[1] || '',
         subject: assignment.subject,
         assignment_type: assignment.assignment_type,
         due_date: assignment.due_date,
         max_marks: assignment.max_marks,
         time_limit_minutes: assignment.time_limit_minutes || null,
-        total_students: 38,
+        total_students: assignment.total_students ?? 0,
         total_submissions: 0,
         evaluated_count: 0,
         status: 'ACTIVE',

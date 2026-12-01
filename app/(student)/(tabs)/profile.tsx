@@ -46,6 +46,7 @@ import {
 import { useLogout } from '@/hooks/useLogout';
 import { authService, studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
 if (
@@ -62,7 +63,7 @@ const BARCODE_BARS = [
 
 export default function StudentProfileScreen() {
   const user = useAuthStore((s) => s.user);
-  const logout = useLogout();
+  const { logout, isLoggingOut } = useLogout();
 
   // Expanded pill: 'bio' | 'faculty' | 'campus' | 'fee' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>(null);
@@ -769,17 +770,24 @@ export default function StudentProfileScreen() {
                   </View>
 
                   {/* Log Out Button */}
-                  <Pressable
+                  <AnimatedPressable
                     onPress={logout}
-                    style={styles.logoutButton}
+                    disabled={isLoggingOut}
+                    scaleTo={0.96}
+                    haptic="medium"
+                    style={[styles.logoutButton, isLoggingOut && { opacity: 0.75 }]}
                     accessibilityRole="button"
                     accessibilityLabel="Sign Out"
                   >
-                    <LogOut size={18} color="#DC2626" />
+                    {isLoggingOut ? (
+                      <ActivityIndicator size="small" color="#DC2626" />
+                    ) : (
+                      <LogOut size={18} color="#DC2626" />
+                    )}
                     <Text style={styles.logoutButtonText}>
-                      Sign Out of Alpha Edu Hub
+                      {isLoggingOut ? 'Logging out...' : 'Sign Out of Alpha Edu Hub'}
                     </Text>
-                  </Pressable>
+                  </AnimatedPressable>
                 </View>
               )}
             </View>

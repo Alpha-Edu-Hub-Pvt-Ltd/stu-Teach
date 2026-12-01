@@ -28,6 +28,7 @@ import {
   Send,
   UserCheck,
 } from 'lucide-react-native';
+import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -39,13 +40,25 @@ export default function StudentLeaveScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
+
+  const profileQuery = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const studentProfile = profileQuery.data;
   const studentCode =
+    studentProfile?.student_code ||
     (user?.userId && user.userId.startsWith('STU-') ? user.userId : null) ||
     (user?.email?.split('@')[0]?.toUpperCase().startsWith('STU-')
       ? user.email.split('@')[0].toUpperCase()
       : null) ||
-    'STU-2026-101';
-  const studentName = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Ansh' : 'Ansh';
+    '';
+  const studentName =
+    studentProfile?.full_name ||
+    (user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() : '') ||
+    'Student';
 
   const [showApplyForm, setShowApplyForm] = useState(false);
   const [selectedType, setSelectedType] = useState<(typeof LEAVE_TYPES)[number]>('Medical Leave');
@@ -56,6 +69,7 @@ export default function StudentLeaveScreen() {
   const leavesQuery = useQuery({
     queryKey: ['student-leaves', studentCode],
     queryFn: () => supabaseDataService.getStudentLeaves(studentCode),
+    enabled: Boolean(studentCode),
   });
 
   const { data: leaves = [], isLoading, isRefetching, refetch } = leavesQuery;
@@ -118,7 +132,11 @@ export default function StudentLeaveScreen() {
         <AnimatedPressable
           onPress={() => {
             void haptics.selection();
-            router.back();
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(student)/(tabs)/home');
+            }
           }}
           style={styles.backButton}
         >

@@ -73,7 +73,7 @@ export default function ChangePasswordScreen() {
       } else if (user.role === 'TEACHER') {
         router.replace('/(teacher)/(tabs)/home');
       } else {
-        router.replace('/(student)/home');
+        router.replace('/(student)/(tabs)/home');
       }
     } catch (error) {
       setServerError(getApiErrorMessage(error));

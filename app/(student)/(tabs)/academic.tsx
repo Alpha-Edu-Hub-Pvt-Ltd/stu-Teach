@@ -293,10 +293,10 @@ export default function StudentAcademicScreen() {
             // Record submission
             submitAssignmentMutation.mutate({
               assignmentId: activeTestAssignment.id,
-              studentId: user?.userId || 'd748f2c3-88bc-4613-ba14-5b4d7904001a',
+              studentId: user?.userId || '',
               studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-              studentCode: student?.student_code || 'STU-2026-101',
-              rollNumber: student?.roll_number || '101',
+              studentCode: student?.student_code || '',
+              rollNumber: student?.roll_number || '',
               classGrade: studentGrade,
               section: studentSection,
               status: 'EVALUATED',
@@ -340,10 +340,10 @@ export default function StudentAcademicScreen() {
 
     submitAssignmentMutation.mutate({
       assignmentId: activeHomeworkAssignment.id,
-      studentId: user?.userId || 'd748f2c3-88bc-4613-ba14-5b4d7904001a',
+      studentId: user?.userId || '',
       studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-      studentCode: student?.student_code || 'STU-2026-101',
-      rollNumber: student?.roll_number || '101',
+      studentCode: student?.student_code || '',
+      rollNumber: student?.roll_number || '',
       classGrade: studentGrade,
       section: studentSection,
       status: 'SUBMITTED',

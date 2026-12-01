@@ -41,6 +41,7 @@ import {
 import { useLogout } from '@/hooks/useLogout';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
 if (
@@ -54,7 +55,7 @@ export default function TeacherProfileScreen() {
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
   const nav = useNavigation();
-  const logout = useLogout();
+  const { logout, isLoggingOut } = useLogout();
 
   // Expanded pill: 'dossier' | 'duties' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>('dossier');
@@ -555,15 +556,24 @@ export default function TeacherProfileScreen() {
                   </View>
 
                   {/* Log Out Button */}
-                  <Pressable
+                  <AnimatedPressable
                     onPress={logout}
-                    style={styles.logoutButton}
+                    disabled={isLoggingOut}
+                    scaleTo={0.96}
+                    haptic="medium"
+                    style={[styles.logoutButton, isLoggingOut && { opacity: 0.75 }]}
                     accessibilityRole="button"
                     accessibilityLabel="Sign Out"
                   >
-                    <LogOut size={18} color="#DC2626" />
-                    <Text style={styles.logoutButtonText}>Sign Out of Faculty Console</Text>
-                  </Pressable>
+                    {isLoggingOut ? (
+                      <ActivityIndicator size="small" color="#DC2626" />
+                    ) : (
+                      <LogOut size={18} color="#DC2626" />
+                    )}
+                    <Text style={styles.logoutButtonText}>
+                      {isLoggingOut ? 'Logging out...' : 'Sign Out of Faculty Console'}
+                    </Text>
+                  </AnimatedPressable>
                 </View>
               )}
             </View>

@@ -61,124 +61,6 @@ export interface StudentSubmission {
 const STORAGE_ASSIGNMENTS_KEY = 'alpha_edu_assignments_v1';
 const STORAGE_SUBMISSIONS_KEY = 'alpha_edu_submissions_v1';
 
-// Initial realistic institutional assignments tied to Class 10-A and Class 12-B
-export const INITIAL_ASSIGNMENTS: AssignmentItem[] = [
-  {
-    id: 'asg-math-01',
-    title: 'Calculus & Quadratic Equations Mastery Test',
-    description:
-      'Timed objective diagnostic evaluation testing algebraic decomposition, root discriminant formulas, and quadratic graphing principles.',
-    subject: 'Mathematics',
-    classGrade: 'Class 10',
-    section: 'A',
-    targetClass: 'Class 10-A',
-    teacherId: 'fac-uuid-1234',
-    teacherName: 'Dr. Anand Ramanujan',
-    dueDate: '2026-12-08',
-    totalMarks: 20,
-    type: 'ONLINE_TEST',
-    timeLimitMinutes: 20,
-    status: 'ACTIVE',
-    questions: [
-      {
-        id: 'q1',
-        question: 'What is the discriminant formula of the quadratic equation ax² + bx + c = 0?',
-        options: ['b² - 4ac', 'b² + 4ac', '2b - 4ac', '√(b² - 4ac)'],
-        correctOptionIndex: 0,
-        marks: 5,
-        explanation: 'The discriminant is denoted by Δ = b² - 4ac, determining the nature of roots.',
-      },
-      {
-        id: 'q2',
-        question: 'If the discriminant Δ > 0 and is a perfect square, what is the nature of the roots?',
-        options: ['Real, distinct, and rational', 'Real and equal', 'Complex conjugate', 'Irrational only'],
-        correctOptionIndex: 0,
-        marks: 5,
-        explanation: 'When Δ > 0 and is a perfect square, roots are real, distinct, and rational numbers.',
-      },
-      {
-        id: 'q3',
-        question: 'What are the roots of the quadratic polynomial x² - 5x + 6 = 0?',
-        options: ['x = 2 and x = 3', 'x = -2 and x = -3', 'x = 1 and x = 6', 'x = -1 and x = -6'],
-        correctOptionIndex: 0,
-        marks: 5,
-        explanation: 'Factoring: (x - 2)(x - 3) = 0 yields x = 2 and x = 3.',
-      },
-      {
-        id: 'q4',
-        question: 'What is the sum of the roots (α + β) of the quadratic equation 2x² - 8x + 6 = 0?',
-        options: ['4', '-4', '3', '-3'],
-        correctOptionIndex: 0,
-        marks: 5,
-        explanation: 'Sum of roots is -b/a = -(-8)/2 = 8/2 = 4.',
-      },
-    ],
-    submissionsCount: 2,
-    evaluatedCount: 1,
-    createdAt: '2026-11-28T10:00:00Z',
-  },
-  {
-    id: 'asg-math-02',
-    title: 'Geometry & Coordinate Theorems Worksheet',
-    description:
-      'Complete problems 1 through 12 from NCERT Chapter 7 coordinate plane theorems. Demonstrate full algebraic steps for section formulas.',
-    subject: 'Mathematics',
-    classGrade: 'Class 10',
-    section: 'A',
-    targetClass: 'Class 10-A',
-    teacherId: 'fac-uuid-1234',
-    teacherName: 'Dr. Anand Ramanujan',
-    dueDate: '2026-12-10',
-    totalMarks: 25,
-    type: 'HOMEWORK',
-    status: 'ACTIVE',
-    submissionsCount: 1,
-    evaluatedCount: 0,
-    createdAt: '2026-11-29T14:30:00Z',
-  },
-  {
-    id: 'asg-calc-01',
-    title: 'Differential Calculus & Chain Rule Diagnostic',
-    description:
-      'Comprehensive midterm preparation on parametric derivatives, trigonometric differentiation, and tangent approximations.',
-    subject: 'Calculus',
-    classGrade: 'Class 12',
-    section: 'B',
-    targetClass: 'Class 12-B',
-    teacherId: 'fac-uuid-1234',
-    teacherName: 'Dr. Anand Ramanujan',
-    dueDate: '2026-12-12',
-    totalMarks: 50,
-    type: 'ONLINE_TEST',
-    timeLimitMinutes: 30,
-    status: 'ACTIVE',
-    questions: [
-      {
-        id: 'qc1',
-        question: 'What is the derivative of f(x) = sin(x²)?',
-        options: ['2x cos(x²)', 'cos(x²)', '2 cos(x)', '-2x cos(x²)'],
-        correctOptionIndex: 0,
-        marks: 10,
-        explanation: 'By the chain rule: d/dx[sin(u)] = cos(u) * du/dx = cos(x²) * 2x.',
-      },
-      {
-        id: 'qc2',
-        question: 'Evaluate the limit lim (x->0) [sin(x) / x]:',
-        options: ['1', '0', 'Infinity', 'Undefined'],
-        correctOptionIndex: 0,
-        marks: 10,
-        explanation: 'Fundamental trigonometric limit equals 1.',
-      },
-    ],
-    submissionsCount: 1,
-    evaluatedCount: 1,
-    createdAt: '2026-11-25T08:00:00Z',
-  },
-];
-
-// Initial submissions empty by default - populated strictly by real student activity in database
-export const INITIAL_SUBMISSIONS: StudentSubmission[] = [];
-
 class AssignmentRepository {
   private assignmentsCache: AssignmentItem[] | null = null;
   private submissionsCache: StudentSubmission[] | null = null;
@@ -187,19 +69,19 @@ class AssignmentRepository {
     // Attempt loading live institutional assignments from Supabase
     try {
       const dbItems = await supabaseDataService.getAssignments();
-      if (dbItems && dbItems.length > 0) {
+      if (dbItems) {
         const mapped: AssignmentItem[] = dbItems.map((db) => ({
           id: db.id,
           title: db.title,
           description: db.description || '',
-          subject: db.subject || 'General',
-          classGrade: db.class_grade || 'Class 10',
-          section: db.section || 'A',
-          targetClass: db.class_target || 'Class 10-A',
-          teacherId: db.teacher_id || 'fac-uuid',
+          subject: db.subject || '',
+          classGrade: db.class_grade || '',
+          section: db.section || '',
+          targetClass: db.class_target || '',
+          teacherId: db.teacher_id || '',
           teacherName: db.teacher_name || 'Faculty',
           dueDate: db.due_date,
-          totalMarks: db.max_marks || 100,
+          totalMarks: db.max_marks || 0,
           type: (db.assignment_type as any) || 'ONLINE_TEST',
           timeLimitMinutes: db.time_limit_minutes || undefined,
           status: (db.status as any) || 'ACTIVE',
@@ -225,10 +107,9 @@ class AssignmentRepository {
         return this.assignmentsCache;
       }
     } catch {
-      // Fallback to initial
+      // Empty fallback
     }
-    this.assignmentsCache = [...INITIAL_ASSIGNMENTS];
-    await this.persistAssignments();
+    this.assignmentsCache = [];
     return this.assignmentsCache;
   }
 
@@ -286,8 +167,7 @@ class AssignmentRepository {
     } catch {
       // Fallback to initial
     }
-    this.submissionsCache = [...INITIAL_SUBMISSIONS];
-    await this.persistSubmissions();
+    this.submissionsCache = [];
     return assignmentId
       ? this.submissionsCache.filter((s) => s.assignmentId === assignmentId)
       : this.submissionsCache;

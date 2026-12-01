@@ -180,14 +180,18 @@ export default function StudentHomeScreen() {
       return;
     }
     if (key === 'assignments') {
-      router.push({ pathname: '/(student)/academic', params: { tab: 'assignments' } });
+      router.push({ pathname: '/(student)/(tabs)/academic', params: { tab: 'assignments' } });
       return;
     }
     if (key === 'timetable') {
-      router.push({ pathname: '/(student)/academic', params: { tab: 'timetable' } });
+      router.push({ pathname: '/(student)/(tabs)/academic', params: { tab: 'timetable' } });
       return;
     }
-    router.push(`/(student)/${target}`);
+    if (['home', 'academic', 'examination', 'profile'].includes(target)) {
+      router.navigate(`/(student)/(tabs)/${target}` as never);
+      return;
+    }
+    router.push(`/(student)/${target}` as never);
   }, []);
 
   const profileQuery = useQuery({
@@ -711,7 +715,7 @@ export default function StudentHomeScreen() {
         onClose={() => setIsPasswordNoticeDismissed(true)}
         onGoToProfile={() => {
           setIsPasswordNoticeDismissed(true);
-          router.push('/(student)/profile');
+          router.navigate('/(student)/(tabs)/profile');
         }}
         role="STUDENT"
       />

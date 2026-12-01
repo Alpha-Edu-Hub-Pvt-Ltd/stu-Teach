@@ -118,7 +118,11 @@ export default function NoticesScreen() {
         <AnimatedPressable
           onPress={() => {
             void haptics.selection();
-            router.back();
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(student)/(tabs)/home');
+            }
           }}
           style={styles.backButton}
         >

@@ -357,7 +357,7 @@ export default function TeacherSalaryScreen() {
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Transaction Ref</Text>
                   <Text style={styles.invoiceRowVal}>
-                    {selectedSlip?.transactionRef || 'NEFT-INST-88219'}
+                    {selectedSlip?.transactionRef || '—'}
                   </Text>
                 </View>
                 <View style={[styles.invoiceRow, { borderBottomWidth: 0 }]}>
@@ -372,19 +372,19 @@ export default function TeacherSalaryScreen() {
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Basic Salary</Text>
                   <Text style={styles.invoiceRowVal}>
-                    ₹ {(selectedSlip?.basicPay ?? Math.round((salaryNet || 50000) * 0.6)).toLocaleString()}
+                    ₹ {(selectedSlip?.basicPay ?? Math.round((salaryNet || 0) * 0.6)).toLocaleString()}
                   </Text>
                 </View>
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>House Rent Allowance (HRA)</Text>
                   <Text style={styles.invoiceRowVal}>
-                    ₹ {(selectedSlip?.hra ?? Math.round((salaryNet || 50000) * 0.25)).toLocaleString()}
+                    ₹ {(selectedSlip?.hra ?? Math.round((salaryNet || 0) * 0.25)).toLocaleString()}
                   </Text>
                 </View>
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Special / Academic Allowance</Text>
                   <Text style={styles.invoiceRowVal}>
-                    ₹ {(selectedSlip?.specialAllowance ?? Math.round((salaryNet || 50000) * 0.15)).toLocaleString()}
+                    ₹ {(selectedSlip?.specialAllowance ?? Math.round((salaryNet || 0) * 0.15)).toLocaleString()}
                   </Text>
                 </View>
                 <View style={[styles.invoiceRow, { borderBottomWidth: 0 }]}>
@@ -392,7 +392,7 @@ export default function TeacherSalaryScreen() {
                     Gross Compensation
                   </Text>
                   <Text style={[styles.invoiceRowVal, { fontWeight: '800', color: '#059669' }]}>
-                    ₹ {(selectedSlip?.grossSalary ?? ((salaryNet || 50000) + 4000)).toLocaleString()}
+                    ₹ {(selectedSlip?.grossSalary ?? (salaryNet || 0)).toLocaleString()}
                   </Text>
                 </View>
               </View>
@@ -403,13 +403,13 @@ export default function TeacherSalaryScreen() {
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Provident Fund (PF)</Text>
                   <Text style={[styles.invoiceRowVal, { color: '#DC2626' }]}>
-                    - ₹ {(selectedSlip?.pfDeduction ?? 2400).toLocaleString()}
+                    - ₹ {(selectedSlip?.pfDeduction ?? 0).toLocaleString()}
                   </Text>
                 </View>
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>TDS / Tax Withheld</Text>
                   <Text style={[styles.invoiceRowVal, { color: '#DC2626' }]}>
-                    - ₹ {(selectedSlip?.taxDeduction ?? 1600).toLocaleString()}
+                    - ₹ {(selectedSlip?.taxDeduction ?? 0).toLocaleString()}
                   </Text>
                 </View>
                 <View style={[styles.invoiceRow, { borderBottomWidth: 0 }]}>

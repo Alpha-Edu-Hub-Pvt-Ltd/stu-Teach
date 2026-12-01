@@ -27,6 +27,7 @@ import {
   TrendingUp,
   XCircle,
 } from 'lucide-react-native';
+import { studentService } from '@/services/auth';
 import { supabaseDataService, AttendanceRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -35,22 +36,31 @@ import { haptics } from '@/utils/haptics';
 export default function AttendanceScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+
+  const profileQuery = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
   const studentCode =
+    profileQuery.data?.student_code ||
     (user?.userId && user.userId.startsWith('STU-') ? user.userId : null) ||
     (user?.email?.split('@')[0]?.toUpperCase().startsWith('STU-')
       ? user.email.split('@')[0].toUpperCase()
       : null) ||
-    'STU-2026-101';
+    '';
 
   // Selected date for viewing remarks modal/bottom sheet
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
 
   // Current calendar month view state (year and month)
-  const [calendarDate, setCalendarDate] = useState(() => new Date(2026, 10, 1)); // Default Nov 2026
+  const [calendarDate, setCalendarDate] = useState(() => new Date());
 
   const attendanceQuery = useQuery({
     queryKey: ['student-attendance', studentCode],
     queryFn: () => supabaseDataService.getStudentAttendance(studentCode),
+    enabled: Boolean(studentCode),
   });
 
   const { data, isLoading, isRefetching, refetch } = attendanceQuery;
@@ -110,7 +120,11 @@ export default function AttendanceScreen() {
         <AnimatedPressable
           onPress={() => {
             void haptics.selection();
-            router.back();
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(student)/(tabs)/home');
+            }
           }}
           style={styles.backButton}
         >
