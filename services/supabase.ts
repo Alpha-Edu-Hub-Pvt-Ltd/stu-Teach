@@ -314,10 +314,52 @@ export interface ExamDutyRecord {
   status?: string;
 }
 
+export interface ClassEnrollmentRecord {
+  id: string;
+  institution_id: string;
+  class_id: string;
+  student_id: string;
+  academic_year?: string;
+  roll_number?: string | null;
+  status: 'INVITED' | 'ACTIVE' | 'ARCHIVED' | 'DECLINED';
+  invited_at?: string;
+  accepted_at?: string | null;
+  fee_amount_paid?: number;
+  fee_amount_due?: number;
+  fee_status?: string;
+  attendance_percentage?: number;
+  class_grade?: string;
+  section?: string;
+  class_label?: string;
+}
+
+export interface ClassInvitationRecord {
+  id: string;
+  institution_id: string;
+  class_id: string;
+  invitee_type: 'STUDENT' | 'TEACHER';
+  invitee_id: string;
+  invitee_name?: string | null;
+  invitee_email?: string | null;
+  role: 'STUDENT' | 'HOMEROOM' | 'SUBJECT_TEACHER';
+  subjects?: string[];
+  roll_number?: string | null;
+  invite_code?: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
+  message?: string | null;
+  created_at?: string;
+  class_grade?: string;
+  section?: string;
+  class_label?: string;
+  academic_year?: string;
+}
+
 export interface StudentCompleteBundle {
   student: Record<string, any> | null;
   institution: Record<string, any> | null;
   homeroom: CanonicalClassRecord | null;
+  enrollments?: ClassEnrollmentRecord[];
+  pending_invitations?: ClassInvitationRecord[];
   period_slots: PeriodSlotRecord[];
   timetable: TimetableMasterRow[];
   attendance: AttendanceSummary;
@@ -354,6 +396,7 @@ export interface FacultyCompleteBundle {
   teacher: Record<string, any> | null;
   institution: Record<string, any> | null;
   homeroom: (CanonicalClassRecord & { students: HomeroomStudentRecord[] }) | null;
+  pending_invitations?: ClassInvitationRecord[];
   assigned_classes: FacultyAssignedClassSummary[];
   roster_students: HomeroomStudentRecord[];
   period_slots: PeriodSlotRecord[];
@@ -1546,5 +1589,101 @@ export const supabaseDataService = {
       console.warn('Error fetching faculty complete bundle:', err);
       return null;
     }
+  },
+
+  /**
+   * Fetch pending class invitations for a Student or Teacher UUID, enriched with canonical class metadata.
+   */
+  async getPendingInvitationsForUser(
+    userId: string,
+    inviteeType?: 'STUDENT' | 'TEACHER'
+  ): Promise<ClassInvitationRecord[]> {
+    if (!userId) return [];
+    try {
+      const filters = [
+        `invitee_id=eq.${encodeURIComponent(userId)}`,
+        'status=eq.PENDING',
+        'order=created_at.desc',
+      ];
+      if (inviteeType) {
+        filters.push(`invitee_type=eq.${encodeURIComponent(inviteeType)}`);
+      }
+      const invites = await supabaseFetch<ClassInvitationRecord[]>(
+        `institutional_class_invitations?${filters.join('&')}`
+      );
+      if (!invites.length) return [];
+
+      const classIds = Array.from(new Set(invites.map((i) => i.class_id).filter(Boolean)));
+      const classes = classIds.length
+        ? await supabaseFetch<CanonicalClassRecord[]>(
+            `institutional_classes?id=in.(${classIds.map((id) => encodeURIComponent(id)).join(',')})`
+          ).catch(() => [] as CanonicalClassRecord[])
+        : [];
+      const classMap = new Map(classes.map((c) => [c.id, c]));
+
+      return invites.map((inv) => {
+        const cls = classMap.get(inv.class_id);
+        return {
+          ...inv,
+          class_grade: cls?.class_grade || inv.class_grade,
+          section: cls?.section || inv.section,
+          class_label:
+            cls?.class_label ||
+            (cls ? `${cls.class_grade}-${cls.section}` : inv.class_label),
+          academic_year: cls?.academic_year || inv.academic_year,
+        };
+      });
+    } catch (err) {
+      console.warn('Error fetching class invitations:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Fetch enrollment history & active class binding for a student UUID.
+   */
+  async getStudentEnrollments(
+    studentId: string,
+    institutionId?: string
+  ): Promise<ClassEnrollmentRecord[]> {
+    if (!studentId) return [];
+    try {
+      const filters = [
+        `student_id=eq.${encodeURIComponent(studentId)}`,
+        'order=created_at.desc',
+      ];
+      if (institutionId) {
+        filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+      }
+      return await supabaseFetch<ClassEnrollmentRecord[]>(
+        `institutional_class_enrollments?${filters.join('&')}`
+      );
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Atomically accept or decline a pending class invitation (binds student/faculty to canonical class_id).
+   */
+  async respondToClassInvitation(params: {
+    invitationId: string;
+    userId: string;
+    action: 'ACCEPTED' | 'DECLINED';
+  }): Promise<{
+    status: string;
+    invitation_id: string;
+    class_id?: string;
+    class_label?: string;
+    role?: string;
+  }> {
+    return supabaseFetch('rpc/respond_to_class_invitation', {
+      method: 'POST',
+      body: {
+        p_invitation_id: params.invitationId,
+        p_user_id: params.userId,
+        p_action: params.action,
+      },
+    });
   },
 };

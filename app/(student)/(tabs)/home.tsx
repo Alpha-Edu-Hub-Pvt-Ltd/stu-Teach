@@ -39,6 +39,7 @@ import { studentService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
 interface SpotlightBanner {
@@ -635,6 +636,13 @@ export default function StudentHomeScreen() {
               ))}
             </View>
           </View>
+
+          {/* Pending Class Enrollment Invites */}
+          <ClassInviteBanner
+            userId={user?.userId}
+            inviteeType="STUDENT"
+            accentColor="#0066FF"
+          />
 
           {/* 3x3 Quick Action Grid */}
           <View style={styles.gridContainer}>
