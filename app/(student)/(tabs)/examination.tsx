@@ -186,10 +186,15 @@ export default function StudentExaminationScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={profileQuery.isRefetching || examBundleQuery.isRefetching}
+            refreshing={
+              profileQuery.isRefetching ||
+              examBundleQuery.isRefetching ||
+              studentBundleQuery.isRefetching
+            }
             onRefresh={() => {
               void profileQuery.refetch();
               void examBundleQuery.refetch();
+              void studentBundleQuery.refetch();
             }}
           />
         }

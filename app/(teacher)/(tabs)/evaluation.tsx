@@ -268,8 +268,16 @@ export default function TeacherEvaluationScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
-            onRefresh={() => void dashboardQuery.refetch()}
+            refreshing={
+              dashboardQuery.isRefetching ||
+              facultyBundleQuery.isRefetching ||
+              pendingQueueQuery.isRefetching
+            }
+            onRefresh={() => {
+              void dashboardQuery.refetch();
+              void facultyBundleQuery.refetch();
+              void pendingQueueQuery.refetch();
+            }}
           />
         }
       >
@@ -501,7 +509,7 @@ export default function TeacherEvaluationScreen() {
                       <View key={student.id} style={styles.directoryCard}>
                         <View style={styles.dirAvatar}>
                           <Text style={styles.dirAvatarText}>
-                            {student.full_name.charAt(0).toUpperCase()}
+                            {(student.full_name || 'S').charAt(0).toUpperCase()}
                           </Text>
                         </View>
                         <View style={{ flex: 1 }}>

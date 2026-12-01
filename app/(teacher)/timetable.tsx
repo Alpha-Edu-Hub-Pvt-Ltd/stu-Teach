@@ -135,9 +135,12 @@ export default function TeacherTimetableScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={facultyTimetableQuery.isRefetching}
+            refreshing={
+              facultyTimetableQuery.isRefetching || facultyBundleQuery.isRefetching
+            }
             onRefresh={() => {
               void facultyTimetableQuery.refetch();
+              void facultyBundleQuery.refetch();
             }}
           />
         }

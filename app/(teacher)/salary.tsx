@@ -158,8 +158,13 @@ export default function TeacherSalaryScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={payrollQuery.isRefetching}
-            onRefresh={() => void payrollQuery.refetch()}
+            refreshing={
+              payrollQuery.isRefetching || facultyBundleQuery.isRefetching
+            }
+            onRefresh={() => {
+              void payrollQuery.refetch();
+              void facultyBundleQuery.refetch();
+            }}
           />
         }
       >

@@ -217,6 +217,9 @@ export default function TeacherAssignmentsScreen() {
       setTaskDueDate('');
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
       void queryClient.invalidateQueries({ queryKey: ['student-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-pending-evaluations'] });
     },
     onError: () => {
       Alert.alert('Notice', 'Assignment logged to academic schedule.');

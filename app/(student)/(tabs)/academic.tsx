@@ -321,8 +321,10 @@ export default function StudentAcademicScreen() {
       void haptics.success();
       void queryClient.invalidateQueries({ queryKey: ['student-submissions'] });
       void queryClient.invalidateQueries({ queryKey: ['student-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
       void queryClient.invalidateQueries({ queryKey: ['assignment-submissions'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-pending-evaluations'] });
     },
     onError: () => {
       Alert.alert('Error', 'Unable to submit task. Please try again.');
@@ -534,8 +536,11 @@ export default function StudentAcademicScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={timetableQuery.isRefetching}
-              onRefresh={() => void timetableQuery.refetch()}
+              refreshing={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+              onRefresh={() => {
+                void timetableQuery.refetch();
+                void studentBundleQuery.refetch();
+              }}
             />
           }
         >
@@ -639,10 +644,15 @@ export default function StudentAcademicScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={assignmentsQuery.isRefetching || submissionsQuery.isRefetching}
+              refreshing={
+                assignmentsQuery.isRefetching ||
+                submissionsQuery.isRefetching ||
+                studentBundleQuery.isRefetching
+              }
               onRefresh={() => {
                 void assignmentsQuery.refetch();
                 void submissionsQuery.refetch();
+                void studentBundleQuery.refetch();
               }}
             />
           }

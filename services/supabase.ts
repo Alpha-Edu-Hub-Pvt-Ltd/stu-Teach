@@ -520,8 +520,11 @@ async function supabaseFetch<T>(
     throw new Error(`Supabase query failed [${res.status}]: ${errorText}`);
   }
 
-  const data = (await res.json()) as T;
-  return data;
+  const rawText = await res.text();
+  if (!rawText) {
+    return undefined as T;
+  }
+  return JSON.parse(rawText) as T;
 }
 
 export const supabaseDataService = {
