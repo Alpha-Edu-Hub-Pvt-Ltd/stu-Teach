@@ -56,12 +56,26 @@ export default function StudentAcademicScreen() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<AcademicTab>(
+  const [manualTab, setManualTab] = useState<{
+    param?: string;
+    tab: AcademicTab;
+  } | null>(null);
+
+  const paramTab: AcademicTab =
     params.tab === 'assignments'
       ? 'ASSIGNMENTS'
       : params.tab === 'materials'
         ? 'MATERIALS'
-        : 'TIMETABLE'
+        : 'TIMETABLE';
+
+  const activeTab: AcademicTab =
+    manualTab && manualTab.param === params.tab ? manualTab.tab : paramTab;
+
+  const setActiveTab = useCallback(
+    (tab: AcademicTab) => {
+      setManualTab({ param: params.tab, tab });
+    },
+    [params.tab]
   );
 
   // Timetable State

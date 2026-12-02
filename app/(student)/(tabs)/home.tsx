@@ -22,16 +22,16 @@ import Svg, { Path } from 'react-native-svg';
 import {
   ArrowRight,
   Award,
-  BarChart2,
   Bell,
   Calendar,
   ClipboardCheck,
+  ClipboardList,
   DoorOpen,
   FileText,
+  FolderOpen,
   GraduationCap,
   IndianRupee,
   Megaphone,
-  Pencil,
   Sparkles,
   User,
 } from 'lucide-react-native';
@@ -139,6 +139,10 @@ export default function StudentHomeScreen() {
     }
     if (key === 'assignments') {
       router.push({ pathname: '/(student)/(tabs)/academic', params: { tab: 'assignments' } });
+      return;
+    }
+    if (key === 'materials') {
+      router.push({ pathname: '/(student)/(tabs)/academic', params: { tab: 'materials' } });
       return;
     }
     if (key === 'timetable') {
@@ -281,16 +285,16 @@ export default function StudentHomeScreen() {
         target: 'academic',
       },
       {
-        key: 'results',
-        label: 'Results',
-        icon: <BarChart2 size={22} color="#1D6FE8" strokeWidth={2} />,
+        key: 'examination',
+        label: 'Examination',
+        icon: <ClipboardList size={22} color="#1D6FE8" strokeWidth={2} />,
         target: 'examination',
       },
       {
-        key: 'exams',
-        label: 'Exams',
-        icon: <Pencil size={22} color="#1D6FE8" strokeWidth={2} />,
-        target: 'examination',
+        key: 'materials',
+        label: 'Materials',
+        icon: <FolderOpen size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'academic',
       },
       {
         key: 'timetable',

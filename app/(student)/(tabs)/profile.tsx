@@ -631,7 +631,7 @@ export default function StudentProfileScreen() {
                   <View style={styles.infoTable}>
                     <View style={styles.switchRow}>
                       <Text style={styles.switchLabel}>
-                        Examination & Results Alerts
+                        Examination Alerts
                       </Text>
                       <Switch
                         value={examAlerts}

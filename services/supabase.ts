@@ -131,6 +131,8 @@ export interface ExamRecord {
   end_date?: string;
   published_at?: string;
   is_locked?: boolean;
+  instructions?: string;
+  weightage?: number;
 }
 
 export interface GradingScaleBand {
@@ -252,9 +254,26 @@ export interface StudentExamReportCard {
   subjects: StudentSubjectExamBreakdown[];
 }
 
+export type StudentExamLifecycleStage =
+  | 'UPCOMING'
+  | 'ONGOING'
+  | 'RESULT_IN_PROGRESS'
+  | 'RESULT_PUBLISHED';
+
+export interface StudentExamLifecycleItem {
+  exam: ExamRecord;
+  stage: StudentExamLifecycleStage;
+  papers: ExamPaperRecord[];
+  subjects: ExamSubjectDefinition[];
+  report: StudentExamReportCard | null;
+  attendancePercent: number | null;
+}
+
 export interface StudentExaminationBundle {
   reports: StudentExamReportCard[];
   upcomingPapers: ExamPaperRecord[];
+  exams: StudentExamLifecycleItem[];
+  attendancePercent: number | null;
 }
 
 export interface CanonicalClassRecord {
@@ -1565,21 +1584,25 @@ export const supabaseDataService = {
     classGrade: string;
     section: string;
   }): Promise<StudentExaminationBundle> {
-    const [studentMarks, exams, classPapers, attendanceRows, gradingScales] = await Promise.all([
-      supabaseFetch<ExamMarkRecord[]>(
-        `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&status=eq.published&order=updated_at.desc`
-      ),
-      supabaseFetch<ExamRecord[]>(
-        `institutional_examinations?institution_id=eq.${encodeURIComponent(params.institutionId)}&order=start_date.desc.nullslast,created_at.desc`
-      ),
-      supabaseFetch<ExamPaperRecord[]>(
-        `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast`
-      ),
-      supabaseFetch<AttendanceRecord[]>(
-        `institutional_attendance_records?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_code=eq.${encodeURIComponent(params.studentCode)}&select=status`
-      ).catch(() => [] as AttendanceRecord[]),
-      this.getGradingScales(params.institutionId),
-    ]);
+    const [studentMarks, draftMarks, exams, classPapers, attendanceRows, gradingScales] =
+      await Promise.all([
+        supabaseFetch<ExamMarkRecord[]>(
+          `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&status=eq.published&order=updated_at.desc`
+        ),
+        supabaseFetch<Array<{ exam_id: string }>>(
+          `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&status=eq.draft&select=exam_id`
+        ).catch(() => [] as Array<{ exam_id: string }>),
+        supabaseFetch<ExamRecord[]>(
+          `institutional_examinations?institution_id=eq.${encodeURIComponent(params.institutionId)}&order=start_date.desc.nullslast,created_at.desc`
+        ),
+        supabaseFetch<ExamPaperRecord[]>(
+          `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast`
+        ),
+        supabaseFetch<AttendanceRecord[]>(
+          `institutional_attendance_records?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_code=eq.${encodeURIComponent(params.studentCode)}&select=status`
+        ).catch(() => [] as AttendanceRecord[]),
+        this.getGradingScales(params.institutionId),
+      ]);
 
     const examMap = new Map<string, ExamRecord>();
     for (const ex of exams ?? []) {
@@ -1751,9 +1774,128 @@ export const supabaseDataService = {
       (p) => !p.exam_date || p.exam_date >= todayStr
     );
 
+    const normalizeGradeToken = (raw: string) =>
+      raw
+        .trim()
+        .toLowerCase()
+        .replace(/^class\s+/i, '');
+    const studentGradeNorm = normalizeGradeToken(params.classGrade);
+    const studentSectionNorm = params.section.trim().toUpperCase();
+
+    const papersByExam = new Map<string, ExamPaperRecord[]>();
+    for (const p of classPapers ?? []) {
+      const list = papersByExam.get(p.exam_id) ?? [];
+      list.push(p);
+      papersByExam.set(p.exam_id, list);
+    }
+
+    const reportByExam = new Map<string, StudentExamReportCard>();
+    for (const r of reports) {
+      reportByExam.set(r.examId, r);
+    }
+
+    const draftExamIds = new Set((draftMarks ?? []).map((d) => d.exam_id));
+
+    const lifecycleExams: StudentExamLifecycleItem[] = [];
+    for (const ex of exams ?? []) {
+      const papers = [...(papersByExam.get(ex.id) ?? [])].sort((a, b) => {
+        const dA = a.exam_date || '9999-99-99';
+        const dB = b.exam_date || '9999-99-99';
+        if (dA !== dB) return dA.localeCompare(dB);
+        return (a.start_time || '').localeCompare(b.start_time || '');
+      });
+      const report = reportByExam.get(ex.id) ?? null;
+      const hasDraft = draftExamIds.has(ex.id);
+      const statusNorm = (ex.status || '').trim().toLowerCase();
+
+      const targetGrades = Array.isArray(ex.target_grades) ? ex.target_grades : [];
+      const targetSections = Array.isArray(ex.sections) ? ex.sections : [];
+      const matchesGrade =
+        targetGrades.length === 0 ||
+        targetGrades.some((g) => normalizeGradeToken(String(g)) === studentGradeNorm);
+      const matchesSection =
+        targetSections.length === 0 ||
+        targetSections.some((s) => String(s).trim().toUpperCase() === studentSectionNorm);
+
+      const isHiddenAdminDraft =
+        statusNorm === 'draft' && papers.length === 0 && !report && !hasDraft;
+      const isCancelledOrArchived = ['cancelled', 'archived'].includes(statusNorm);
+
+      if (
+        isHiddenAdminDraft ||
+        isCancelledOrArchived ||
+        (!report && !hasDraft && papers.length === 0 && !(matchesGrade && matchesSection))
+      ) {
+        continue;
+      }
+
+      // Build unified subject list from scheduled papers and configured exam.subjects
+      const subjectMap = new Map<string, ExamSubjectDefinition>();
+      for (const p of papers) {
+        const key = p.subject.trim().toLowerCase();
+        if (key && !subjectMap.has(key)) {
+          subjectMap.set(key, {
+            code: p.paper_code ?? undefined,
+            name: p.subject.trim(),
+            max_marks: Number(p.max_marks) || 100,
+            passing_marks: Number(p.passing_marks) || 33,
+          });
+        }
+      }
+      for (const s of Array.isArray(ex.subjects) ? ex.subjects : []) {
+        const name = (s?.name || '').trim();
+        const key = name.toLowerCase();
+        if (key && !subjectMap.has(key)) {
+          subjectMap.set(key, {
+            code: s.code,
+            name,
+            max_marks: s.max_marks ?? 100,
+            passing_marks: s.passing_marks ?? 33,
+            weightage: s.weightage,
+          });
+        }
+      }
+
+      const paperDates = papers.map((p) => p.exam_date).filter((d): d is string => Boolean(d));
+      const startDate = ex.start_date || paperDates[0] || '';
+      const endDate =
+        ex.end_date || (paperDates.length > 0 ? paperDates[paperDates.length - 1] : startDate);
+
+      let stage: StudentExamLifecycleStage = 'UPCOMING';
+      if (report) {
+        stage = 'RESULT_PUBLISHED';
+      } else if (
+        hasDraft ||
+        ex.is_locked ||
+        ['completed', 'evaluating', 'evaluation', 'grading', 'marking', 'published', 'declared', 'released'].includes(
+          statusNorm
+        ) ||
+        (endDate && endDate < todayStr) ||
+        (paperDates.length > 0 && paperDates.every((d) => d < todayStr))
+      ) {
+        stage = 'RESULT_IN_PROGRESS';
+      } else if (
+        statusNorm === 'ongoing' ||
+        (startDate && startDate <= todayStr && (!endDate || endDate >= todayStr))
+      ) {
+        stage = 'ONGOING';
+      }
+
+      lifecycleExams.push({
+        exam: ex,
+        stage,
+        papers,
+        subjects: Array.from(subjectMap.values()),
+        report,
+        attendancePercent,
+      });
+    }
+
     return {
       reports,
       upcomingPapers,
+      exams: lifecycleExams,
+      attendancePercent,
     };
   },
 

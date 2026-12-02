@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,16 +18,22 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Award,
+  BookOpen,
   Calendar,
   ChevronRight,
   ClipboardList,
+  Clock,
   Download,
   FileText,
+  Hourglass,
+  IdCard,
+  MapPin,
   ShieldCheck,
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import {
+  StudentExamLifecycleItem,
   StudentExamReportCard,
   supabaseDataService,
 } from '@/services/supabase';
@@ -36,11 +42,40 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
+type ExamPortalTab = 'OVERVIEW' | 'DATESHEET' | 'ADMIT_CARD' | 'RESULTS';
+
+function formatShortDate(raw?: string | null): string {
+  if (!raw) return 'TBA';
+  const parsed = new Date(`${raw}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function getCountdownBadge(rawDate?: string | null): string | null {
+  if (!rawDate) return null;
+  const today = new Date();
+  const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const target = new Date(`${rawDate}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return null;
+  const diffDays = Math.round((target.getTime() - todayMid.getTime()) / 86400000);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Tomorrow';
+  if (diffDays > 1 && diffDays <= 30) return `In ${diffDays}d`;
+  return null;
+}
+
 export default function StudentExaminationScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const [activeTab, setActiveTab] = useState<ExamPortalTab>('OVERVIEW');
   const [selectedReport, setSelectedReport] =
     useState<StudentExamReportCard | null>(null);
+  const [selectedExamItem, setSelectedExamItem] =
+    useState<StudentExamLifecycleItem | null>(null);
+  const [admitExamId, setAdmitExamId] = useState<string>('');
 
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
@@ -94,10 +129,14 @@ export default function StudentExaminationScreen() {
       setSelectedReport(null);
       return;
     }
+    if (selectedExamItem) {
+      setSelectedExamItem(null);
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     }
-  }, [router, selectedReport]);
+  }, [router, selectedExamItem, selectedReport]);
 
   useEffect(() => {
     const onBackPress = () => {
@@ -105,11 +144,15 @@ export default function StudentExaminationScreen() {
         setSelectedReport(null);
         return true;
       }
+      if (selectedExamItem) {
+        setSelectedExamItem(null);
+        return true;
+      }
       return false;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [selectedReport]);
+  }, [selectedExamItem, selectedReport]);
 
   const appInstitutionName =
     studentBundleQuery.data?.institution?.app_display_name?.trim() || '';
@@ -140,12 +183,101 @@ export default function StudentExaminationScreen() {
     }
   };
 
-  const reports = examBundleQuery.data?.reports ?? [];
-  const upcomingPapers = examBundleQuery.data?.upcomingPapers ?? [];
-  const seatingRecords = studentBundleQuery.data?.examinations?.seating ?? [];
+  const examBundleData = examBundleQuery.data;
+  const bundleExaminations = studentBundleQuery.data?.examinations;
+
+  const reports = useMemo(() => examBundleData?.reports ?? [], [examBundleData]);
+  const lifecycleExams = useMemo(() => examBundleData?.exams ?? [], [examBundleData]);
+  const upcomingPapers = useMemo(
+    () => examBundleData?.upcomingPapers ?? [],
+    [examBundleData]
+  );
+  const seatingRecords = useMemo(
+    () => bundleExaminations?.seating ?? [],
+    [bundleExaminations]
+  );
+
+  const upcomingOrOngoingExams = useMemo(
+    () =>
+      lifecycleExams.filter(
+        (item) => item.stage === 'UPCOMING' || item.stage === 'ONGOING'
+      ),
+    [lifecycleExams]
+  );
+  const inProgressExams = useMemo(
+    () => lifecycleExams.filter((item) => item.stage === 'RESULT_IN_PROGRESS'),
+    [lifecycleExams]
+  );
+
+  const allScheduledPapers = useMemo(() => {
+    const seen = new Set<string>();
+    const list: {
+      paper: StudentExamLifecycleItem['papers'][number];
+      examTitle: string;
+      stage: StudentExamLifecycleItem['stage'];
+    }[] = [];
+    for (const item of lifecycleExams) {
+      for (const p of item.papers) {
+        if (!seen.has(p.id)) {
+          seen.add(p.id);
+          list.push({ paper: p, examTitle: item.exam.title, stage: item.stage });
+        }
+      }
+    }
+    if (list.length === 0) {
+      for (const p of upcomingPapers) {
+        list.push({ paper: p, examTitle: 'Scheduled Examination', stage: 'UPCOMING' });
+      }
+    }
+    return list.sort((a, b) => {
+      const dA = a.paper.exam_date || '9999-99-99';
+      const dB = b.paper.exam_date || '9999-99-99';
+      if (dA !== dB) return dA.localeCompare(dB);
+      return (a.paper.start_time || '').localeCompare(b.paper.start_time || '');
+    });
+  }, [lifecycleExams, upcomingPapers]);
+
+  const activeAdmitExam = useMemo(() => {
+    if (admitExamId) {
+      const picked = lifecycleExams.find((item) => item.exam.id === admitExamId);
+      if (picked) return picked;
+    }
+    return upcomingOrOngoingExams[0] ?? lifecycleExams[0] ?? null;
+  }, [admitExamId, lifecycleExams, upcomingOrOngoingExams]);
+
+  const admitSeatingForExam = useMemo(() => {
+    if (!activeAdmitExam) return seatingRecords;
+    const filtered = seatingRecords.filter(
+      (s) => s.exam_id === activeAdmitExam.exam.id
+    );
+    return filtered.length > 0 ? filtered : seatingRecords;
+  }, [activeAdmitExam, seatingRecords]);
+
   const hasAssignedClass = Boolean(effectiveGrade && effectiveSection);
   const activeReport = reports[0] ?? null;
   const isLoading = profileQuery.isLoading || examBundleQuery.isLoading;
+
+  const handleShareDatesheet = async () => {
+    if (allScheduledPapers.length === 0) return;
+    void haptics.selection();
+    const lines = [
+      `${appInstitutionName || 'Institutional'} Examination Datesheet`,
+      `Class: ${effectiveGrade || '—'}-${effectiveSection || '—'}`,
+      '',
+      ...allScheduledPapers.map(
+        ({ paper, examTitle }) =>
+          `• ${paper.exam_date || 'TBA'} ${paper.start_time ? `(${paper.start_time})` : ''} — ${paper.subject} [${examTitle}]${paper.room_number ? ` • Room ${paper.room_number}` : ''}`
+      ),
+    ];
+    try {
+      await Share.share({
+        title: 'Examination Datesheet',
+        message: lines.join('\n'),
+      });
+    } catch {
+      Alert.alert('Share Error', 'Unable to open system share sheet.');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -166,11 +298,11 @@ export default function StudentExaminationScreen() {
             <ClipboardList size={20} color="#0066FF" strokeWidth={2.4} />
           </View>
           <View style={styles.headerTitleTextGroup}>
-            <Text style={styles.headerTitle}>Examinations & Results</Text>
+            <Text style={styles.headerTitle}>Examination</Text>
             <Text style={styles.headerSubtitle}>
-              {profile?.class_grade && profile?.section
-                ? `${profile.class_grade} • Section ${profile.section}`
-                : 'Institutional gradebook & term evaluations'}
+              {effectiveGrade && effectiveSection
+                ? `${effectiveGrade} • Section ${effectiveSection}`
+                : 'Academic Examination Portal'}
             </Text>
           </View>
         </View>
@@ -178,9 +310,44 @@ export default function StudentExaminationScreen() {
         <View style={styles.verifiedBadge}>
           <ShieldCheck size={12} color="#0066FF" strokeWidth={2.5} />
           <Text style={styles.verifiedText}>
-            {reports.length > 0 ? 'Published' : 'Synced'}
+            {lifecycleExams.length > 0
+              ? `${lifecycleExams.length} Exam${lifecycleExams.length === 1 ? '' : 's'}`
+              : 'Synced'}
           </Text>
         </View>
+      </View>
+
+      {/* Top Segmented Switcher */}
+      <View style={styles.segmentedTrack}>
+        {(
+          [
+            { key: 'OVERVIEW', label: 'Exams' },
+            { key: 'DATESHEET', label: 'Schedule' },
+            { key: 'ADMIT_CARD', label: 'Hall Pass' },
+            { key: 'RESULTS', label: 'Results', count: reports.length },
+          ] as { key: ExamPortalTab; label: string; count?: number }[]
+        ).map((tab) => {
+          const isActive = activeTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => {
+                void haptics.selection();
+                setActiveTab(tab.key);
+              }}
+              style={[styles.segmentBtn, isActive && styles.segmentBtnActive]}
+            >
+              <Text style={[styles.segmentBtnText, isActive && styles.segmentBtnTextActive]}>
+                {tab.label}
+              </Text>
+              {Boolean(tab.count && tab.count > 0) && (
+                <View style={styles.segmentCountPill}>
+                  <Text style={styles.segmentCountText}>{tab.count}</Text>
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
       </View>
 
       <ScrollView
@@ -209,123 +376,7 @@ export default function StudentExaminationScreen() {
               Loading verified examination records...
             </Text>
           </View>
-        ) : activeReport ? (
-          <>
-            {/* Active Performance Hero Card */}
-            <AnimatedPressable
-              style={styles.heroCard}
-              scaleTo={0.97}
-              haptic="selection"
-              onPress={() => {
-                void haptics.selection();
-                setSelectedReport(activeReport);
-              }}
-            >
-              <View style={styles.heroTopRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.heroSub}>
-                    LATEST EVALUATION • {activeReport.academicYear}
-                  </Text>
-                  <Text style={styles.heroTitle}>{activeReport.termTitle}</Text>
-                  <Text style={styles.heroGradeText}>
-                    Grade {activeReport.overallGrade} ({activeReport.overallPercentage}%)
-                  </Text>
-                </View>
-                <View style={styles.heroIconBox}>
-                  <Award size={28} color="#0066FF" strokeWidth={2} />
-                </View>
-              </View>
-
-              <View style={styles.heroStatsRow}>
-                <View style={styles.heroStatItem}>
-                  <Text style={[styles.heroStatVal, { color: '#0066FF' }]}>
-                    {activeReport.overallPercentage}%
-                  </Text>
-                  <Text style={styles.heroStatLabel}>Aggregate</Text>
-                </View>
-                <View style={styles.heroStatDivider} />
-                <View style={styles.heroStatItem}>
-                  <Text style={styles.heroStatVal}>
-                    {activeReport.classRank ? `#${activeReport.classRank}` : '—'}
-                  </Text>
-                  <Text style={styles.heroStatLabel}>Class Rank</Text>
-                </View>
-                <View style={styles.heroStatDivider} />
-                <View style={styles.heroStatItem}>
-                  <Text style={styles.heroStatVal}>
-                    {activeReport.totalMarksObtained} / {activeReport.maxTotalMarks}
-                  </Text>
-                  <Text style={styles.heroStatLabel}>Total Score</Text>
-                </View>
-              </View>
-
-              <View style={styles.heroActionRow}>
-                <Text style={styles.heroActionText}>
-                  Tap to inspect full official report card
-                </Text>
-                <ChevronRight size={14} color="#0066FF" />
-              </View>
-            </AnimatedPressable>
-
-            {/* Term Reports List */}
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Published Term Cards</Text>
-              <Text style={styles.sectionMeta}>
-                {reports.length} {reports.length === 1 ? 'Term' : 'Terms'} Available
-              </Text>
-            </View>
-
-            <View style={styles.reportsList}>
-              {reports.map((rep) => (
-                <AnimatedPressable
-                  key={rep.examId}
-                  style={styles.reportCardRow}
-                  scaleTo={0.97}
-                  haptic="selection"
-                  onPress={() => {
-                    void haptics.selection();
-                    setSelectedReport(rep);
-                  }}
-                >
-                  <View style={styles.reportIconCircle}>
-                    <FileText size={18} color="#0066FF" strokeWidth={2.2} />
-                  </View>
-
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.reportTitle}>{rep.termTitle}</Text>
-                    <Text style={styles.reportMeta}>
-                      {rep.academicYear} • Score {rep.totalMarksObtained}/
-                      {rep.maxTotalMarks} ({rep.overallPercentage}%)
-                    </Text>
-                  </View>
-
-                  <View style={styles.reportRightCol}>
-                    <View style={styles.gradeBadge}>
-                      <Text style={styles.gradeBadgeText}>{rep.overallGrade}</Text>
-                    </View>
-                    <ChevronRight size={15} color="#94A3B8" />
-                  </View>
-                </AnimatedPressable>
-              ))}
-            </View>
-          </>
-        ) : (
-          <View style={styles.emptyStateCard}>
-            <View style={styles.heroIconBox}>
-              <Award size={26} color="#0066FF" />
-            </View>
-            <Text style={styles.emptyStateTitle}>No Results Published Yet</Text>
-            <Text style={styles.emptyStateDesc}>
-              Once your homeroom faculty publishes examination marks for{' '}
-              {profile?.class_grade && profile?.section
-                ? `${profile.class_grade}-${profile.section}`
-                : 'your class'}
-              , your report cards and subject breakdowns will appear here automatically.
-            </Text>
-          </View>
-        )}
-
-        {!isLoading && !hasAssignedClass && (
+        ) : !hasAssignedClass ? (
           <View style={{ marginHorizontal: -18 }}>
             <ClassInviteBanner
               userId={user?.userId}
@@ -334,91 +385,645 @@ export default function StudentExaminationScreen() {
               allowJoinByCode
             />
           </View>
-        )}
+        ) : activeTab === 'OVERVIEW' ? (
+          <>
+            {/* Summary Strip */}
+            <View style={styles.statsStrip}>
+              <View style={styles.statMiniCard}>
+                <Text style={[styles.statMiniNum, { color: '#0066FF' }]}>
+                  {upcomingOrOngoingExams.length}
+                </Text>
+                <Text style={styles.statMiniLabel}>Upcoming</Text>
+              </View>
+              <View style={styles.statMiniCard}>
+                <Text style={[styles.statMiniNum, { color: '#B45309' }]}>
+                  {inProgressExams.length}
+                </Text>
+                <Text style={styles.statMiniLabel}>In Progress</Text>
+              </View>
+              <View style={styles.statMiniCard}>
+                <Text style={[styles.statMiniNum, { color: '#059669' }]}>
+                  {reports.length}
+                </Text>
+                <Text style={styles.statMiniLabel}>Published</Text>
+              </View>
+            </View>
 
-        {/* Hall Ticket & Seating Allocation (from DB) */}
-        {seatingRecords.length > 0 && (
+            {lifecycleExams.length > 0 ? (
+              <View style={styles.reportsList}>
+                {lifecycleExams.map((item) => {
+                  const isPublished = item.stage === 'RESULT_PUBLISHED' && Boolean(item.report);
+                  const isInProgress = item.stage === 'RESULT_IN_PROGRESS';
+                  const isOngoing = item.stage === 'ONGOING';
+                  const nextPaper = item.papers[0] ?? null;
+                  const countdown = getCountdownBadge(item.exam.start_date || nextPaper?.exam_date);
+                  const dateWindow =
+                    item.exam.start_date && item.exam.end_date
+                      ? `${formatShortDate(item.exam.start_date)} – ${formatShortDate(item.exam.end_date)}`
+                      : item.exam.start_date
+                        ? formatShortDate(item.exam.start_date)
+                        : nextPaper?.exam_date
+                          ? `From ${formatShortDate(nextPaper.exam_date)}`
+                          : 'Schedule TBA';
+
+                  return (
+                    <View key={item.exam.id} style={styles.examLifecycleCard}>
+                      <View style={styles.examCardTop}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.examTermText}>
+                            {item.exam.term || 'Exam'}
+                            {item.exam.phase ? ` • ${item.exam.phase}` : ''}
+                          </Text>
+                          <Text style={styles.examCardTitle}>{item.exam.title}</Text>
+                          <Text style={styles.examDateMeta}>
+                            {dateWindow}
+                            {countdown && !isPublished && !isInProgress ? ` • ${countdown}` : ''}
+                          </Text>
+                        </View>
+
+                        <View
+                          style={[
+                            styles.stagePill,
+                            isPublished
+                              ? styles.stagePublishedBg
+                              : isInProgress
+                                ? styles.stageProgressBg
+                                : isOngoing
+                                  ? styles.stageOngoingBg
+                                  : styles.stageUpcomingBg,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.stagePillText,
+                              isPublished
+                                ? styles.stagePublishedText
+                                : isInProgress
+                                  ? styles.stageProgressText
+                                  : isOngoing
+                                    ? styles.stageOngoingText
+                                    : styles.stageUpcomingText,
+                            ]}
+                          >
+                            {isPublished
+                              ? 'PUBLISHED'
+                              : isInProgress
+                                ? 'IN PROGRESS'
+                                : isOngoing
+                                  ? 'ONGOING'
+                                  : 'UPCOMING'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Subjects chips */}
+                      {item.subjects.length > 0 && (
+                        <View style={styles.subjectChipsWrap}>
+                          {item.subjects.slice(0, 4).map((sub) => (
+                            <View key={sub.name} style={styles.subjectChip}>
+                              <Text style={styles.subjectChipText}>
+                                {sub.name}
+                                {sub.max_marks ? ` (${sub.max_marks})` : ''}
+                              </Text>
+                            </View>
+                          ))}
+                          {item.subjects.length > 4 && (
+                            <View style={styles.subjectChip}>
+                              <Text style={styles.subjectChipText}>
+                                +{item.subjects.length - 4} more
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      )}
+
+                      {/* Status Banner / Action */}
+                      {isPublished && item.report ? (
+                        <View style={styles.publishedActionBar}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.publishedScoreHeadline}>
+                              {item.report.overallPercentage}% • Grade {item.report.overallGrade}
+                            </Text>
+                            <Text style={styles.publishedScoreSub}>
+                              {item.report.totalMarksObtained}/{item.report.maxTotalMarks} Marks
+                              {item.report.classRank ? ` • Rank #${item.report.classRank}` : ''}
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => {
+                              void haptics.selection();
+                              setSelectedReport(item.report);
+                            }}
+                            style={styles.viewResultBtn}
+                          >
+                            <Award size={14} color="#FFFFFF" />
+                            <Text style={styles.viewResultBtnText}>View Result</Text>
+                          </Pressable>
+                        </View>
+                      ) : isInProgress ? (
+                        <View style={styles.inProgressRow}>
+                          <View style={styles.inProgressInfo}>
+                            <Hourglass size={15} color="#B45309" />
+                            <Text style={styles.inProgressText}>Result in Progress</Text>
+                          </View>
+                          <Pressable
+                            onPress={() => {
+                              void haptics.selection();
+                              setSelectedExamItem(item);
+                            }}
+                            style={styles.outlineActionBtn}
+                          >
+                            <Text style={styles.outlineActionBtnText}>Details</Text>
+                            <ChevronRight size={13} color="#0066FF" />
+                          </Pressable>
+                        </View>
+                      ) : (
+                        <View style={styles.upcomingFooterRow}>
+                          <Text style={styles.upcomingPaperTeaser} numberOfLines={1}>
+                            {item.papers.length > 0
+                              ? `${item.papers.length} paper${item.papers.length === 1 ? '' : 's'} scheduled`
+                              : `${item.subjects.length} subject${item.subjects.length === 1 ? '' : 's'} configured`}
+                          </Text>
+                          <Pressable
+                            onPress={() => {
+                              void haptics.selection();
+                              setSelectedExamItem(item);
+                            }}
+                            style={styles.schedulePrimaryBtn}
+                          >
+                            <BookOpen size={13} color="#0066FF" />
+                            <Text style={styles.schedulePrimaryBtnText}>Schedule & Subjects</Text>
+                          </Pressable>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.emptyStateCard}>
+                <View style={styles.heroIconBox}>
+                  <Calendar size={26} color="#0066FF" />
+                </View>
+                <Text style={styles.emptyStateTitle}>No Examinations Scheduled</Text>
+                <Text style={styles.emptyStateDesc}>
+                  Upcoming exams, subject datesheets, and published results for{' '}
+                  {effectiveGrade}-{effectiveSection} appear here.
+                </Text>
+              </View>
+            )}
+          </>
+        ) : activeTab === 'DATESHEET' ? (
           <>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Exam Hall & Seating</Text>
-              <Text style={styles.sectionMeta}>{seatingRecords.length} Assigned</Text>
+              <Text style={styles.sectionTitle}>Exam Datesheet</Text>
+              {allScheduledPapers.length > 0 && (
+                <Pressable onPress={() => void handleShareDatesheet()} style={styles.shareLinkBtn}>
+                  <Download size={13} color="#0066FF" />
+                  <Text style={styles.sectionMeta}>Share</Text>
+                </Pressable>
+              )}
             </View>
-            <View style={styles.scheduleCard}>
-              {seatingRecords.map((seat, idx) => (
-                <View
-                  key={seat.id}
-                  style={[
-                    styles.scheduleRow,
-                    idx === seatingRecords.length - 1 && { borderBottomWidth: 0 },
-                  ]}
-                >
-                  <View style={styles.reportIconCircle}>
-                    <ShieldCheck size={17} color="#0066FF" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.reportTitle}>
-                      Room {seat.room_number} • Desk {seat.desk_number}
-                    </Text>
-                    <Text style={styles.reportMeta}>
-                      {seat.seat_label ? `Seat ${seat.seat_label} • ` : ''}
-                      {seat.exam_date || 'Exam Session'}
-                    </Text>
-                  </View>
-                  <Text style={styles.scheduleMaxText}>HALL PASS</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        )}
 
-        {/* Scheduled Examination Papers (from DB) */}
-        {upcomingPapers.length > 0 && (
+            {allScheduledPapers.length > 0 ? (
+              <View style={styles.scheduleCard}>
+                {allScheduledPapers.map(({ paper, examTitle }, idx) => {
+                  const countdown = getCountdownBadge(paper.exam_date);
+                  return (
+                    <View
+                      key={paper.id}
+                      style={[
+                        styles.scheduleRow,
+                        idx === allScheduledPapers.length - 1 && { borderBottomWidth: 0 },
+                      ]}
+                    >
+                      <View style={styles.reportIconCircle}>
+                        <Calendar size={17} color="#0066FF" />
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.reportTitle}>{paper.subject}</Text>
+                          {Boolean(countdown) && (
+                            <View style={styles.countdownTag}>
+                              <Text style={styles.countdownTagText}>{countdown}</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.reportMeta}>
+                          {examTitle}
+                          {paper.paper_code ? ` • ${paper.paper_code}` : ''}
+                        </Text>
+                        <Text style={styles.reportMeta}>
+                          {formatShortDate(paper.exam_date)}
+                          {paper.start_time
+                            ? ` • ${paper.start_time}${paper.end_time ? ` - ${paper.end_time}` : ''}`
+                            : ''}
+                          {paper.duration_minutes ? ` (${paper.duration_minutes}m)` : ''}
+                        </Text>
+                        <Text style={styles.reportMeta}>
+                          {paper.room_number ? `Room ${paper.room_number} • ` : ''}
+                          {paper.exam_mode || 'Offline'} • Pass {paper.passing_marks}
+                        </Text>
+                      </View>
+                      <Text style={styles.scheduleMaxText}>Max {paper.max_marks}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.emptyStateCard}>
+                <Calendar size={28} color="#94A3B8" />
+                <Text style={styles.emptyStateTitle}>No Papers Scheduled</Text>
+                <Text style={styles.emptyStateDesc}>
+                  Subject dates and room timings will appear once published by administration.
+                </Text>
+              </View>
+            )}
+          </>
+        ) : activeTab === 'ADMIT_CARD' ? (
           <>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Scheduled Exam Papers</Text>
-              <Text style={styles.sectionMeta}>{upcomingPapers.length} Papers</Text>
-            </View>
-            <View style={styles.scheduleCard}>
-              {upcomingPapers.map((paper, idx) => (
-                <View
-                  key={paper.id}
-                  style={[
-                    styles.scheduleRow,
-                    idx === upcomingPapers.length - 1 && { borderBottomWidth: 0 },
-                  ]}
-                >
-                  <View style={styles.reportIconCircle}>
-                    <Calendar size={17} color="#0066FF" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.reportTitle}>{paper.subject}</Text>
-                    <Text style={styles.reportMeta}>
-                      {paper.exam_date || 'Date TBA'}
-                      {paper.start_time ? ` • ${paper.start_time}` : ''}
-                      {paper.room_number ? ` • Room ${paper.room_number}` : ''}
-                    </Text>
-                  </View>
-                  <Text style={styles.scheduleMaxText}>Max {paper.max_marks}</Text>
+            {lifecycleExams.length > 1 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8 }}
+              >
+                {lifecycleExams.map((item) => {
+                  const selected = activeAdmitExam?.exam.id === item.exam.id;
+                  return (
+                    <Pressable
+                      key={item.exam.id}
+                      onPress={() => setAdmitExamId(item.exam.id)}
+                      style={[styles.admitExamChip, selected && styles.admitExamChipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.admitExamChipText,
+                          selected && styles.admitExamChipTextActive,
+                        ]}
+                      >
+                        {item.exam.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+
+            <View style={styles.admitCard}>
+              <View style={styles.admitCardHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.admitSchoolName}>
+                    {appInstitutionName || 'Campus Examination'}
+                  </Text>
+                  <Text style={styles.admitTitle}>HALL TICKET • ADMIT CARD</Text>
+                  <Text style={styles.admitExamName}>
+                    {activeAdmitExam?.exam.title || 'Active Examination'}
+                  </Text>
                 </View>
-              ))}
+                <View style={styles.admitIconCircle}>
+                  <IdCard size={24} color="#0066FF" />
+                </View>
+              </View>
+
+              <View style={styles.admitDetailsGrid}>
+                <View style={styles.admitDetailRow}>
+                  <Text style={styles.admitLabel}>Student Name</Text>
+                  <Text style={styles.admitValue}>
+                    {profile?.full_name ||
+                      `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+                      '—'}
+                  </Text>
+                </View>
+                <View style={styles.admitDetailRow}>
+                  <Text style={styles.admitLabel}>Student Code</Text>
+                  <Text style={styles.admitValue}>{profile?.student_code || '—'}</Text>
+                </View>
+                <View style={styles.admitDetailRow}>
+                  <Text style={styles.admitLabel}>Class & Roll No.</Text>
+                  <Text style={styles.admitValue}>
+                    {effectiveGrade}-{effectiveSection}
+                    {profile?.roll_number ? ` • Roll ${profile.roll_number}` : ''}
+                  </Text>
+                </View>
+                <View style={[styles.admitDetailRow, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.admitLabel}>Attendance</Text>
+                  <Text style={[styles.admitValue, { color: '#059669' }]}>
+                    {examBundleData?.attendancePercent !== null &&
+                    examBundleData?.attendancePercent !== undefined
+                      ? `${examBundleData.attendancePercent}%`
+                      : 'Verified'}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Assigned Hall / Seating */}
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Hall & Seat Allocation</Text>
+              <Text style={styles.sectionMeta}>{admitSeatingForExam.length} Assigned</Text>
+            </View>
+            {admitSeatingForExam.length > 0 ? (
+              <View style={styles.scheduleCard}>
+                {admitSeatingForExam.map((seat, idx) => (
+                  <View
+                    key={seat.id}
+                    style={[
+                      styles.scheduleRow,
+                      idx === admitSeatingForExam.length - 1 && { borderBottomWidth: 0 },
+                    ]}
+                  >
+                    <View style={styles.reportIconCircle}>
+                      <MapPin size={17} color="#0066FF" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.reportTitle}>
+                        Room {seat.room_number} • Desk {seat.desk_number}
+                      </Text>
+                      <Text style={styles.reportMeta}>
+                        {seat.seat_label ? `Seat ${seat.seat_label} • ` : ''}
+                        {seat.exam_date ? formatShortDate(seat.exam_date) : 'Exam Session'}
+                      </Text>
+                    </View>
+                    <Text style={styles.scheduleMaxText}>ASSIGNED</Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={styles.compactInfoBanner}>
+                <MapPin size={16} color="#0066FF" />
+                <Text style={styles.compactInfoText}>
+                  Exam room and desk seating have not been allocated yet.
+                </Text>
+              </View>
+            )}
+
+            {/* Admin Instructions */}
+            <View style={styles.regulationsCard}>
+              <ShieldCheck size={20} color="#0066FF" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.regulationsTitle}>Candidate Instructions</Text>
+                <Text style={styles.regulationsText}>
+                  {activeAdmitExam?.exam.instructions?.trim() ||
+                    `Official hall ticket synced from ${appInstitutionName || 'institution records'}.`}
+                </Text>
+              </View>
             </View>
           </>
-        )}
+        ) : (
+          /* TAB 4: RESULTS */
+          <>
+            {activeReport && (
+              <AnimatedPressable
+                style={styles.heroCard}
+                scaleTo={0.97}
+                haptic="selection"
+                onPress={() => {
+                  void haptics.selection();
+                  setSelectedReport(activeReport);
+                }}
+              >
+                <View style={styles.heroTopRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.heroSub}>
+                      LATEST RESULT • {activeReport.academicYear}
+                    </Text>
+                    <Text style={styles.heroTitle}>{activeReport.termTitle}</Text>
+                    <Text style={styles.heroGradeText}>
+                      Grade {activeReport.overallGrade} ({activeReport.overallPercentage}%)
+                    </Text>
+                  </View>
+                  <View style={styles.heroIconBox}>
+                    <Award size={28} color="#0066FF" strokeWidth={2} />
+                  </View>
+                </View>
 
-        {/* Academic Regulations Notice */}
-        <View style={styles.regulationsCard}>
-          <ShieldCheck size={20} color="#0066FF" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.regulationsTitle}>Official Institutional Record</Text>
-            <Text style={styles.regulationsText}>
-              All published examination marks and rankings are synced directly from{' '}
-              {appInstitutionName || 'the institutional academic database'}.
-            </Text>
-          </View>
-        </View>
+                <View style={styles.heroStatsRow}>
+                  <View style={styles.heroStatItem}>
+                    <Text style={[styles.heroStatVal, { color: '#0066FF' }]}>
+                      {activeReport.overallPercentage}%
+                    </Text>
+                    <Text style={styles.heroStatLabel}>Aggregate</Text>
+                  </View>
+                  <View style={styles.heroStatDivider} />
+                  <View style={styles.heroStatItem}>
+                    <Text style={styles.heroStatVal}>
+                      {activeReport.classRank ? `#${activeReport.classRank}` : '—'}
+                    </Text>
+                    <Text style={styles.heroStatLabel}>Class Rank</Text>
+                  </View>
+                  <View style={styles.heroStatDivider} />
+                  <View style={styles.heroStatItem}>
+                    <Text style={styles.heroStatVal}>
+                      {activeReport.totalMarksObtained} / {activeReport.maxTotalMarks}
+                    </Text>
+                    <Text style={styles.heroStatLabel}>Total Score</Text>
+                  </View>
+                </View>
+
+                <View style={styles.heroActionRow}>
+                  <Text style={styles.heroActionText}>View Result Card</Text>
+                  <ChevronRight size={14} color="#0066FF" />
+                </View>
+              </AnimatedPressable>
+            )}
+
+            {inProgressExams.length > 0 && (
+              <>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>Evaluation Pending</Text>
+                  <Text style={[styles.sectionMeta, { color: '#B45309' }]}>
+                    {inProgressExams.length} In Progress
+                  </Text>
+                </View>
+                <View style={styles.reportsList}>
+                  {inProgressExams.map((item) => (
+                    <View key={item.exam.id} style={styles.progressReportCard}>
+                      <View style={styles.progressIconCircle}>
+                        <Hourglass size={18} color="#B45309" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.reportTitle}>{item.exam.title}</Text>
+                        <Text style={styles.reportMeta}>
+                          Result in Progress • {item.subjects.length} subjects
+                        </Text>
+                      </View>
+                      <View style={[styles.stagePill, styles.stageProgressBg]}>
+                        <Text style={[styles.stagePillText, styles.stageProgressText]}>
+                          IN PROGRESS
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {reports.length > 0 ? (
+              <>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>Published Results</Text>
+                  <Text style={styles.sectionMeta}>{reports.length} Available</Text>
+                </View>
+                <View style={styles.reportsList}>
+                  {reports.map((rep) => (
+                    <AnimatedPressable
+                      key={rep.examId}
+                      style={styles.reportCardRow}
+                      scaleTo={0.97}
+                      haptic="selection"
+                      onPress={() => {
+                        void haptics.selection();
+                        setSelectedReport(rep);
+                      }}
+                    >
+                      <View style={styles.reportIconCircle}>
+                        <FileText size={18} color="#0066FF" strokeWidth={2.2} />
+                      </View>
+
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.reportTitle}>{rep.termTitle}</Text>
+                        <Text style={styles.reportMeta}>
+                          {rep.academicYear} • Score {rep.totalMarksObtained}/
+                          {rep.maxTotalMarks} ({rep.overallPercentage}%)
+                        </Text>
+                      </View>
+
+                      <View style={styles.reportRightCol}>
+                        <View style={styles.gradeBadge}>
+                          <Text style={styles.gradeBadgeText}>{rep.overallGrade}</Text>
+                        </View>
+                        <ChevronRight size={15} color="#94A3B8" />
+                      </View>
+                    </AnimatedPressable>
+                  ))}
+                </View>
+              </>
+            ) : inProgressExams.length === 0 ? (
+              <View style={styles.emptyStateCard}>
+                <View style={styles.heroIconBox}>
+                  <Award size={26} color="#0066FF" />
+                </View>
+                <Text style={styles.emptyStateTitle}>No Results Released</Text>
+                <Text style={styles.emptyStateDesc}>
+                  Results for {effectiveGrade}-{effectiveSection} will appear here once published by administration.
+                </Text>
+              </View>
+            ) : null}
+          </>
+        )}
 
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      {/* Exam Schedule & Subjects Detail Modal */}
+      <Modal
+        visible={Boolean(selectedExamItem)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedExamItem(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalBackdropPressable}
+            onPress={() => setSelectedExamItem(null)}
+          />
+          <View style={styles.modalSheetContainer}>
+            <View style={styles.modalHandle} />
+            <View style={styles.dossierHeaderRow}>
+              <View style={styles.dossierIconBox}>
+                <Calendar size={22} color="#0066FF" strokeWidth={2.4} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dossierTitle}>
+                  {selectedExamItem?.exam.title || 'Examination Details'}
+                </Text>
+                <Text style={styles.dossierSubtitle}>
+                  {selectedExamItem?.exam.term || 'Term'}
+                  {selectedExamItem?.exam.phase ? ` • ${selectedExamItem.exam.phase}` : ''}
+                </Text>
+              </View>
+              <AnimatedPressable
+                onPress={() => setSelectedExamItem(null)}
+                scaleTo={0.88}
+                haptic="selection"
+                style={styles.dossierCloseBtn}
+                hitSlop={10}
+              >
+                <X size={18} color="#64748B" strokeWidth={2.4} />
+              </AnimatedPressable>
+            </View>
+
+            <ScrollView
+              style={styles.dossierScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
+            >
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>
+                  Exam Subjects ({selectedExamItem?.subjects.length ?? 0})
+                </Text>
+                {selectedExamItem?.subjects.length ? (
+                  <View style={styles.subjectChipsWrap}>
+                    {selectedExamItem.subjects.map((s) => (
+                      <View key={s.name} style={styles.subjectChip}>
+                        <Text style={styles.subjectChipText}>
+                          {s.name} • Max {s.max_marks ?? 100} (Pass {s.passing_marks ?? 33})
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.reportMeta}>Subjects not configured yet.</Text>
+                )}
+              </View>
+
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>
+                  Paper Schedule ({selectedExamItem?.papers.length ?? 0})
+                </Text>
+                {selectedExamItem?.papers.length ? (
+                  selectedExamItem.papers.map((p, idx) => (
+                    <View
+                      key={p.id}
+                      style={[
+                        styles.subjectScoreRow,
+                        idx === selectedExamItem.papers.length - 1 && { borderBottomWidth: 0 },
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.subjectScoreName}>{p.subject}</Text>
+                        <Text style={styles.subjectScoreMeta}>
+                          {formatShortDate(p.exam_date)}
+                          {p.start_time ? ` • ${p.start_time}${p.end_time ? `-${p.end_time}` : ''}` : ''}
+                          {p.room_number ? ` • Room ${p.room_number}` : ''}
+                        </Text>
+                      </View>
+                      <View style={styles.timeMiniPill}>
+                        <Clock size={11} color="#0066FF" />
+                        <Text style={styles.timeMiniText}>Max {p.max_marks}</Text>
+                      </View>
+                    </View>
+                  ))
+                ) : (
+                  <Text style={styles.reportMeta}>
+                    Individual paper dates & rooms have not been released yet.
+                  </Text>
+                )}
+              </View>
+
+              {Boolean(selectedExamItem?.exam.instructions?.trim()) && (
+                <View style={styles.dossierSectionCard}>
+                  <Text style={styles.dossierSectionTitle}>Instructions</Text>
+                  <Text style={styles.regulationsText}>
+                    {selectedExamItem?.exam.instructions}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Official Report Card Modal */}
       <Modal
@@ -1065,5 +1670,395 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#EFF4FB',
+    marginHorizontal: 18,
+    marginTop: 12,
+    borderRadius: 14,
+    padding: 3,
+    gap: 2,
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  segmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0066FF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  segmentBtnText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  segmentBtnTextActive: {
+    color: '#0066FF',
+    fontWeight: '800',
+  },
+  segmentCountPill: {
+    backgroundColor: '#0066FF',
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  segmentCountText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  statsStrip: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statMiniCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    gap: 2,
+  },
+  statMiniNum: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  statMiniLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  examLifecycleCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 12,
+  },
+  examCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  examTermText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#0066FF',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  examCardTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  examDateMeta: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748B',
+    marginTop: 2,
+  },
+  stagePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  stagePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  stageUpcomingBg: { backgroundColor: '#EFF6FF' },
+  stageUpcomingText: { color: '#0066FF' },
+  stageOngoingBg: { backgroundColor: '#EEF2FF' },
+  stageOngoingText: { color: '#4F46E5' },
+  stageProgressBg: { backgroundColor: '#FEF3C7' },
+  stageProgressText: { color: '#B45309' },
+  stagePublishedBg: { backgroundColor: '#ECFDF5' },
+  stagePublishedText: { color: '#059669' },
+  subjectChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  subjectChip: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  subjectChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  publishedActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#ECFDF5',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  publishedScoreHeadline: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  publishedScoreSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#047857',
+    marginTop: 1,
+  },
+  viewResultBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#059669',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  viewResultBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  inProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFBEB',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 10,
+  },
+  inProgressInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  inProgressText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  outlineActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  outlineActionBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  upcomingFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    paddingTop: 10,
+    gap: 10,
+  },
+  upcomingPaperTeaser: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+    flex: 1,
+  },
+  schedulePrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  schedulePrimaryBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  shareLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  countdownTag: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  countdownTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  admitExamChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  admitExamChipActive: {
+    backgroundColor: '#0066FF',
+    borderColor: '#0066FF',
+  },
+  admitExamChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  admitExamChipTextActive: {
+    color: '#FFFFFF',
+  },
+  admitCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    gap: 12,
+  },
+  admitCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    paddingBottom: 12,
+  },
+  admitSchoolName: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+    textTransform: 'uppercase',
+  },
+  admitTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0066FF',
+    marginTop: 2,
+  },
+  admitExamName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  admitIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  admitDetailsGrid: {
+    gap: 2,
+  },
+  admitDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  admitLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  admitValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  compactInfoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  compactInfoText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#1E40AF',
+    flex: 1,
+  },
+  progressReportCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    gap: 12,
+  },
+  progressIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timeMiniPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  timeMiniText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0066FF',
   },
 });
