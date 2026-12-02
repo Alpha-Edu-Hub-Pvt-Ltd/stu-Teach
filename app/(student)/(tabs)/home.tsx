@@ -36,6 +36,7 @@ import {
   User,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -101,17 +102,6 @@ function formatFeeStatus(status?: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
 }
 
-function formatCampusName(name?: string): string {
-  if (!name || name.trim() === '') return 'Alpha Edu Hub';
-  if (name === name.toLowerCase()) {
-    return name
-      .split(' ')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-  }
-  return name;
-}
-
 export default function StudentHomeScreen() {
   const user = useAuthStore((s) => s.user);
   const insets = useSafeAreaInsets();
@@ -169,6 +159,14 @@ export default function StudentHomeScreen() {
   });
 
   const student = profileQuery.data;
+  const resolvedInstitutionId = student?.institution_id || user?.tenantId || '';
+
+  const institutionNicknameQuery = useQuery({
+    queryKey: ['institution-app-display-name', resolvedInstitutionId],
+    queryFn: () =>
+      supabaseDataService.getInstitutionAppDisplayName(resolvedInstitutionId),
+    enabled: Boolean(resolvedInstitutionId),
+  });
 
   const attendanceQuery = useQuery({
     queryKey: ['student-attendance', student?.student_code, student?.institution_id || user?.tenantId],
@@ -187,12 +185,16 @@ export default function StudentHomeScreen() {
   });
 
   const isRefreshing =
-    profileQuery.isRefetching || noticesQuery.isRefetching || attendanceQuery.isRefetching;
+    profileQuery.isRefetching ||
+    noticesQuery.isRefetching ||
+    attendanceQuery.isRefetching ||
+    institutionNicknameQuery.isRefetching;
 
   const onRefresh = () => {
     void profileQuery.refetch();
     void attendanceQuery.refetch();
     void noticesQuery.refetch();
+    void institutionNicknameQuery.refetch();
   };
 
   const noticesData = noticesQuery.data;
@@ -241,8 +243,7 @@ export default function StudentHomeScreen() {
     }
   };
 
-  const rawCampusName = student?.institution_name || 'Alpha Edu Hub';
-  const campusName = formatCampusName(rawCampusName);
+  const campusName = institutionNicknameQuery.data || 'Campus';
 
   const displayName =
     student?.full_name ||

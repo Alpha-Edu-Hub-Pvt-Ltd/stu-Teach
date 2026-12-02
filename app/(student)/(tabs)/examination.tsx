@@ -111,10 +111,13 @@ export default function StudentExaminationScreen() {
     return () => sub.remove();
   }, [selectedReport]);
 
+  const appInstitutionName =
+    studentBundleQuery.data?.institution?.app_display_name?.trim() || '';
+
   const handleDownloadTranscript = async (report: StudentExamReportCard) => {
     void haptics.success();
     const lines = [
-      `${profile?.institution_name || user?.institutionName || 'Institutional'} Examination Transcript`,
+      `${appInstitutionName || 'Institutional'} Examination Transcript`,
       `Examination: ${report.termTitle} (${report.academicYear})`,
       `Student: ${profile?.full_name || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim()}`,
       `Code: ${profile?.student_code || '—'} | Class: ${profile?.class_grade || '—'}-${profile?.section || '—'} | Roll: ${profile?.roll_number || '—'}`,
@@ -409,10 +412,7 @@ export default function StudentExaminationScreen() {
             <Text style={styles.regulationsTitle}>Official Institutional Record</Text>
             <Text style={styles.regulationsText}>
               All published examination marks and rankings are synced directly from{' '}
-              {profile?.institution_name ||
-                user?.institutionName ||
-                'the institutional academic database'}
-              .
+              {appInstitutionName || 'the institutional academic database'}.
             </Text>
           </View>
         </View>

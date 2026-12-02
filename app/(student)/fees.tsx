@@ -89,6 +89,13 @@ export default function FeesScreen() {
   const resolvedInstitutionId =
     studentProfile?.institution_id || user?.tenantId || '';
 
+  const institutionNicknameQuery = useQuery({
+    queryKey: ['institution-app-display-name', resolvedInstitutionId],
+    queryFn: () =>
+      supabaseDataService.getInstitutionAppDisplayName(resolvedInstitutionId),
+    enabled: Boolean(resolvedInstitutionId),
+  });
+
   const feeQuery = useQuery({
     queryKey: [
       'student-fee-overview',
@@ -119,8 +126,7 @@ export default function FeesScreen() {
   const amountDue = feeData?.amount_due ?? 0;
   const structure = feeData?.structure;
   const receipts = feeData?.receipts ?? [];
-  const campusName =
-    studentProfile?.institution_name || user?.institutionName || 'Institutional Academy';
+  const campusName = institutionNicknameQuery.data || 'Campus';
 
   const studentName =
     studentProfile?.full_name ||

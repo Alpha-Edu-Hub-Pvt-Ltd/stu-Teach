@@ -93,6 +93,18 @@ export default function StudentProfileScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const { data: institutionAppDisplayName } = useQuery({
+    queryKey: [
+      'institution-app-display-name',
+      student?.institution_id || user?.tenantId,
+    ],
+    queryFn: () =>
+      supabaseDataService.getInstitutionAppDisplayName(
+        student?.institution_id || user?.tenantId
+      ),
+    enabled: Boolean(student?.institution_id || user?.tenantId),
+  });
+
   const { data: timetable } = useQuery({
     queryKey: ['student-timetable'],
     queryFn: () => studentService.getTimetable(),
@@ -116,9 +128,8 @@ export default function StudentProfileScreen() {
   const section = studentBundle?.homeroom?.section || student?.section || '';
   const rollNo = student?.roll_number || 'Not assigned yet';
   const campusName =
-    student?.institution_name ||
-    studentBundle?.institution?.name ||
-    user?.institutionName ||
+    studentBundle?.institution?.app_display_name?.trim() ||
+    institutionAppDisplayName ||
     'Not assigned yet';
   const academicYear = studentBundle?.homeroom?.academic_year
     ? `AY ${studentBundle.homeroom.academic_year}`
@@ -498,7 +509,7 @@ export default function StudentProfileScreen() {
                       icon={<ShieldCheck size={15} color="#64748B" />}
                       label="Affiliation / Board"
                       value={
-                        student?.institution_name
+                        campusName !== 'Not assigned yet'
                           ? 'CBSE Senior Secondary Affiliated'
                           : 'Not specified'
                       }

@@ -1821,4 +1821,20 @@ export const supabaseDataService = {
       return [];
     }
   },
+
+  /**
+   * Fetch ONLY the institutional app nickname (`app_display_name`) saved in `public.institutions`.
+   * Intentionally excludes the legal/full institution `name`.
+   */
+  async getInstitutionAppDisplayName(institutionId?: string): Promise<string> {
+    if (!institutionId) return '';
+    try {
+      const rows = await supabaseFetch<Array<{ app_display_name?: string | null }>>(
+        `institutions?id=eq.${encodeURIComponent(institutionId)}&select=app_display_name&limit=1`
+      );
+      return (rows?.[0]?.app_display_name || '').trim();
+    } catch {
+      return '';
+    }
+  },
 };

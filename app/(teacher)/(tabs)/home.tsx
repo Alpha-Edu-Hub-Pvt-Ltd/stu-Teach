@@ -34,6 +34,7 @@ import {
   Sparkles,
 } from 'lucide-react-native';
 import { studentService, teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -109,17 +110,6 @@ interface QuickActionItem {
   target: TeacherRoute;
 }
 
-function formatCampusName(name?: string): string {
-  if (!name || name.trim() === '') return '—';
-  if (name === name.toLowerCase()) {
-    return name
-      .split(' ')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-  }
-  return name;
-}
-
 export default function TeacherHomeScreen() {
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
@@ -152,17 +142,27 @@ export default function TeacherHomeScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const institutionNicknameQuery = useQuery({
+    queryKey: ['institution-app-display-name', user?.tenantId],
+    queryFn: () => supabaseDataService.getInstitutionAppDisplayName(user?.tenantId),
+    enabled: Boolean(user?.tenantId),
+  });
+
   const noticesQuery = useQuery({
     queryKey: ['campus-notices', user?.tenantId, 'TEACHER'],
     queryFn: () => studentService.getNotices(user?.tenantId, 'TEACHER'),
     enabled: Boolean(user?.userId),
   });
 
-  const isRefreshing = dashboardQuery.isRefetching || noticesQuery.isRefetching;
+  const isRefreshing =
+    dashboardQuery.isRefetching ||
+    noticesQuery.isRefetching ||
+    institutionNicknameQuery.isRefetching;
 
   const onRefresh = () => {
     void dashboardQuery.refetch();
     void noticesQuery.refetch();
+    void institutionNicknameQuery.refetch();
   };
 
   const dashboard = dashboardQuery.data;
@@ -210,9 +210,7 @@ export default function TeacherHomeScreen() {
     }
   };
 
-  const rawCampusName =
-    dashboard?.teacher?.institution_name || user?.institutionName || '';
-  const campusName = formatCampusName(rawCampusName);
+  const campusName = institutionNicknameQuery.data || 'Campus';
 
   const teacherName =
     dashboard?.teacher?.full_name ||

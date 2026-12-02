@@ -40,6 +40,7 @@ import {
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -142,6 +143,12 @@ export default function TeacherProfileScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const institutionNicknameQuery = useQuery({
+    queryKey: ['institution-app-display-name', user?.tenantId],
+    queryFn: () => supabaseDataService.getInstitutionAppDisplayName(user?.tenantId),
+    enabled: Boolean(user?.tenantId),
+  });
+
   const updateProfileMutation = useMutation({
     mutationFn: teacherService.updateProfile,
     onSuccess: () => {
@@ -192,8 +199,7 @@ export default function TeacherProfileScreen() {
   const facultyCode = teacher?.staff_code || '—';
   const designation = teacher?.designation || '—';
   const department = teacher?.department || '—';
-  const campus =
-    teacher?.institution_name || user?.institutionName || '—';
+  const campus = institutionNicknameQuery.data || '—';
   const email = teacher?.email || user?.email || '—';
   const phone = teacher?.phone || '—';
   const address = teacher?.address || '—';
