@@ -4,6 +4,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StatusBar as RNStatusBar,
@@ -25,7 +26,6 @@ import {
   BookOpen,
   CalendarCheck,
   CalendarX2,
-  ChevronRight,
   Clock,
   FilePlus2,
   GraduationCap,
@@ -53,7 +53,8 @@ type TeacherRoute =
   | 'students'
   | 'leave'
   | 'salary'
-  | 'enter-marks';
+  | 'enter-marks'
+  | 'notices';
 
 interface SpotlightBanner {
   id: string;
@@ -152,8 +153,8 @@ export default function TeacherHomeScreen() {
   });
 
   const noticesQuery = useQuery({
-    queryKey: ['campus-notices', user?.tenantId],
-    queryFn: () => studentService.getNotices(user?.tenantId),
+    queryKey: ['campus-notices', user?.tenantId, 'TEACHER'],
+    queryFn: () => studentService.getNotices(user?.tenantId, 'TEACHER'),
     enabled: Boolean(user?.userId),
   });
 
@@ -256,10 +257,10 @@ export default function TeacherHomeScreen() {
       },
       {
         key: 'broadcast',
-        label: 'Broadcast',
+        label: 'Notices',
         badge: notices.length > 0 ? notices.length : undefined,
         icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
-        target: 'academic',
+        target: 'notices',
       },
       {
         key: 'assigned-classes',
@@ -339,7 +340,7 @@ export default function TeacherHomeScreen() {
 
               <View style={styles.actionButtonsRow}>
                 <AnimatedPressable
-                  onPress={() => handleQuickAction('academic')}
+                  onPress={() => handleQuickAction('notices')}
                   scaleTo={0.88}
                   haptic="selection"
                   style={styles.bellButton}
@@ -517,7 +518,7 @@ export default function TeacherHomeScreen() {
                       </View>
 
                       <AnimatedPressable
-                        onPress={() => handleQuickAction('academic')}
+                        onPress={() => handleQuickAction('notices')}
                         scaleTo={0.93}
                         haptic="selection"
                         style={[
@@ -657,56 +658,53 @@ export default function TeacherHomeScreen() {
           </View>
         </View>
 
-        {/* Assigned Classes Roster Overview */}
+        {/* Recent Admin Notices & Messages Section */}
         <View style={styles.cardContainer}>
           <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
-            <Text style={styles.sectionTitle}>Assigned Classes</Text>
-            <AnimatedPressable
-              scaleTo={0.94}
-              haptic="selection"
-              onPress={() => router.push('/(teacher)/assigned-classes')}
+            <Text style={styles.sectionTitle}>Recent Notices & Messages</Text>
+            <Pressable
+              onPress={() => {
+                void haptics.selection();
+                router.push('/(teacher)/notices');
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
             >
-              <Text style={styles.sectionLink}>View All ({classesCount})</Text>
-            </AnimatedPressable>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#059669' }}>
+                View All ({notices.length})
+              </Text>
+              <ArrowRight size={14} color="#059669" strokeWidth={2.4} />
+            </Pressable>
           </View>
 
-          <View style={styles.classesListContainer}>
-            {(dashboard?.classes && dashboard.classes.length > 0) ? (
-              dashboard.classes.map((cls) => (
-                <AnimatedPressable
-                  key={`${cls.name}-${cls.subject}`}
-                  onPress={() => router.push('/(teacher)/assigned-classes')}
-                  scaleTo={0.97}
-                  haptic="light"
-                  style={styles.classCard}
+          {noticesQuery.isLoading ? (
+            <ActivityIndicator color="#059669" style={{ marginVertical: 16 }} />
+          ) : notices.length === 0 ? (
+            <View style={styles.emptyNoticeBox}>
+              <Text style={styles.emptyNoticeText}>
+                No admin messages or notices posted yet.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.noticesList}>
+              {notices.slice(0, 5).map((notice) => (
+                <Pressable
+                  key={notice.id}
+                  style={styles.noticeCard}
+                  onPress={() => {
+                    void haptics.selection();
+                    router.push('/(teacher)/notices');
+                  }}
                 >
-                  <View style={styles.classCardLeft}>
-                    <View style={styles.classIconBadge}>
-                      <GraduationCap size={20} color="#059669" />
-                    </View>
-                    <View>
-                      <Text style={styles.classNameText}>{cls.name}</Text>
-                      <Text style={styles.classSubjectText}>{cls.subject}</Text>
-                    </View>
+                  <View style={styles.noticeCardTop}>
+                    <Text style={styles.noticeCategory}>{notice.category}</Text>
+                    <Text style={styles.noticeDate}>{notice.date}</Text>
                   </View>
-                  <View style={styles.classCardRight}>
-                    <Text style={styles.classStudentCount}>
-                      {cls.studentCount} Students
-                    </Text>
-                    <ChevronRight size={16} color="#94A3B8" />
-                  </View>
-                </AnimatedPressable>
-              ))
-            ) : (
-              <View style={styles.emptyCard}>
-                <BookOpen size={28} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>No Classes Assigned Yet</Text>
-                <Text style={styles.emptySubtitle}>
-                  Institutional admin will assign your academic sections and periods.
-                </Text>
-              </View>
-            )}
-          </View>
+                  <Text style={styles.noticeCardTitle}>{notice.title}</Text>
+                  <Text style={styles.noticeContent}>{notice.content}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Extra Bottom Clearance for Floating Tab Bar */}
@@ -1087,80 +1085,60 @@ const styles = StyleSheet.create({
     marginTop: 8,
     textAlign: 'center',
   },
-  classesListContainer: {
+  emptyNoticeBox: {
     marginTop: 10,
-    gap: 10,
-  },
-  classCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     borderWidth: 1,
     borderColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+  },
+  emptyNoticeText: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+  noticesList: {
+    marginTop: 10,
+    gap: 10,
+  },
+  noticeCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
     padding: 14,
-    shadowColor: '#0F172A',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
     elevation: 2,
   },
-  classCardLeft: {
+  noticeCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
   },
-  classIconBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#ECFDF5',
-    alignItems: 'center',
-    justifyContent: 'center',
+  noticeCategory: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#059669',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
-  classNameText: {
-    fontSize: 15,
+  noticeDate: {
+    fontSize: 11,
+    color: '#94A3B8',
+  },
+  noticeCardTitle: {
+    marginTop: 4,
+    fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
   },
-  classSubjectText: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 1,
-  },
-  classCardRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  classStudentCount: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#059669',
-  },
-  emptyCard: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderStyle: 'dashed',
-    paddingVertical: 28,
-    paddingHorizontal: 20,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#475569',
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    fontSize: 12,
-    color: '#94A3B8',
-    textAlign: 'center',
+  noticeContent: {
     marginTop: 4,
-    lineHeight: 17,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#475569',
   },
 });

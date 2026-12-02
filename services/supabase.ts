@@ -590,16 +590,32 @@ export const supabaseDataService = {
   },
 
   /**
-   * Fetch notices strictly scoped by institution with optional category filter.
+   * Fetch notices strictly scoped by institution with optional category & audience filter.
    */
-  async getNotices(category?: string, institutionId?: string): Promise<NoticeRecord[]> {
+  async getNotices(
+    category?: string,
+    institutionId?: string,
+    audience?: 'STUDENT' | 'TEACHER'
+  ): Promise<NoticeRecord[]> {
     try {
-      const filters: string[] = ['select=*', 'order=created_at.desc'];
+      const filters: string[] = [
+        'select=*',
+        'order=is_pinned.desc.nullslast,created_at.desc',
+      ];
       if (institutionId) {
         filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
       }
       if (category && category !== 'All') {
         filters.push(`category=eq.${encodeURIComponent(category)}`);
+      }
+      if (audience === 'TEACHER') {
+        filters.push(
+          'or=(target_audience.is.null,target_audience.ilike.all,target_audience.ilike.teachers,target_audience.ilike.teacher,target_audience.ilike.staff,target_audience.ilike.faculty)'
+        );
+      } else if (audience === 'STUDENT') {
+        filters.push(
+          'or=(target_audience.is.null,target_audience.ilike.all,target_audience.ilike.students,target_audience.ilike.student)'
+        );
       }
       const data = await supabaseFetch<NoticeRecord[]>(
         `institutional_notices?${filters.join('&')}`

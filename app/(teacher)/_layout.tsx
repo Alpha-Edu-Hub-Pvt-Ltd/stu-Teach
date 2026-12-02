@@ -20,6 +20,7 @@ export default function TeacherLayout() {
       <Stack.Screen name="leave" />
       <Stack.Screen name="salary" />
       <Stack.Screen name="enter-marks" />
+      <Stack.Screen name="notices" />
     </Stack>
   );
 }

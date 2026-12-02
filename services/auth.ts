@@ -61,8 +61,15 @@ export const studentService = {
     return res.data;
   },
 
-  async getNotices(institutionId?: string): Promise<NoticeItem[]> {
-    const dbNotices = await supabaseDataService.getNotices(undefined, institutionId);
+  async getNotices(
+    institutionId?: string,
+    audience?: 'STUDENT' | 'TEACHER'
+  ): Promise<NoticeItem[]> {
+    const dbNotices = await supabaseDataService.getNotices(
+      undefined,
+      institutionId,
+      audience
+    );
     return dbNotices.map((n) => ({
       id: n.id,
       title: n.title,
