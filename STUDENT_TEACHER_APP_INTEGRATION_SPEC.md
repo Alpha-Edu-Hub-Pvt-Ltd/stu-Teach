@@ -770,6 +770,24 @@ To eliminate string mismatches (`class_grade` drift) and keep Admin, Teacher, an
 - `respond_to_class_invitation(p_invitation_id uuid, p_user_id uuid, p_action 'ACCEPTED'|'DECLINED')` — Atomically archives prior year enrollment, binds the student/faculty to `class_id`, initializes fee dues from `institutional_fee_structures`, and syncs homeroom/subject duties.
 - `join_class_by_invite_code(p_invite_code text, p_user_id uuid)` — Looks up a `PENDING` invite code for the authenticated user and calls `respond_to_class_invitation`.
 - `record_fee_payment_atomic(...)` — Locks student row (`FOR UPDATE`), inserts `institutional_fee_receipts`, and updates `institutional_students` + active enrollment fee balances in one ACID transaction.
-- `get_student_complete_bundle(p_student_id uuid, p_institution_id uuid)` — Single-go JSON bundle scoped by student UUID + active enrollment `class_id`.
-- `get_faculty_complete_bundle(p_staff_id uuid, p_institution_id uuid)` — Single-go JSON bundle scoped by staff UUID (`homeroom`, `assigned_classes`, `roster_students`, `timetable`, `payslips`, `exam_duties`, `assignments`, `leaves`, `homeroom_pending_leaves`, `notices`, `pending_invitations`).
+- `get_student_complete_bundle(p_student_id uuid, p_institution_id uuid)` — Single-go JSON bundle scoped by student UUID + active enrollment `class_id` and active `academic_year` (including `grading_scales`, `enrollments`, `study_materials`, `period_slots`, `notices`).
+- `get_faculty_complete_bundle(p_staff_id uuid, p_institution_id uuid)` — Single-go JSON bundle scoped by staff UUID (`homeroom`, `assigned_classes`, `roster_students`, `period_slots`, `timetable`, `payslips`, `exam_duties`, `assignments`, `grading_scales`, `leaves`, `homeroom_pending_leaves`, `notices`, `pending_invitations`).
+
+---
+
+## 10. Year-End Promotion, Exam Result Locks, Grading Scales & Operational Flows
+
+1. **Year-End Batch Promotion & Academic Year Isolation**:
+   - `institutional_class_enrollments` uses `uq_inst_enrollment_class_student_year (institution_id, class_id, student_id, academic_year)` so prior academic years remain preserved as `ARCHIVED` while permanent `institutional_classes` (`class_id`), `institutional_period_slots`, `institutional_timetable_master`, and `institutional_fee_structures` carry over cleanly.
+   - `promote_class_batch(p_institution_id uuid, p_source_class_id uuid, p_target_class_id uuid, p_target_academic_year text, p_student_ids uuid[], p_reset_fees boolean)` promotes/moves student batches atomically.
+   - `institutional_assignments`, `institutional_attendance_records`, `institutional_fee_receipts`, and `institutional_study_materials` track `academic_year` (auto-populated via `fn_fill_activity_academic_year` from `institutions.current_academic_year`), and `get_student_complete_bundle` scopes activity to the active session year.
+2. **Custom Grading Scales & Exam Result Locking**:
+   - `institutional_grading_scales` is returned inside `get_student_complete_bundle` and `get_faculty_complete_bundle`, and resolved by `resolveExamGradingScale(scales, exam.grading_scale_name)` inside `computeGradeFromPercentage(...)` for both Teacher live marks entry (`HomeroomMarksEntry.tsx`) and Student report cards (`getStudentExamReports`).
+   - Database trigger `trg_guard_locked_exam_marks` on `institutional_exam_marks` rejects any `INSERT`, `UPDATE`, or `DELETE` when `institutional_examinations.is_locked = true`. `HomeroomMarksEntry.tsx` also displays a `"Results Locked by Admin — View Only"` banner and disables all inputs/publish buttons; allowed draft/publish saves log an entry to `institutional_result_audits`.
+3. **Homeroom Student Leave Approvals & Faculty Leaves**:
+   - `institutional_leave_applications` includes public `UPDATE` RLS alongside `SELECT` and `INSERT`.
+   - `app/(teacher)/leave.tsx` surfaces `homeroom_pending_leaves` for homeroom faculty with `Approve` / `Reject` actions (`reviewLeaveApplication`) and writes faculty leave applications (`applicant_type = 'TEACHER'`) directly to Supabase.
+4. **Student Study Materials & Timetable Bell Slots**:
+   - `app/(student)/(tabs)/academic.tsx` exposes `Schedule | Tasks | Materials` tabs rendering `study_materials` from `get_student_complete_bundle` with `Linking.openURL` file launch and interleaves break slots from `period_slots`.
+   - `app/(teacher)/timetable.tsx` merges `period_slots` with `timetable` to display recess/breaks and free periods alongside scheduled lectures.
 

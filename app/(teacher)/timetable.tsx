@@ -81,26 +81,105 @@ export default function TeacherTimetableScreen() {
 
   const facultySlots: FacultyTimetableSlot[] = useMemo(() => {
     const dbRows = facultyBundleQuery.data?.timetable ?? [];
+    const periodSlots = facultyBundleQuery.data?.period_slots ?? [];
     if (dbRows.length > 0) {
-      return dbRows
+      const dayRows = dbRows
         .filter((r) => r.day_of_week?.toLowerCase() === selectedDay.toLowerCase())
-        .sort((a, b) => a.period_number - b.period_number)
-        .map((r) => ({
-          id: r.id,
-          day: r.day_of_week,
-          periodNumber: r.period_number,
-          timeRange: r.time_slot || `${r.start_time} - ${r.end_time}`,
-          startTime: r.start_time,
-          endTime: r.end_time,
-          subject: r.subject,
-          classTitle: r.class_name || `${r.grade}-${r.section}`,
-          room: r.room_number || '—',
-          isBreak: Boolean(r.is_break),
-          status: r.status || 'published',
-        }));
+        .sort((a, b) => a.period_number - b.period_number);
+
+      if (periodSlots.length > 0) {
+        const sortedBells = [...periodSlots].sort((a, b) => a.slot_order - b.slot_order);
+        const byPeriod = new Map(dayRows.map((r) => [r.period_number, r]));
+        const matchedPeriods = new Set<number>();
+        const merged: FacultyTimetableSlot[] = sortedBells.map((ps) => {
+          if (ps.is_break) {
+            return {
+              id: `break-${selectedDay}-${ps.id}`,
+              day: selectedDay,
+              periodNumber: ps.slot_order,
+              timeRange: `${ps.start_time} - ${ps.end_time}`,
+              startTime: ps.start_time,
+              endTime: ps.end_time,
+              subject: ps.break_name || ps.label || 'Break',
+              classTitle: 'Campus Break',
+              room: '—',
+              isBreak: true,
+              status: 'break',
+            };
+          }
+          const assigned = byPeriod.get(ps.slot_order);
+          if (assigned) {
+            matchedPeriods.add(ps.slot_order);
+            return {
+              id: assigned.id,
+              day: assigned.day_of_week,
+              periodNumber: assigned.period_number,
+              timeRange: assigned.time_slot || `${assigned.start_time} - ${assigned.end_time}`,
+              startTime: assigned.start_time,
+              endTime: assigned.end_time,
+              subject: assigned.subject,
+              classTitle: assigned.class_name || `${assigned.grade}-${assigned.section}`,
+              room: assigned.room_number || '—',
+              isBreak: Boolean(assigned.is_break),
+              status: assigned.status || 'published',
+            };
+          }
+          return {
+            id: `free-${selectedDay}-${ps.id}`,
+            day: selectedDay,
+            periodNumber: ps.slot_order,
+            timeRange: `${ps.start_time} - ${ps.end_time}`,
+            startTime: ps.start_time,
+            endTime: ps.end_time,
+            subject: 'Free Period',
+            classTitle: ps.label || `Period ${ps.slot_order}`,
+            room: '—',
+            isFreePeriod: true,
+            status: 'free',
+          };
+        });
+
+        for (const extra of dayRows) {
+          if (!matchedPeriods.has(extra.period_number)) {
+            merged.push({
+              id: extra.id,
+              day: extra.day_of_week,
+              periodNumber: extra.period_number,
+              timeRange: extra.time_slot || `${extra.start_time} - ${extra.end_time}`,
+              startTime: extra.start_time,
+              endTime: extra.end_time,
+              subject: extra.subject,
+              classTitle: extra.class_name || `${extra.grade}-${extra.section}`,
+              room: extra.room_number || '—',
+              isBreak: Boolean(extra.is_break),
+              status: extra.status || 'published',
+            });
+          }
+        }
+        return merged.sort((a, b) => a.periodNumber - b.periodNumber);
+      }
+
+      return dayRows.map((r) => ({
+        id: r.id,
+        day: r.day_of_week,
+        periodNumber: r.period_number,
+        timeRange: r.time_slot || `${r.start_time} - ${r.end_time}`,
+        startTime: r.start_time,
+        endTime: r.end_time,
+        subject: r.subject,
+        classTitle: r.class_name || `${r.grade}-${r.section}`,
+        room: r.room_number || '—',
+        isBreak: Boolean(r.is_break),
+        status: r.status || 'published',
+      }));
     }
     return facultyTimetableQuery.data?.daySchedule ?? [];
-  }, [facultyBundleQuery.data?.timetable, facultyTimetableQuery.data?.daySchedule, selectedDay]);
+  }, [
+    facultyBundleQuery.data?.period_slots,
+    facultyBundleQuery.data?.timetable,
+    facultyTimetableQuery.data?.daySchedule,
+    selectedDay,
+  ]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -190,47 +269,81 @@ export default function TeacherTimetableScreen() {
           </View>
         ) : facultySlots.length > 0 ? (
           <View style={styles.slotsList}>
-            {facultySlots.map((slot, idx) => (
-              <TouchableOpacity
-                key={slot.id || `${slot.subject}-${slot.periodNumber}-${idx}`}
-                style={styles.slotCard}
-                activeOpacity={0.75}
-                onPress={() => setSelectedSlot(slot)}
-              >
-                <View style={styles.slotTimeRow}>
-                  <View style={styles.timeTag}>
-                    <Clock size={13} color="#059669" strokeWidth={2.2} />
-                    <Text style={styles.timeTagText}>
-                      {slot.timeRange ||
-                        (slot.startTime && slot.endTime
-                          ? `${slot.startTime} - ${slot.endTime}`
-                          : `Period ${slot.periodNumber}`)}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View style={styles.roomTag}>
-                      <MapPin size={12} color="#64748B" />
-                      <Text style={styles.roomTagText}>
-                        {slot.room || '—'}
+            {facultySlots.map((slot, idx) => {
+              const isMuted = Boolean(slot.isBreak || slot.isFreePeriod);
+              return (
+                <TouchableOpacity
+                  key={slot.id || `${slot.subject}-${slot.periodNumber}-${idx}`}
+                  style={[
+                    styles.slotCard,
+                    slot.isBreak && styles.slotBreakCard,
+                    slot.isFreePeriod && styles.slotFreeCard,
+                  ]}
+                  activeOpacity={isMuted ? 1 : 0.75}
+                  disabled={isMuted}
+                  onPress={() => setSelectedSlot(slot)}
+                >
+                  <View style={styles.slotTimeRow}>
+                    <View
+                      style={[
+                        styles.timeTag,
+                        slot.isBreak && styles.timeBreakTag,
+                        slot.isFreePeriod && styles.timeFreeTag,
+                      ]}
+                    >
+                      <Clock
+                        size={13}
+                        color={slot.isBreak ? '#B45309' : slot.isFreePeriod ? '#64748B' : '#059669'}
+                        strokeWidth={2.2}
+                      />
+                      <Text
+                        style={[
+                          styles.timeTagText,
+                          slot.isBreak && styles.timeBreakTagText,
+                          slot.isFreePeriod && styles.timeFreeTagText,
+                        ]}
+                      >
+                        {slot.timeRange ||
+                          (slot.startTime && slot.endTime
+                            ? `${slot.startTime} - ${slot.endTime}`
+                            : `Period ${slot.periodNumber}`)}
                       </Text>
                     </View>
-                    <ChevronRight size={14} color="#94A3B8" />
+                    {!isMuted && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={styles.roomTag}>
+                          <MapPin size={12} color="#64748B" />
+                          <Text style={styles.roomTagText}>{slot.room || '—'}</Text>
+                        </View>
+                        <ChevronRight size={14} color="#94A3B8" />
+                      </View>
+                    )}
                   </View>
-                </View>
 
-                <View style={styles.slotBody}>
-                  <View style={styles.subjectIconBox}>
-                    <BookOpen size={20} color="#059669" strokeWidth={2.2} />
+                  <View style={styles.slotBody}>
+                    <View
+                      style={[
+                        styles.subjectIconBox,
+                        slot.isBreak && styles.subjectBreakIconBox,
+                        slot.isFreePeriod && styles.subjectFreeIconBox,
+                      ]}
+                    >
+                      <BookOpen
+                        size={20}
+                        color={slot.isBreak ? '#B45309' : slot.isFreePeriod ? '#64748B' : '#059669'}
+                        strokeWidth={2.2}
+                      />
+                    </View>
+                    <View style={styles.subjectInfoCol}>
+                      <Text style={[styles.subjectTitle, isMuted && styles.mutedSlotTitle]}>
+                        {slot.subject}
+                      </Text>
+                      <Text style={styles.subjectClassMeta}>{slot.classTitle || '—'}</Text>
+                    </View>
                   </View>
-                  <View style={styles.subjectInfoCol}>
-                    <Text style={styles.subjectTitle}>{slot.subject}</Text>
-                    <Text style={styles.subjectClassMeta}>
-                      {slot.classTitle || '—'}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         ) : (
           <View style={styles.emptyContainer}>
@@ -737,5 +850,35 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  slotBreakCard: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  slotFreeCard: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+  },
+  timeBreakTag: {
+    backgroundColor: '#FEF3C7',
+  },
+  timeBreakTagText: {
+    color: '#B45309',
+  },
+  timeFreeTag: {
+    backgroundColor: '#E2E8F0',
+  },
+  timeFreeTagText: {
+    color: '#475569',
+  },
+  subjectBreakIconBox: {
+    backgroundColor: '#FEF3C7',
+  },
+  subjectFreeIconBox: {
+    backgroundColor: '#F1F5F9',
+  },
+  mutedSlotTitle: {
+    color: '#475569',
+    fontWeight: '700',
   },
 });

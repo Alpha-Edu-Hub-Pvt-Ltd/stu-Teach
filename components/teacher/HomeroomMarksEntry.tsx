@@ -15,6 +15,7 @@ import {
   Calendar,
   CloudUpload,
   GraduationCap,
+  Lock,
   ShieldCheck,
   Users,
 } from 'lucide-react-native';
@@ -23,6 +24,7 @@ import {
   computeGradeFromPercentage,
   ExamMarkRecord,
   parseClassGradeSection,
+  resolveExamGradingScale,
   supabaseDataService,
 } from '../../services/supabase';
 import { TeacherDashboardResponse } from '../../types/api';
@@ -108,6 +110,23 @@ export function HomeroomMarksEntry({
     () => exams.find((ex) => ex.id === activeExamId) ?? null,
     [exams, activeExamId]
   );
+
+  const gradingScalesQuery = useQuery({
+    queryKey: ['grading-scales', resolvedInstitutionId],
+    queryFn: () => supabaseDataService.getGradingScales(resolvedInstitutionId),
+    enabled: Boolean(resolvedInstitutionId && hasHomeroom),
+  });
+
+  const activeGradingScale = useMemo(
+    () =>
+      resolveExamGradingScale(
+        gradingScalesQuery.data,
+        activeExam?.grading_scale_name
+      ),
+    [gradingScalesQuery.data, activeExam?.grading_scale_name]
+  );
+
+  const isExamLocked = Boolean(activeExam?.is_locked);
 
   const studentsQuery = useQuery({
     queryKey: [
@@ -275,6 +294,13 @@ export function HomeroomMarksEntry({
 
   const handleSaveMarks = (targetStatus: 'draft' | 'published') => {
     if (!activeExamId || !selectedSubject || !resolvedInstitutionId) return;
+    if (isExamLocked) {
+      Alert.alert(
+        'Results Locked',
+        'Administration has locked this examination. Marks cannot be modified.'
+      );
+      return;
+    }
 
     const maxMarks = selectedSubject.maxMarks || 100;
     const passingMarks = selectedSubject.passingMarks || 33;
@@ -330,7 +356,7 @@ export function HomeroomMarksEntry({
       }
 
       const pct = maxMarks > 0 ? Math.round((numeric / maxMarks) * 1000) / 10 : 0;
-      const gradeInfo = computeGradeFromPercentage(pct);
+      const gradeInfo = computeGradeFromPercentage(pct, activeGradingScale);
 
       entries.push({
         institution_id: resolvedInstitutionId,
@@ -585,6 +611,15 @@ export function HomeroomMarksEntry({
                 </Text>
               </View>
 
+              {isExamLocked && (
+                <View style={styles.lockedBanner}>
+                  <Lock size={15} color="#B45309" />
+                  <Text style={styles.lockedBannerText}>
+                    Results Locked by Admin — View Only
+                  </Text>
+                </View>
+              )}
+
               {studentsQuery.isLoading || classMarksQuery.isLoading ? (
                 <ActivityIndicator color="#059669" style={{ marginVertical: 20 }} />
               ) : students.length === 0 ? (
@@ -612,7 +647,9 @@ export function HomeroomMarksEntry({
                         ) / 10
                       : null;
                     const gradeInfo =
-                      pct !== null ? computeGradeFromPercentage(pct) : null;
+                      pct !== null
+                        ? computeGradeFromPercentage(pct, activeGradingScale)
+                        : null;
                     const existingRow = existingMarks.find(
                       (m) =>
                         m.student_id === student.id &&
@@ -642,6 +679,7 @@ export function HomeroomMarksEntry({
                           </View>
 
                           <Pressable
+                            disabled={isExamLocked}
                             onPress={() =>
                               updateDraft(student.id, {
                                 isAbsent: !draft.isAbsent,
@@ -651,6 +689,7 @@ export function HomeroomMarksEntry({
                             style={[
                               styles.absentBtn,
                               draft.isAbsent && styles.absentBtnActive,
+                              isExamLocked && styles.disabledControl,
                             ]}
                           >
                             <Text
@@ -674,7 +713,7 @@ export function HomeroomMarksEntry({
                                   isAbsent: false,
                                 })
                               }
-                              editable={!draft.isAbsent}
+                              editable={!isExamLocked && !draft.isAbsent}
                               keyboardType="decimal-pad"
                               placeholder={`0 - ${selectedSubject.maxMarks}`}
                               placeholderTextColor="#94A3B8"
@@ -715,6 +754,7 @@ export function HomeroomMarksEntry({
 
                         <TextInput
                           value={draft.remarks}
+                          editable={!isExamLocked}
                           onChangeText={(txt) =>
                             updateDraft(student.id, { remarks: txt })
                           }
@@ -728,16 +768,16 @@ export function HomeroomMarksEntry({
 
                   <View style={styles.actionFooter}>
                     <Pressable
-                      disabled={upsertMutation.isPending}
+                      disabled={upsertMutation.isPending || isExamLocked}
                       onPress={() => handleSaveMarks('draft')}
-                      style={styles.draftBtn}
+                      style={[styles.draftBtn, isExamLocked && styles.disabledControl]}
                     >
                       <Text style={styles.draftBtnText}>Save Draft</Text>
                     </Pressable>
                     <Pressable
-                      disabled={upsertMutation.isPending}
+                      disabled={upsertMutation.isPending || isExamLocked}
                       onPress={() => handleSaveMarks('published')}
-                      style={styles.publishBtn}
+                      style={[styles.publishBtn, isExamLocked && styles.disabledControl]}
                     >
                       {upsertMutation.isPending ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
@@ -1061,4 +1101,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   publishBtnText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
+  lockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  lockedBannerText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#B45309',
+    flex: 1,
+  },
+  disabledControl: {
+    opacity: 0.45,
+  },
 });

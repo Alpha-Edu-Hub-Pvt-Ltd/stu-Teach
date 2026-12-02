@@ -133,6 +133,26 @@ export interface ExamRecord {
   is_locked?: boolean;
 }
 
+export interface GradingScaleBand {
+  grade?: string;
+  label?: string;
+  min?: number;
+  max?: number;
+  min_percentage?: number;
+  max_percentage?: number;
+  gradePoint?: number;
+  grade_point?: number;
+}
+
+export interface GradingScaleRecord {
+  id: string;
+  institution_id: string;
+  scale_name: string;
+  is_default?: boolean;
+  pass_percentage?: number;
+  grades: GradingScaleBand[];
+}
+
 export interface ExamPaperRecord {
   id: string;
   institution_id: string;
@@ -410,6 +430,7 @@ export interface StudentCompleteBundle {
     seating: ExamSeatingRecord[];
     published_marks: ExamMarkRecord[];
   };
+  grading_scales?: GradingScaleRecord[];
   leaves: LeaveApplicationRecord[];
   notices: NoticeRecord[];
 }
@@ -436,6 +457,7 @@ export interface FacultyCompleteBundle {
   payslips: SalarySlipDbRecord[];
   exam_duties: ExamDutyRecord[];
   assignments: any[];
+  grading_scales?: GradingScaleRecord[];
   leaves: LeaveApplicationRecord[];
   homeroom_pending_leaves: LeaveApplicationRecord[];
   notices: NoticeRecord[];
@@ -475,10 +497,51 @@ export function parseClassGradeSection(raw?: string | null): {
   return { classGrade: cleaned, section: '' };
 }
 
-export function computeGradeFromPercentage(pct: number): {
+export function resolveExamGradingScale(
+  scales?: GradingScaleRecord[] | null,
+  scaleName?: string | null
+): GradingScaleRecord | null {
+  if (!scales || scales.length === 0) return null;
+  const target = (scaleName || '').trim().toLowerCase();
+  if (target) {
+    const exact = scales.find((s) => (s.scale_name || '').trim().toLowerCase() === target);
+    if (exact) return exact;
+  }
+  return scales.find((s) => Boolean(s.is_default)) ?? scales[0] ?? null;
+}
+
+export function computeGradeFromPercentage(
+  pct: number,
+  scale?: GradingScaleRecord | null
+): {
   grade: string;
   gradePoint: number;
 } {
+  const bands = Array.isArray(scale?.grades) ? scale.grades : [];
+  if (bands.length > 0) {
+    const sorted = [...bands]
+      .map((b) => ({
+        grade: (b.grade || b.label || '').trim(),
+        min: Number(b.min_percentage ?? b.min ?? 0),
+        max: b.max_percentage ?? b.max,
+        gp: Number(b.grade_point ?? b.gradePoint ?? 0),
+      }))
+      .filter((b) => Boolean(b.grade))
+      .sort((a, b) => b.min - a.min);
+
+    for (const band of sorted) {
+      const withinUpper =
+        band.max === undefined || band.max === null || pct <= Number(band.max);
+      if (pct >= band.min && withinUpper) {
+        return { grade: band.grade, gradePoint: band.gp };
+      }
+    }
+    const lowest = sorted[sorted.length - 1];
+    if (lowest && pct < lowest.min) {
+      return { grade: 'F', gradePoint: 0 };
+    }
+  }
+
   if (pct >= 91) return { grade: 'A+', gradePoint: 10 };
   if (pct >= 81) return { grade: 'A', gradePoint: 9 };
   if (pct >= 71) return { grade: 'B+', gradePoint: 8 };
@@ -813,6 +876,92 @@ export const supabaseDataService = {
       }
     );
     return records[0];
+  },
+
+  /**
+   * Fetch leave applications for a staff member from institutional_leave_applications.
+   */
+  async getTeacherLeaves(
+    staffCode: string,
+    institutionId?: string,
+    staffId?: string
+  ): Promise<LeaveApplicationRecord[]> {
+    try {
+      const filters: string[] = ['applicant_type=eq.TEACHER', 'order=start_date.desc'];
+      if (institutionId) {
+        filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+      }
+      if (staffId) {
+        filters.push(`applicant_id=eq.${encodeURIComponent(staffId)}`);
+      } else {
+        filters.push(`applicant_code=eq.${encodeURIComponent(staffCode)}`);
+      }
+      return await supabaseFetch<LeaveApplicationRecord[]>(
+        `institutional_leave_applications?${filters.join('&')}`
+      );
+    } catch (err) {
+      console.warn('Error fetching teacher leaves from Supabase:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Submit a new teacher leave application directly to Supabase.
+   */
+  async applyTeacherLeave(payload: {
+    institution_id?: string;
+    applicant_id?: string;
+    applicant_code: string;
+    applicant_name: string;
+    leave_type: string;
+    start_date: string;
+    end_date: string;
+    days_count: number;
+    reason: string;
+  }): Promise<LeaveApplicationRecord> {
+    const records = await supabaseFetch<LeaveApplicationRecord[]>(
+      'institutional_leave_applications',
+      {
+        method: 'POST',
+        body: {
+          institution_id: payload.institution_id ?? null,
+          applicant_id: payload.applicant_id ?? null,
+          applicant_type: 'TEACHER',
+          applicant_code: payload.applicant_code,
+          applicant_name: payload.applicant_name,
+          leave_type: payload.leave_type,
+          start_date: payload.start_date,
+          end_date: payload.end_date,
+          days_count: payload.days_count,
+          reason: payload.reason,
+          status: 'PENDING',
+        },
+      }
+    );
+    return records[0];
+  },
+
+  /**
+   * Approve or reject a student leave application by its homeroom teacher.
+   */
+  async reviewLeaveApplication(params: {
+    leaveId: string;
+    status: 'APPROVED' | 'REJECTED';
+    reviewedBy: string;
+    remarks?: string;
+  }): Promise<LeaveApplicationRecord | null> {
+    const rows = await supabaseFetch<LeaveApplicationRecord[]>(
+      `institutional_leave_applications?id=eq.${encodeURIComponent(params.leaveId)}`,
+      {
+        method: 'PATCH',
+        body: {
+          status: params.status,
+          reviewed_by: params.reviewedBy,
+          remarks: params.remarks?.trim() || null,
+        },
+      }
+    );
+    return rows?.[0] ?? null;
   },
 
   /**
@@ -1186,6 +1335,21 @@ export const supabaseDataService = {
   },
 
   /**
+   * Fetch all grading scales configured for the institution.
+   */
+  async getGradingScales(institutionId?: string): Promise<GradingScaleRecord[]> {
+    if (!institutionId) return [];
+    try {
+      return await supabaseFetch<GradingScaleRecord[]>(
+        `institutional_grading_scales?institution_id=eq.${encodeURIComponent(institutionId)}&order=is_default.desc,scale_name.asc`
+      );
+    } catch (err) {
+      console.warn('Error fetching grading scales:', err);
+      return [];
+    }
+  },
+
+  /**
    * Fetch all examinations configured for the institution.
    */
   async getExaminations(institutionId?: string): Promise<ExamRecord[]> {
@@ -1328,6 +1492,16 @@ export const supabaseDataService = {
    */
   async upsertExamMarks(entries: ExamMarkRecord[]): Promise<ExamMarkRecord[]> {
     if (!entries.length) return [];
+
+    // Guard against editing locked examinations
+    const examId = entries[0].exam_id;
+    const examRows = await supabaseFetch<Array<{ id: string; is_locked?: boolean }>>(
+      `institutional_examinations?id=eq.${encodeURIComponent(examId)}&select=id,is_locked`
+    ).catch(() => []);
+    if (examRows[0]?.is_locked) {
+      throw new Error('Results are locked by administration for this examination.');
+    }
+
     const now = new Date().toISOString();
     const payload = entries.map((e) => ({
       institution_id: e.institution_id,
@@ -1354,7 +1528,7 @@ export const supabaseDataService = {
       updated_at: now,
     }));
 
-    return supabaseFetch<ExamMarkRecord[]>(
+    const saved = await supabaseFetch<ExamMarkRecord[]>(
       `institutional_exam_marks?on_conflict=institution_id,exam_id,student_id,subject`,
       {
         method: 'POST',
@@ -1364,6 +1538,21 @@ export const supabaseDataService = {
         body: payload,
       }
     );
+
+    const hasPublished = entries.some((e) => e.status === 'published');
+    await supabaseFetch('institutional_result_audits', {
+      method: 'POST',
+      body: {
+        institution_id: entries[0].institution_id,
+        exam_id: examId,
+        action: hasPublished ? 'MARKS_PUBLISHED' : 'MARKS_DRAFT_SAVED',
+        actor_name: entries[0].evaluator_name || 'Faculty Member',
+        actor_role: 'Homeroom Faculty',
+        details: `${entries.length} marks (${entries[0].subject} · ${entries[0].class_grade}-${entries[0].section})`,
+      },
+    }).catch((err) => console.warn('Failed to log result audit:', err));
+
+    return saved;
   },
 
   /**
@@ -1376,7 +1565,7 @@ export const supabaseDataService = {
     classGrade: string;
     section: string;
   }): Promise<StudentExaminationBundle> {
-    const [studentMarks, exams, classPapers, attendanceRows] = await Promise.all([
+    const [studentMarks, exams, classPapers, attendanceRows, gradingScales] = await Promise.all([
       supabaseFetch<ExamMarkRecord[]>(
         `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&status=eq.published&order=updated_at.desc`
       ),
@@ -1389,6 +1578,7 @@ export const supabaseDataService = {
       supabaseFetch<AttendanceRecord[]>(
         `institutional_attendance_records?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_code=eq.${encodeURIComponent(params.studentCode)}&select=status`
       ).catch(() => [] as AttendanceRecord[]),
+      this.getGradingScales(params.institutionId),
     ]);
 
     const examMap = new Map<string, ExamRecord>();
@@ -1464,6 +1654,7 @@ export const supabaseDataService = {
     const reports: StudentExamReportCard[] = examIdsWithMarks.map((examId) => {
       const rows = marksByExam.get(examId) ?? [];
       const exam = examMap.get(examId);
+      const gradingScale = resolveExamGradingScale(gradingScales, exam?.grading_scale_name);
 
       let totalObtained = 0;
       let totalMax = 0;
@@ -1480,7 +1671,7 @@ export const supabaseDataService = {
               : max > 0
                 ? Math.round((obtained / max) * 1000) / 10
                 : 0;
-          const computed = computeGradeFromPercentage(pct);
+          const computed = computeGradeFromPercentage(pct, gradingScale);
           const isPass = r.is_absent ? false : obtained >= passing && Boolean(r.is_pass);
 
           totalObtained += obtained;
@@ -1508,7 +1699,7 @@ export const supabaseDataService = {
 
       const overallPercentage =
         totalMax > 0 ? Math.round((totalObtained / totalMax) * 1000) / 10 : 0;
-      const overallGradeInfo = computeGradeFromPercentage(overallPercentage);
+      const overallGradeInfo = computeGradeFromPercentage(overallPercentage, gradingScale);
       const rankInfo = classRanksByExam.get(examId) ?? {
         rank: null,
         totalStudents: 1,

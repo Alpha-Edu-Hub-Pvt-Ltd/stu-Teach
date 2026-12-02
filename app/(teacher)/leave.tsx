@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,8 +27,10 @@ import {
   Plus,
   Send,
   X,
+  XCircle,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 export default function TeacherLeaveScreen() {
@@ -59,11 +61,90 @@ export default function TeacherLeaveScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const sbTeacherLeavesQuery = useQuery({
+    queryKey: ['teacher-sb-leaves', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getTeacherLeaves('', user?.tenantId, user?.userId),
+    enabled: Boolean(user?.userId),
+  });
+
   const leaveData = leaveQuery.data;
   const leaveBalance = leaveData?.leave_balance ?? dashboardQuery.data?.teacher?.leave_balance;
+  const resolvedInstitutionId =
+    facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || '';
+  const teacherFullName =
+    facultyBundleQuery.data?.teacher?.full_name ||
+    dashboardQuery.data?.teacher?.full_name ||
+    `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+    'Faculty';
+  const teacherCode =
+    facultyBundleQuery.data?.teacher?.staff_code ||
+    dashboardQuery.data?.teacher?.staff_code ||
+    user?.userId ||
+    '';
+
+  const homeroomPendingLeaves = useMemo(
+    () => facultyBundleQuery.data?.homeroom_pending_leaves ?? [],
+    [facultyBundleQuery.data?.homeroom_pending_leaves]
+  );
+
+  const teacherApplications = useMemo(() => {
+    const sbRows =
+      (sbTeacherLeavesQuery.data?.length
+        ? sbTeacherLeavesQuery.data
+        : facultyBundleQuery.data?.leaves) ?? [];
+    if (sbRows.length > 0) {
+      return sbRows.map((row) => ({
+        id: row.id,
+        leave_type: row.leave_type,
+        start_date: row.start_date,
+        end_date: row.end_date,
+        days_count: row.days_count,
+        reason: row.reason,
+        status: row.status,
+        applied_at: row.applied_at,
+        reviewed_by: row.reviewed_by,
+        remarks: row.remarks,
+      }));
+    }
+    return leaveData?.applications ?? [];
+  }, [
+    facultyBundleQuery.data?.leaves,
+    leaveData?.applications,
+    sbTeacherLeavesQuery.data,
+  ]);
 
   const applyLeaveMutation = useMutation({
-    mutationFn: teacherService.applyLeave,
+    mutationFn: async (payload: {
+      staff_id: string;
+      leave_type: string;
+      start_date: string;
+      end_date: string;
+      days_count: number;
+      reason: string;
+    }) => {
+      if (resolvedInstitutionId) {
+        return supabaseDataService.applyTeacherLeave({
+          institution_id: resolvedInstitutionId,
+          applicant_id: user?.userId,
+          applicant_code: teacherCode,
+          applicant_name: teacherFullName,
+          leave_type: payload.leave_type,
+          start_date: payload.start_date,
+          end_date: payload.end_date,
+          days_count: payload.days_count,
+          reason: payload.reason,
+        });
+      }
+      return teacherService.applyLeave(payload);
+    },
     onSuccess: () => {
       Alert.alert(
         'Leave Application Submitted',
@@ -76,12 +157,39 @@ export default function TeacherLeaveScreen() {
       setEndDate('');
       setDutyHandover('');
       void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
     },
-    onError: () => {
-      Alert.alert('Request Logged', 'Leave request recorded.');
-      setIsApplyModalOpen(false);
-      setApplyStep(1);
+    onError: (err: unknown) => {
+      Alert.alert(
+        'Submission Error',
+        err instanceof Error ? err.message : 'Unable to submit leave request.'
+      );
+    },
+  });
+
+  const reviewStudentLeaveMutation = useMutation({
+    mutationFn: (params: { leaveId: string; status: 'APPROVED' | 'REJECTED' }) =>
+      supabaseDataService.reviewLeaveApplication({
+        leaveId: params.leaveId,
+        status: params.status,
+        reviewedBy: teacherFullName,
+      }),
+    onSuccess: (_res, variables) => {
+      Alert.alert(
+        variables.status === 'APPROVED' ? 'Leave Approved' : 'Leave Rejected',
+        `Student leave application has been ${variables.status.toLowerCase()}.`
+      );
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-leaves'] });
+    },
+    onError: (err: unknown) => {
+      Alert.alert(
+        'Action Failed',
+        err instanceof Error ? err.message : 'Could not update leave status.'
+      );
     },
   });
 
@@ -168,8 +276,16 @@ export default function TeacherLeaveScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={leaveQuery.isRefetching}
-            onRefresh={() => void leaveQuery.refetch()}
+            refreshing={
+              leaveQuery.isRefetching ||
+              facultyBundleQuery.isRefetching ||
+              sbTeacherLeavesQuery.isRefetching
+            }
+            onRefresh={() => {
+              void leaveQuery.refetch();
+              void facultyBundleQuery.refetch();
+              void sbTeacherLeavesQuery.refetch();
+            }}
           />
         }
       >
@@ -229,58 +345,151 @@ export default function TeacherLeaveScreen() {
           </View>
         </View>
 
+        {/* Homeroom Student Leave Approvals */}
+        {(Boolean(facultyBundleQuery.data?.homeroom) || homeroomPendingLeaves.length > 0) && (
+          <View style={styles.approvalsSection}>
+            <View style={styles.sectionHeaderInline}>
+              <Text style={styles.sectionTitle}>Student Leave Approvals</Text>
+              {homeroomPendingLeaves.length > 0 && (
+                <View style={styles.pendingCountBadge}>
+                  <Text style={styles.pendingCountText}>
+                    {homeroomPendingLeaves.length} Pending
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {homeroomPendingLeaves.length > 0 ? (
+              <View style={styles.appsList}>
+                {homeroomPendingLeaves.map((sl) => (
+                  <View key={sl.id} style={styles.approvalCard}>
+                    <View style={styles.approvalHeaderRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.approvalStudentName}>
+                          {sl.applicant_name || 'Student'}
+                        </Text>
+                        <Text style={styles.approvalMeta}>
+                          {sl.applicant_code || '—'} • {sl.leave_type}
+                        </Text>
+                      </View>
+                      <View style={styles.appBadge}>
+                        <Text style={styles.appBadgeText}>
+                          {sl.days_count} Day{sl.days_count === 1 ? '' : 's'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.appDates}>
+                      {sl.start_date} to {sl.end_date}
+                    </Text>
+                    {Boolean(sl.reason) && (
+                      <Text style={styles.appReason} numberOfLines={2}>
+                        {sl.reason}
+                      </Text>
+                    )}
+
+                    <View style={styles.approvalActionsRow}>
+                      <Pressable
+                        disabled={reviewStudentLeaveMutation.isPending}
+                        onPress={() =>
+                          reviewStudentLeaveMutation.mutate({
+                            leaveId: sl.id,
+                            status: 'REJECTED',
+                          })
+                        }
+                        style={styles.rejectBtn}
+                      >
+                        <XCircle size={14} color="#DC2626" />
+                        <Text style={styles.rejectBtnText}>Reject</Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={reviewStudentLeaveMutation.isPending}
+                        onPress={() =>
+                          reviewStudentLeaveMutation.mutate({
+                            leaveId: sl.id,
+                            status: 'APPROVED',
+                          })
+                        }
+                        style={styles.approveBtn}
+                      >
+                        <CheckCircle2 size={14} color="#FFFFFF" />
+                        <Text style={styles.approveBtnText}>Approve</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={styles.compactEmptyCard}>
+                <CheckCircle2 size={16} color="#059669" />
+                <Text style={styles.compactEmptyText}>
+                  No pending student leave requests for your homeroom.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
         {/* Recent Applications */}
         <Text style={styles.sectionTitle}>Leave Applications</Text>
-        {leaveData?.applications && leaveData.applications.length > 0 ? (
+        {teacherApplications.length > 0 ? (
           <View style={styles.appsList}>
-            {leaveData.applications.map((app, idx) => (
-              <TouchableOpacity
-                key={app.id || idx}
-                style={styles.appCard}
-                activeOpacity={0.75}
-                onPress={() => setSelectedApplication(app)}
-              >
-                <View style={styles.appCardTop}>
-                  <View style={styles.appBadge}>
-                    <Text style={styles.appBadgeText}>{app.leave_type.toUpperCase()}</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View
-                      style={[
-                        styles.statusPill,
-                        app.status === 'Approved'
-                          ? styles.statusApproved
-                          : app.status === 'Rejected'
-                            ? styles.statusRejected
-                            : styles.statusPending,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.statusPillText,
-                          app.status === 'Approved'
-                            ? styles.statusTextApproved
-                            : app.status === 'Rejected'
-                              ? styles.statusTextRejected
-                              : styles.statusTextPending,
-                        ]}
-                      >
-                        {app.status}
+            {teacherApplications.map((app, idx) => {
+              const normalizedStatus = String(app.status || 'PENDING').toUpperCase();
+              const isApproved = normalizedStatus === 'APPROVED';
+              const isRejected = normalizedStatus === 'REJECTED';
+              return (
+                <TouchableOpacity
+                  key={app.id || idx}
+                  style={styles.appCard}
+                  activeOpacity={0.75}
+                  onPress={() => setSelectedApplication(app)}
+                >
+                  <View style={styles.appCardTop}>
+                    <View style={styles.appBadge}>
+                      <Text style={styles.appBadgeText}>
+                        {String(app.leave_type || 'LEAVE').toUpperCase()}
                       </Text>
                     </View>
-                    <ChevronRight size={14} color="#94A3B8" />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View
+                        style={[
+                          styles.statusPill,
+                          isApproved
+                            ? styles.statusApproved
+                            : isRejected
+                              ? styles.statusRejected
+                              : styles.statusPending,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusPillText,
+                            isApproved
+                              ? styles.statusTextApproved
+                              : isRejected
+                                ? styles.statusTextRejected
+                                : styles.statusTextPending,
+                          ]}
+                        >
+                          {app.status}
+                        </Text>
+                      </View>
+                      <ChevronRight size={14} color="#94A3B8" />
+                    </View>
                   </View>
-                </View>
-                <Text style={styles.appDates}>
-                  {app.start_date} to {app.end_date} • {app.days_count} day{app.days_count === 1 ? '' : 's'}
-                </Text>
-                {Boolean(app.reason) && (
-                  <Text style={styles.appReason} numberOfLines={2}>
-                    {app.reason}
+                  <Text style={styles.appDates}>
+                    {app.start_date} to {app.end_date} • {app.days_count} day
+                    {app.days_count === 1 ? '' : 's'}
                   </Text>
-                )}
-              </TouchableOpacity>
-            ))}
+                  {Boolean(app.reason) && (
+                    <Text style={styles.appReason} numberOfLines={2}>
+                      {app.reason}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         ) : (
           <View style={styles.emptyCardBox}>
@@ -1117,5 +1326,102 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  approvalsSection: {
+    gap: 10,
+    marginBottom: 8,
+  },
+  sectionHeaderInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pendingCountBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  pendingCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  approvalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  approvalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  approvalStudentName: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  approvalMeta: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  approvalActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  rejectBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  rejectBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  approveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: '#059669',
+  },
+  approveBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  compactEmptyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  compactEmptyText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#065F46',
+    flex: 1,
   },
 });

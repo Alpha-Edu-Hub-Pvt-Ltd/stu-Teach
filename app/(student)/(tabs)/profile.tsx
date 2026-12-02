@@ -378,6 +378,25 @@ export default function StudentProfileScreen() {
                       isLast
                     />
                   </View>
+
+                  {Boolean(studentBundle?.enrollments?.length) && (
+                    <>
+                      <Text style={[styles.sectionHeader, { marginTop: 14 }]}>
+                        Enrollment History
+                      </Text>
+                      <View style={styles.infoTable}>
+                        {studentBundle!.enrollments!.map((enr, index) => (
+                          <InfoRow
+                            key={enr.id || `${enr.academic_year}-${index}`}
+                            icon={<GraduationCap size={15} color="#0066FF" />}
+                            label={`AY ${enr.academic_year || '—'}`}
+                            value={`${enr.class_label || `${enr.class_grade || ''}-${enr.section || ''}`} • ${enr.status}`}
+                            isLast={index === studentBundle!.enrollments!.length - 1}
+                          />
+                        ))}
+                      </View>
+                    </>
+                  )}
                 </View>
               )}
             </View>

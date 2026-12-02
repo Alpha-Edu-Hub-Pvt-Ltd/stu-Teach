@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -27,6 +28,7 @@ import {
   Clock,
   FileCheck2,
   FileText,
+  FolderOpen,
   GraduationCap,
   PenTool,
   Send,
@@ -46,7 +48,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
-type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS';
+type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
 
 export default function StudentAcademicScreen() {
   const router = useRouter();
@@ -55,7 +57,11 @@ export default function StudentAcademicScreen() {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<AcademicTab>(
-    params.tab === 'assignments' ? 'ASSIGNMENTS' : 'TIMETABLE'
+    params.tab === 'assignments'
+      ? 'ASSIGNMENTS'
+      : params.tab === 'materials'
+        ? 'MATERIALS'
+        : 'TIMETABLE'
   );
 
   // Timetable State
@@ -134,8 +140,15 @@ export default function StudentAcademicScreen() {
 
   const schedule = useMemo(() => {
     const dbRows = studentBundleQuery.data?.timetable ?? [];
+    const periodSlots = studentBundleQuery.data?.period_slots ?? [];
     if (dbRows.length > 0) {
-      const grouped: Record<string, Record<string, { period: number; time: string; subject: string; teacher: string; room: string }[]>> = {};
+      const grouped: Record<
+        string,
+        Record<
+          string,
+          (TimetableSlot & { isBreak?: boolean })[]
+        >
+      > = {};
       for (const row of dbRows) {
         const clsKey = row.class_name || `${row.grade} - Section ${row.section}`;
         if (!grouped[clsKey]) grouped[clsKey] = {};
@@ -146,13 +159,48 @@ export default function StudentAcademicScreen() {
           subject: row.subject,
           teacher: row.teacher_name || 'Faculty',
           room: row.room_number || '—',
+          isBreak: Boolean(row.is_break),
         });
+      }
+
+      const breakSlots = periodSlots.filter((ps) => ps.is_break);
+      if (breakSlots.length > 0) {
+        for (const clsDays of Object.values(grouped)) {
+          for (const slots of Object.values(clsDays)) {
+            for (const bs of breakSlots) {
+              const alreadyExists = slots.some(
+                (s) => s.isBreak && s.period === bs.slot_order
+              );
+              if (!alreadyExists) {
+                slots.push({
+                  period: bs.slot_order,
+                  time: `${bs.start_time} - ${bs.end_time}`,
+                  subject: bs.break_name || bs.label || 'Break',
+                  teacher: 'Recess',
+                  room: '—',
+                  isBreak: true,
+                });
+              }
+            }
+            slots.sort((a, b) => a.period - b.period);
+          }
+        }
       }
       return grouped;
     }
     return hasActiveClass ? (timetableQuery.data?.schedule ?? {}) : {};
-  }, [hasActiveClass, studentBundleQuery.data?.timetable, timetableQuery.data?.schedule]);
+  }, [
+    hasActiveClass,
+    studentBundleQuery.data?.period_slots,
+    studentBundleQuery.data?.timetable,
+    timetableQuery.data?.schedule,
+  ]);
   const classKeys = Object.keys(schedule);
+
+  const studyMaterials = useMemo(
+    () => studentBundleQuery.data?.study_materials ?? [],
+    [studentBundleQuery.data?.study_materials]
+  );
 
   const assignments = useMemo<AssignmentItem[]>(() => {
     if (!hasActiveClass) return [];
@@ -469,13 +517,19 @@ export default function StudentAcademicScreen() {
           <View style={styles.headerIconCircle}>
             {activeTab === 'TIMETABLE' ? (
               <Calendar size={20} color="#0066FF" strokeWidth={2.4} />
-            ) : (
+            ) : activeTab === 'ASSIGNMENTS' ? (
               <PenTool size={20} color="#0066FF" strokeWidth={2.4} />
+            ) : (
+              <FolderOpen size={20} color="#0066FF" strokeWidth={2.4} />
             )}
           </View>
           <View style={styles.headerTitleTextGroup}>
             <Text style={styles.headerTitle}>
-              {activeTab === 'TIMETABLE' ? 'Academic Timetable' : 'Assignments & Tests'}
+              {activeTab === 'TIMETABLE'
+                ? 'Academic Timetable'
+                : activeTab === 'ASSIGNMENTS'
+                  ? 'Assignments & Tests'
+                  : 'Study Materials'}
             </Text>
             <Text style={styles.headerSubtitle}>
               {studentGrade} - Section {studentSection} • Campus Portal
@@ -484,7 +538,7 @@ export default function StudentAcademicScreen() {
         </View>
       </View>
 
-      {/* TOP SEGMENTED SWITCHER (Timetable vs Assignments & Tests) */}
+      {/* TOP SEGMENTED SWITCHER (Timetable | Assignments | Materials) */}
       <View style={styles.segmentedTrack}>
         <Pressable
           onPress={() => {
@@ -494,12 +548,12 @@ export default function StudentAcademicScreen() {
           style={[styles.segmentBtn, activeTab === 'TIMETABLE' && styles.segmentBtnActive]}
         >
           <Calendar
-            size={15}
+            size={14}
             color={activeTab === 'TIMETABLE' ? '#0066FF' : '#64748B'}
             strokeWidth={2.2}
           />
           <Text style={[styles.segmentBtnText, activeTab === 'TIMETABLE' && styles.segmentBtnTextActive]}>
-            Lecture Schedule
+            Schedule
           </Text>
         </Pressable>
 
@@ -511,16 +565,38 @@ export default function StudentAcademicScreen() {
           style={[styles.segmentBtn, activeTab === 'ASSIGNMENTS' && styles.segmentBtnActive]}
         >
           <PenTool
-            size={15}
+            size={14}
             color={activeTab === 'ASSIGNMENTS' ? '#0066FF' : '#64748B'}
             strokeWidth={2.2}
           />
           <Text style={[styles.segmentBtnText, activeTab === 'ASSIGNMENTS' && styles.segmentBtnTextActive]}>
-            Tasks & Tests
+            Tasks
           </Text>
           {taskStats.pending > 0 && (
             <View style={styles.segmentBadge}>
               <Text style={styles.segmentBadgeText}>{taskStats.pending}</Text>
+            </View>
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void haptics.selection();
+            setActiveTab('MATERIALS');
+          }}
+          style={[styles.segmentBtn, activeTab === 'MATERIALS' && styles.segmentBtnActive]}
+        >
+          <FolderOpen
+            size={14}
+            color={activeTab === 'MATERIALS' ? '#0066FF' : '#64748B'}
+            strokeWidth={2.2}
+          />
+          <Text style={[styles.segmentBtnText, activeTab === 'MATERIALS' && styles.segmentBtnTextActive]}>
+            Materials
+          </Text>
+          {studyMaterials.length > 0 && (
+            <View style={styles.segmentBadge}>
+              <Text style={styles.segmentBadgeText}>{studyMaterials.length}</Text>
             </View>
           )}
         </Pressable>
@@ -593,35 +669,43 @@ export default function StudentAcademicScreen() {
                           <Text style={styles.slotsCountText}>{slots.length} Lectures</Text>
                         </View>
 
-                        {slots.map((slot) => (
-                          <AnimatedPressable
-                            key={`${day}-${slot.period}`}
-                            style={styles.slotRow}
-                            scaleTo={0.97}
-                            haptic="light"
-                            onPress={() => {
-                              void haptics.selection();
-                              setSelectedSlot({ slot, day, className });
-                            }}
-                          >
-                            <View style={styles.slotLeftInfo}>
-                              <Text style={styles.slotSubject}>{slot.subject}</Text>
-                              <View style={styles.slotMetaRow}>
-                                <Text style={styles.slotMetaText}>
-                                  {slot.teacher} • Room {slot.room}
+                        {slots.map((slot) => {
+                          const isBreakSlot = Boolean((slot as { isBreak?: boolean }).isBreak);
+                          return (
+                            <AnimatedPressable
+                              key={`${day}-${slot.period}-${slot.subject}`}
+                              style={[styles.slotRow, isBreakSlot && styles.slotBreakRow]}
+                              scaleTo={isBreakSlot ? 1 : 0.97}
+                              haptic="light"
+                              disabled={isBreakSlot}
+                              onPress={() => {
+                                void haptics.selection();
+                                setSelectedSlot({ slot, day, className });
+                              }}
+                            >
+                              <View style={styles.slotLeftInfo}>
+                                <Text style={[styles.slotSubject, isBreakSlot && styles.slotBreakSubject]}>
+                                  {slot.subject}
                                 </Text>
+                                <View style={styles.slotMetaRow}>
+                                  <Text style={styles.slotMetaText}>
+                                    {isBreakSlot ? 'Campus Break' : `${slot.teacher} • Room ${slot.room}`}
+                                  </Text>
+                                </View>
                               </View>
-                            </View>
 
-                            <View style={styles.slotRightCol}>
-                              <View style={styles.timeBadge}>
-                                <Clock size={11} color="#0066FF" />
-                                <Text style={styles.timeBadgeText}>{slot.time}</Text>
+                              <View style={styles.slotRightCol}>
+                                <View style={[styles.timeBadge, isBreakSlot && styles.timeBreakBadge]}>
+                                  <Clock size={11} color={isBreakSlot ? '#B45309' : '#0066FF'} />
+                                  <Text style={[styles.timeBadgeText, isBreakSlot && styles.timeBreakBadgeText]}>
+                                    {slot.time}
+                                  </Text>
+                                </View>
+                                {!isBreakSlot && <ChevronRight size={14} color="#94A3B8" />}
                               </View>
-                              <ChevronRight size={14} color="#94A3B8" />
-                            </View>
-                          </AnimatedPressable>
-                        ))}
+                            </AnimatedPressable>
+                          );
+                        })}
                       </View>
                     ))}
                   </View>
@@ -857,6 +941,114 @@ export default function StudentAcademicScreen() {
               <Text style={styles.emptyTitle}>No Assignments Found</Text>
               <Text style={styles.emptyDesc}>
                 You have no active tasks matching the selected filter.
+              </Text>
+            </View>
+          )}
+
+          <View style={{ height: 110 }} />
+        </ScrollView>
+      )}
+
+      {/* ============================================================== */}
+      {/* TAB 3: STUDY MATERIALS                                         */}
+      {/* ============================================================== */}
+      {activeTab === 'MATERIALS' && (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={studentBundleQuery.isRefetching}
+              onRefresh={() => {
+                void studentBundleQuery.refetch();
+              }}
+            />
+          }
+        >
+          {!hasActiveClass && !studentBundleQuery.isLoading ? (
+            <View style={{ gap: 12 }}>
+              <View style={{ marginHorizontal: -18 }}>
+                <ClassInviteBanner
+                  userId={user?.userId}
+                  inviteeType="STUDENT"
+                  accentColor="#0066FF"
+                  allowJoinByCode
+                />
+              </View>
+              <View style={styles.emptyContainer}>
+                <FolderOpen size={36} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>Awaiting Class Enrollment</Text>
+                <Text style={styles.emptyDesc}>
+                  Accept a class invitation to unlock class study materials.
+                </Text>
+              </View>
+            </View>
+          ) : studentBundleQuery.isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator color="#0066FF" size="small" />
+              <Text style={styles.loadingText}>Loading study materials...</Text>
+            </View>
+          ) : studyMaterials.length > 0 ? (
+            <View style={styles.tasksList}>
+              {studyMaterials.map((item: any) => (
+                <View key={item.id} style={styles.materialCard}>
+                  <View style={styles.materialTopRow}>
+                    <View style={styles.materialSubjectPill}>
+                      <Text style={styles.materialSubjectText}>
+                        {item.subject || 'Subject'}
+                      </Text>
+                    </View>
+                    {Boolean(item.file_type) && (
+                      <Text style={styles.materialTypeText}>
+                        {String(item.file_type).toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+
+                  <Text style={styles.taskTitle}>{item.title}</Text>
+                  {Boolean(item.description) && (
+                    <Text style={styles.taskDesc} numberOfLines={2}>
+                      {item.description}
+                    </Text>
+                  )}
+
+                  <View style={styles.taskCardFooter}>
+                    <Text style={styles.taskMarksText}>
+                      {item.teacher_name || 'Faculty'} •{' '}
+                      {item.created_at
+                        ? new Date(item.created_at).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                          })
+                        : 'Recent'}
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        void haptics.selection();
+                        if (!item.file_url) {
+                          Alert.alert('Unavailable', 'File link has not been attached yet.');
+                          return;
+                        }
+                        void Linking.openURL(String(item.file_url)).catch(() =>
+                          Alert.alert('Cannot Open File', 'Please check your internet connection or URL.')
+                        );
+                      }}
+                      style={styles.materialOpenBtn}
+                    >
+                      <FileText size={13} color="#FFFFFF" />
+                      <Text style={styles.materialOpenBtnText}>Open File</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <FolderOpen size={40} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Study Materials</Text>
+              <Text style={styles.emptyDesc}>
+                Notes and reference files shared by teachers appear here.
               </Text>
             </View>
           )}
@@ -1697,6 +1889,65 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '600',
     color: '#0066FF',
+  },
+  slotBreakRow: {
+    backgroundColor: '#FFFBEB',
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    marginVertical: 2,
+    borderBottomWidth: 0,
+  },
+  slotBreakSubject: {
+    color: '#B45309',
+  },
+  timeBreakBadge: {
+    backgroundColor: '#FEF3C7',
+  },
+  timeBreakBadgeText: {
+    color: '#B45309',
+  },
+  materialCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  materialTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  materialSubjectPill: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  materialSubjectText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  materialTypeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  materialOpenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#0066FF',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  materialOpenBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   /* ASSIGNMENTS TAB STYLES */
   statsBannerGrid: {
