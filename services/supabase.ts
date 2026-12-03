@@ -9,6 +9,15 @@ const SUPABASE_ANON_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
   'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
 
+let supabaseClaimToken: string | null = null;
+
+/**
+ * Sets the signed tenant/user claim header sent to Supabase PostgREST & Storage RLS.
+ */
+export function setSupabaseClaimToken(token: string | null): void {
+  supabaseClaimToken = token || null;
+}
+
 export interface AttendanceRecord {
   id: string;
   institution_id?: string;
@@ -665,6 +674,7 @@ async function supabaseFetch<T>(
     Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
     'Content-Type': 'application/json',
     Prefer: 'return=representation',
+    ...(supabaseClaimToken ? { 'x-alpha-claim': supabaseClaimToken } : {}),
     ...options.headers,
   };
 
@@ -2267,6 +2277,7 @@ export const supabaseDataService = {
           apikey: SUPABASE_ANON_KEY,
           Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
           'x-upsert': 'true',
+          ...(supabaseClaimToken ? { 'x-alpha-claim': supabaseClaimToken } : {}),
         },
         body: formData,
       }

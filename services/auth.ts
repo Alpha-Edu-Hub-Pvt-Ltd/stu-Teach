@@ -59,6 +59,18 @@ export const authService = {
     }>('/api/auth/delete-account', payload);
     return res.data;
   },
+
+  async refreshMobileSupabaseClaim(): Promise<string | null> {
+    try {
+      const res = await apiClient.get<{
+        success?: boolean;
+        supabaseClaimToken?: string | null;
+      }>('/api/auth/mobile-claim', { timeout: 10000 });
+      return res.data?.supabaseClaimToken ?? null;
+    } catch {
+      return null;
+    }
+  },
 };
 
 export const studentService = {

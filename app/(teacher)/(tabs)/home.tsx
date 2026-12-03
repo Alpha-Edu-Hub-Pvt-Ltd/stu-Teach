@@ -136,10 +136,20 @@ export default function TeacherHomeScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const institutionNicknameQuery = useQuery({
@@ -155,16 +165,19 @@ export default function TeacherHomeScreen() {
   });
 
   const isRefreshing =
+    facultyBundleQuery.isRefetching ||
     dashboardQuery.isRefetching ||
     noticesQuery.isRefetching ||
     institutionNicknameQuery.isRefetching;
 
   const onRefresh = () => {
+    void facultyBundleQuery.refetch();
     void dashboardQuery.refetch();
     void noticesQuery.refetch();
     void institutionNicknameQuery.refetch();
   };
 
+  const bundle = facultyBundleQuery.data;
   const dashboard = dashboardQuery.data;
   const noticesData = noticesQuery.data;
   const notices = noticesData ?? [];
@@ -212,18 +225,27 @@ export default function TeacherHomeScreen() {
 
   const campusName = institutionNicknameQuery.data || 'Campus';
 
+  const teacherProfile = (bundle?.teacher as any) || dashboard?.teacher;
   const teacherName =
-    dashboard?.teacher?.full_name ||
+    teacherProfile?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
     '—';
   const initialLetter = teacherName !== '—' ? teacherName.charAt(0).toUpperCase() : 'T';
 
-  const designationAndDept = dashboard?.teacher?.designation
-    ? `${dashboard.teacher.designation}${dashboard.teacher.department ? ` • ${dashboard.teacher.department}` : ''}`
+  const designationAndDept = teacherProfile?.designation
+    ? `${teacherProfile.designation}${teacherProfile.department ? ` • ${teacherProfile.department}` : ''}`
     : '—';
 
-  const classesCount = dashboard?.stats?.assignedClassesCount ?? dashboard?.classes?.length ?? 0;
-  const studentsCount = dashboard?.stats?.totalStudentsCount ?? dashboard?.students?.length ?? 0;
+  const classesCount =
+    bundle?.assigned_classes?.length ??
+    dashboard?.stats?.assignedClassesCount ??
+    dashboard?.classes?.length ??
+    0;
+  const studentsCount =
+    bundle?.roster_students?.length ??
+    dashboard?.stats?.totalStudentsCount ??
+    dashboard?.students?.length ??
+    0;
   const attendanceRate = dashboard?.stats?.attendanceRate || 'Yet to mark';
   const pendingCount = dashboard?.stats?.pendingEvaluationsCount ?? 0;
 

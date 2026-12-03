@@ -3,13 +3,13 @@ import { Platform } from 'react-native';
 
 /**
  * Platform-safe secure key-value storage wrapper.
- * Uses Expo SecureStore on iOS/Android and localStorage on web.
+ * Uses Expo SecureStore on iOS/Android and sessionStorage (non-persistent across browser closes) on web.
  */
 export const secureStorage = {
   async getItem(key: string): Promise<string | null> {
     if (Platform.OS === 'web') {
       try {
-        return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+        return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(key) : null;
       } catch {
         return null;
       }
@@ -20,8 +20,8 @@ export const secureStorage = {
   async setItem(key: string, value: string): Promise<void> {
     if (Platform.OS === 'web') {
       try {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem(key, value);
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(key, value);
         }
       } catch {
         // Ignore storage quota errors on web
@@ -34,8 +34,8 @@ export const secureStorage = {
   async removeItem(key: string): Promise<void> {
     if (Platform.OS === 'web') {
       try {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.removeItem(key);
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(key);
         }
       } catch {
         // Ignore

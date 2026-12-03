@@ -1,0 +1,136 @@
+/// <reference types="jest" />
+import * as SecureStore from 'expo-secure-store';
+import {
+  apiClient,
+  getApiErrorMessage,
+  setApiCredentials,
+  setUnauthorizedHandler,
+} from '@/services/api';
+import { useAuthStore } from '@/store/authStore';
+import { secureStorage } from '@/utils/storage';
+
+const mockStore = new Map<string, string>();
+
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn((key: string) => Promise.resolve(mockStore.get(key) ?? null)),
+  setItemAsync: jest.fn((key: string, val: string) => {
+    mockStore.set(key, val);
+    return Promise.resolve();
+  }),
+  deleteItemAsync: jest.fn((key: string) => {
+    mockStore.delete(key);
+    return Promise.resolve();
+  }),
+}));
+
+jest.mock('expo-constants', () => ({
+  expoConfig: { version: '1.0.0' },
+}));
+
+jest.mock('@/services/supabase', () => ({
+  setSupabaseClaimToken: jest.fn(),
+}));
+
+describe('secureStorage & useAuthStore', () => {
+  beforeEach(() => {
+    mockStore.clear();
+    jest.clearAllMocks();
+    useAuthStore.setState({
+      token: null,
+      supabaseClaimToken: null,
+      user: null,
+      isHydrated: false,
+    });
+  });
+
+  it('reads, writes, and deletes values through SecureStore on native', async () => {
+    await secureStorage.setItem('k1', 'secret-val');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('k1', 'secret-val');
+    expect(await secureStorage.getItem('k1')).toBe('secret-val');
+
+    await secureStorage.removeItem('k1');
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('k1');
+    expect(await secureStorage.getItem('k1')).toBeNull();
+  });
+
+  it('persists, hydrates, updates, and clears auth session + supabase claim token', async () => {
+    const sampleUser = {
+      userId: 'user-1',
+      tenantId: 'inst-1',
+      role: 'STUDENT' as const,
+      email: 'student@alphaeduhub.in',
+      firstName: 'Aarav',
+      lastName: 'Sharma',
+      avatarUrl: null,
+      mustChangePassword: true,
+    };
+
+    await useAuthStore
+      .getState()
+      .setSession('jwt-tok', sampleUser, 'claim-b64.hmac');
+
+    expect(useAuthStore.getState().token).toBe('jwt-tok');
+    expect(useAuthStore.getState().supabaseClaimToken).toBe('claim-b64.hmac');
+
+    await useAuthStore.getState().markPasswordChanged();
+    expect(useAuthStore.getState().user?.mustChangePassword).toBe(false);
+
+    useAuthStore.setState({
+      token: null,
+      supabaseClaimToken: null,
+      user: null,
+      isHydrated: false,
+    });
+    await useAuthStore.getState().hydrateSession();
+
+    expect(useAuthStore.getState().isHydrated).toBe(true);
+    expect(useAuthStore.getState().token).toBe('jwt-tok');
+    expect(useAuthStore.getState().supabaseClaimToken).toBe('claim-b64.hmac');
+    expect(useAuthStore.getState().user?.email).toBe('student@alphaeduhub.in');
+
+    await useAuthStore.getState().clearSession();
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().supabaseClaimToken).toBeNull();
+    expect(useAuthStore.getState().user).toBeNull();
+  });
+});
+
+describe('apiClient security & error helpers', () => {
+  it('injects mobile client platform header and credentials on requests', async () => {
+    setApiCredentials('bearer-abc', 'tenant-xyz');
+    const requestHandlers = (apiClient.interceptors.request as any).handlers;
+    const config = await requestHandlers[0].fulfilled({
+      headers: { ...apiClient.defaults.headers },
+    });
+    expect(config.headers['x-client-platform']).toBe('mobile');
+    expect(config.headers.Authorization).toBe('Bearer bearer-abc');
+    expect(config.headers['x-institution-id']).toBe('tenant-xyz');
+  });
+
+  it('invokes unauthorized handler on 401 except for login attempts', async () => {
+    const onUnauth = jest.fn();
+    setUnauthorizedHandler(onUnauth);
+    const respHandlers = (apiClient.interceptors.response as any).handlers;
+
+    await expect(
+      respHandlers[0].rejected({
+        response: { status: 401 },
+        config: { url: '/api/auth/login' },
+      })
+    ).rejects.toBeDefined();
+    expect(onUnauth).not.toHaveBeenCalled();
+
+    await expect(
+      respHandlers[0].rejected({
+        response: { status: 401 },
+        config: { url: '/api/institution/notices' },
+      })
+    ).rejects.toBeDefined();
+    expect(onUnauth).toHaveBeenCalledTimes(1);
+  });
+
+  it('extracts friendly error strings cleanly', () => {
+    expect(getApiErrorMessage(new Error('Custom failure'))).toBe('Custom failure');
+    expect(getApiErrorMessage(null, 'Fallback msg')).toBe('Fallback msg');
+  });
+});

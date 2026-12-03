@@ -20,6 +20,7 @@ export interface LoginRequest {
 export interface LoginResponse {
   success: boolean;
   token?: string;
+  supabaseClaimToken?: string | null;
   user?: UserSession;
   redirectUrl?: string;
   error?: string;

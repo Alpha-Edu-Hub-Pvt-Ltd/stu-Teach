@@ -1,4 +1,6 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL || 'https://alphaeduhub.in';
@@ -27,6 +29,7 @@ export const apiClient: AxiosInstance = axios.create({
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
+    'x-client-platform': 'mobile',
   },
 });
 
@@ -70,4 +73,33 @@ export function getApiErrorMessage(error: unknown, fallback = 'Something went wr
     return error.message;
   }
   return fallback;
+}
+
+/**
+ * Reports sanitized client exceptions to the backend telemetry log without throwing.
+ */
+export async function reportMobileCrash(payload: {
+  message: string;
+  stack?: string;
+  screen?: string;
+  userId?: string;
+  institutionId?: string;
+}): Promise<void> {
+  try {
+    await apiClient.post(
+      '/api/monitoring/mobile-crash',
+      {
+        message: payload.message.slice(0, 500),
+        stack: (payload.stack || '').slice(0, 2000),
+        screen: payload.screen || 'unknown',
+        platform: Platform.OS,
+        appVersion: Constants.expoConfig?.version || '1.0.0',
+        userId: payload.userId || 'anonymous',
+        institutionId: payload.institutionId || '',
+      },
+      { timeout: 5000 }
+    );
+  } catch {
+    // Telemetry reporting must never throw or disrupt app recovery
+  }
 }

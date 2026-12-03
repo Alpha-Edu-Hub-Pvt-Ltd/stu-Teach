@@ -6,7 +6,9 @@ import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { setUnauthorizedHandler } from '@/services/api';
+import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
+import { reportMobileCrash, setUnauthorizedHandler } from '@/services/api';
+import { authService } from '@/services/auth';
 import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
 
@@ -21,12 +23,32 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
+  const token = useAuthStore((s) => s.token);
+  const supabaseClaimToken = useAuthStore((s) => s.supabaseClaimToken);
   const user = useAuthStore((s) => s.user);
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
   const clearSession = useAuthStore((s) => s.clearSession);
+  const setSupabaseClaimToken = useAuthStore((s) => s.setSupabaseClaimToken);
 
   useEffect(() => {
     void hydrateSession();
+
+    const g = globalThis as { ErrorUtils?: { getGlobalHandler?: () => (e: unknown, isFatal?: boolean) => void; setGlobalHandler?: (fn: (e: unknown, isFatal?: boolean) => void) => void } };
+    if (g.ErrorUtils?.setGlobalHandler) {
+      const prevHandler = g.ErrorUtils.getGlobalHandler?.();
+      g.ErrorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
+        const currentUser = useAuthStore.getState().user;
+        const errObj = error instanceof Error ? error : new Error(String(error));
+        void reportMobileCrash({
+          message: `${isFatal ? '[FATAL] ' : ''}${errObj.message}`,
+          stack: errObj.stack,
+          screen: 'GlobalErrorHandler',
+          userId: currentUser?.userId,
+          institutionId: currentUser?.tenantId,
+        });
+        prevHandler?.(error, isFatal);
+      });
+    }
 
     setUnauthorizedHandler(() => {
       void clearSession().then(() => {
@@ -37,13 +59,22 @@ export default function RootLayout() {
   }, [clearSession, hydrateSession]);
 
   useEffect(() => {
-    if (!isHydrated || !user?.userId) return;
+    if (!isHydrated || !token || supabaseClaimToken) return;
+    void authService.refreshMobileSupabaseClaim().then((freshClaim) => {
+      if (freshClaim) {
+        void setSupabaseClaimToken(freshClaim);
+      }
+    });
+  }, [isHydrated, setSupabaseClaimToken, supabaseClaimToken, token]);
+
+  useEffect(() => {
+    if (!isHydrated || !user?.userId || !supabaseClaimToken) return;
     void syncPushTokenAndPreferences({
       userId: user.userId,
       institutionId: user.tenantId ?? null,
       userRole: user.role,
     });
-  }, [isHydrated, user?.role, user?.tenantId, user?.userId]);
+  }, [isHydrated, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -67,21 +98,23 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'fade_from_bottom',
-            animationDuration: 220,
-          }}
-        >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(student)" />
-          <Stack.Screen name="(teacher)" />
-        </Stack>
-      </QueryClientProvider>
+      <AppErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <StatusBar style="dark" />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'fade_from_bottom',
+              animationDuration: 220,
+            }}
+          >
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(student)" />
+            <Stack.Screen name="(teacher)" />
+          </Stack>
+        </QueryClientProvider>
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }

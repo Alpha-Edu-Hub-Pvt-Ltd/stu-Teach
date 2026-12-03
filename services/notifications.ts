@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { apiClient } from '@/services/api';
 import { supabaseDataService } from '@/services/supabase';
 
 try {
@@ -99,5 +100,38 @@ export async function syncPushTokenAndPreferences(params: {
   } catch (err) {
     console.warn('Unable to sync push notification token/preferences:', err);
     return null;
+  }
+}
+
+/**
+ * Triggers a backend Expo Push notification dispatch for institutional updates
+ * (new homework, study materials, or notices) without blocking the UI thread.
+ */
+export async function dispatchPushNotification(params: {
+  institutionId?: string | null;
+  title: string;
+  body: string;
+  category: 'exam' | 'homework' | 'circular';
+  targetRoles?: Array<'STUDENT' | 'TEACHER' | 'PARENT'>;
+  route?: string;
+  data?: Record<string, unknown>;
+}): Promise<void> {
+  if (!params.title.trim() || !params.body.trim()) return;
+  try {
+    await apiClient.post(
+      '/api/notifications/dispatch',
+      {
+        institutionId: params.institutionId || undefined,
+        title: params.title.trim(),
+        body: params.body.trim(),
+        category: params.category,
+        targetRoles: params.targetRoles ?? ['STUDENT'],
+        route: params.route,
+        data: params.data,
+      },
+      { timeout: 8000 }
+    );
+  } catch {
+    // Push dispatch is best-effort and must never fail primary mutations
   }
 }

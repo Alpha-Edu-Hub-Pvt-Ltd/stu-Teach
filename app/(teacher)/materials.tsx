@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import {
   parseClassGradeSection,
   supabaseDataService,
@@ -94,17 +95,20 @@ export default function TeacherMaterialsScreen() {
     return () => sub.remove();
   }, [handleBack, isUploadModalOpen, selectedMaterial, uploadStep]);
 
-  const dashboardQuery = useQuery({
-    queryKey: ['teacher-dashboard', user?.userId],
-    queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const resolvedInstitutionId =
@@ -120,7 +124,10 @@ export default function TeacherMaterialsScreen() {
   const materialsQuery = useQuery({
     queryKey: ['teacher-materials', user?.userId],
     queryFn: () => teacherService.getMaterials({ staff_id: user?.userId }),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      sbMaterialsQuery.isFetched &&
+      (sbMaterialsQuery.data?.length ?? 0) === 0,
   });
 
   const uploadMaterialMutation = useMutation({
@@ -188,7 +195,15 @@ export default function TeacherMaterialsScreen() {
         fileName: resolvedFileName,
       });
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
+      void dispatchPushNotification({
+        institutionId: resolvedInstitutionId || user?.tenantId,
+        title: `New Study Material: ${vars.title}`,
+        body: `${vars.subject} • Class ${vars.classGrade}-${vars.section}`,
+        category: 'homework',
+        targetRoles: ['STUDENT'],
+        route: '/(student)/(tabs)/academic?tab=materials',
+      });
       Alert.alert(
         'Material Uploaded',
         'Study material is now live on student portals.'

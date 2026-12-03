@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
@@ -240,7 +241,16 @@ export default function TeacherTimetableScreen() {
         completion_pct: Number(completionPct) || 0,
       });
     },
-    onSuccess: () => {
+    onSuccess: (_data) => {
+      void dispatchPushNotification({
+        institutionId:
+          facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
+        title: `Syllabus Updated: ${selectedSlot?.subject || 'Class'}`,
+        body: `${_data?.chapter_title || 'Daily lesson'} (${_data?.completion_pct ?? 0}% complete)`,
+        category: 'homework',
+        targetRoles: ['STUDENT'],
+        route: '/(student)/(tabs)/academic',
+      });
       Alert.alert('Syllabus Updated', 'Daily lesson log saved for students & admin.');
       setChapterTitle('');
       setTopicCovered('');

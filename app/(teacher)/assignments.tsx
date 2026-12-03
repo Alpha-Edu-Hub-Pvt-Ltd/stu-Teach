@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import {
   parseClassGradeSection,
   supabaseDataService,
@@ -105,17 +106,20 @@ export default function TeacherAssignmentsScreen() {
   const [newQMarks, setNewQMarks] = useState('5');
 
   // Queries
-  const dashboardQuery = useQuery({
-    queryKey: ['teacher-dashboard', user?.userId],
-    queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const assignmentsQuery = useQuery({
@@ -205,6 +209,15 @@ export default function TeacherAssignmentsScreen() {
     mutationFn: teacherService.createAssignment,
     onSuccess: (newAsg) => {
       void haptics.success();
+      void dispatchPushNotification({
+        institutionId:
+          facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
+        title: `New Assignment: ${newAsg.title}`,
+        body: `${newAsg.subject} for ${newAsg.targetClass} (Due ${newAsg.dueDate})`,
+        category: 'homework',
+        targetRoles: ['STUDENT'],
+        route: '/(student)/(tabs)/academic?tab=assignments',
+      });
       Alert.alert(
         'Assignment Published',
         `"${newAsg.title}" has been successfully assigned to ${newAsg.targetClass}.`

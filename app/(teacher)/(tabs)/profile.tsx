@@ -13,6 +13,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   UIManager,
@@ -43,6 +44,7 @@ import {
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
 import { authService, teacherService } from '@/services/auth';
+import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -109,6 +111,11 @@ export default function TeacherProfileScreen() {
   const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [editMaxPeriods, setEditMaxPeriods] = useState('30');
+  const [prefOverrides, setPrefOverrides] = useState<{
+    exam_alerts?: boolean;
+    homework_alerts?: boolean;
+    circular_alerts?: boolean;
+  }>({});
 
   // Re-tap active navigation tab to collapse pill or close modals
   useEffect(() => {
@@ -142,18 +149,52 @@ export default function TeacherProfileScreen() {
     return () => sub.remove();
   }, [isEditDossierModalOpen, expandedPill]);
 
-  const dashboardQuery = useQuery({
-    queryKey: ['teacher-dashboard', user?.userId],
-    queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
   });
+
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
+  });
+
+  const notifPrefsQuery = useQuery({
+    queryKey: ['notification-prefs', user?.userId],
+    queryFn: () => supabaseDataService.getUserNotificationPreferences(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const examAlerts = prefOverrides.exam_alerts ?? notifPrefsQuery.data?.exam_alerts ?? true;
+  const hwAlerts = prefOverrides.homework_alerts ?? notifPrefsQuery.data?.homework_alerts ?? true;
+  const circularAlerts = prefOverrides.circular_alerts ?? notifPrefsQuery.data?.circular_alerts ?? true;
+
+  const updateNotifPreference = (
+    key: 'exam_alerts' | 'homework_alerts' | 'circular_alerts',
+    val: boolean
+  ) => {
+    const nextPrefs = {
+      exam_alerts: key === 'exam_alerts' ? val : examAlerts,
+      homework_alerts: key === 'homework_alerts' ? val : hwAlerts,
+      circular_alerts: key === 'circular_alerts' ? val : circularAlerts,
+    };
+    setPrefOverrides(nextPrefs);
+    if (user?.userId) {
+      void syncPushTokenAndPreferences({
+        userId: user.userId,
+        institutionId:
+          facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || null,
+        userRole: user.role || 'TEACHER',
+        preferences: nextPrefs,
+      });
+    }
+  };
 
   const institutionNicknameQuery = useQuery({
     queryKey: ['institution-app-display-name', user?.tenantId],
@@ -513,21 +554,36 @@ export default function TeacherProfileScreen() {
                     <InfoRow
                       icon={<GraduationCap size={15} color="#059669" />}
                       label="Assigned Class Sections"
-                      value={`${dashboard?.classes?.length || 0} Sections`}
+                      value={`${
+                        bundle?.assigned_classes?.length ??
+                        dashboard?.classes?.length ??
+                        0
+                      } Sections`}
                     />
                     <InfoRow
                       icon={<CalendarCheck size={15} color="#059669" />}
                       label="Weekly Teaching Slots"
-                      value={
-                        dashboard?.classes?.length
-                          ? `${dashboard.classes.length * 4} Teaching Periods`
-                          : '0 Teaching Periods'
-                      }
+                      value={(() => {
+                        const scheduledCount = (bundle?.timetable ?? []).filter(
+                          (slot) => !slot.is_break
+                        ).length;
+                        if (scheduledCount > 0) {
+                          return `${scheduledCount} Teaching Periods`;
+                        }
+                        if (dashboard?.classes?.length) {
+                          return `${dashboard.classes.length * 4} Teaching Periods`;
+                        }
+                        return '0 Teaching Periods';
+                      })()}
                     />
                     <InfoRow
                       icon={<User size={15} color="#059669" />}
                       label="Students Under Instruction"
-                      value={`${dashboard?.students?.length || 0} Students`}
+                      value={`${
+                        bundle?.roster_students?.length ??
+                        dashboard?.students?.length ??
+                        0
+                      } Students`}
                       isLast
                     />
                   </View>
@@ -670,6 +726,38 @@ export default function TeacherProfileScreen() {
                       </Text>
                       <ChevronRight size={16} color="#DC2626" style={{ marginLeft: 'auto' }} />
                     </Pressable>
+                  </View>
+
+                  {/* Notification Preferences */}
+                  <Text style={styles.sectionHeader}>Push Notification Preferences</Text>
+                  <View style={styles.infoTable}>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>Exam &amp; Evaluation Alerts</Text>
+                      <Switch
+                        value={examAlerts}
+                        onValueChange={(v) => updateNotifPreference('exam_alerts', v)}
+                        trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
+                        thumbColor={examAlerts ? '#059669' : '#F1F5F9'}
+                      />
+                    </View>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>Assignment &amp; Class Alerts</Text>
+                      <Switch
+                        value={hwAlerts}
+                        onValueChange={(v) => updateNotifPreference('homework_alerts', v)}
+                        trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
+                        thumbColor={hwAlerts ? '#059669' : '#F1F5F9'}
+                      />
+                    </View>
+                    <View style={[styles.switchRow, { borderBottomWidth: 0 }]}>
+                      <Text style={styles.switchLabel}>Campus Notices &amp; Circulars</Text>
+                      <Switch
+                        value={circularAlerts}
+                        onValueChange={(v) => updateNotifPreference('circular_alerts', v)}
+                        trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
+                        thumbColor={circularAlerts ? '#059669' : '#F1F5F9'}
+                      />
+                    </View>
                   </View>
 
                   {/* App Version Info */}
@@ -1452,5 +1540,19 @@ const styles = StyleSheet.create({
   },
   leaveTypeBtnTextActive: {
     color: '#FFFFFF',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  switchLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1E293B',
   },
 });

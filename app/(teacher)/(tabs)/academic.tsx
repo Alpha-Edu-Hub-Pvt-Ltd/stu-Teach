@@ -22,6 +22,7 @@ import {
   Users,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 
 interface AcademicToolItem {
@@ -49,16 +50,34 @@ export default function TeacherAcademicScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
 
-  const dashboardQuery = useQuery({
-    queryKey: ['teacher-dashboard', user?.userId],
-    queryFn: () => teacherService.getDashboard(user!.userId),
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
+  });
+
+  const bundle = facultyBundleQuery.data;
   const dashboard = dashboardQuery.data;
-  const classes = dashboard?.classes ?? [];
-  const students = dashboard?.students ?? [];
+  const classes =
+    bundle?.assigned_classes && bundle.assigned_classes.length > 0
+      ? bundle.assigned_classes
+      : (dashboard?.classes ?? []);
+  const students =
+    bundle?.roster_students && bundle.roster_students.length > 0
+      ? bundle.roster_students
+      : (dashboard?.students ?? []);
   const homeroom =
+    bundle?.homeroom?.class_label ||
     dashboard?.assignedHomeroom ||
     dashboard?.teacher?.academic_duties?.homeroomClass ||
     '—';
