@@ -70,17 +70,20 @@ export default function TeacherStudentsScreen() {
     return () => sub.remove();
   }, [handleBack, selectedStudent]);
 
-  const dashboardQuery = useQuery({
-    queryKey: ['teacher-dashboard', user?.userId],
-    queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      (facultyBundleQuery.data?.roster_students?.length ?? 0) === 0,
   });
 
   const dashboard = dashboardQuery.data;

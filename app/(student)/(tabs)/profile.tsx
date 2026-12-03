@@ -44,6 +44,7 @@ import {
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
 import { authService, studentService } from '@/services/auth';
+import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -68,10 +69,44 @@ export default function StudentProfileScreen() {
   // Expanded pill: 'bio' | 'faculty' | 'campus' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>(null);
 
-  // Notification preference toggles
-  const [examAlerts, setExamAlerts] = useState(true);
-  const [hwReminders, setHwReminders] = useState(true);
-  const [circularAnnouncements, setCircularAnnouncements] = useState(true);
+  // Notification preference overrides synced to Supabase
+  const [prefOverrides, setPrefOverrides] = useState<{
+    exam_alerts?: boolean;
+    homework_alerts?: boolean;
+    circular_alerts?: boolean;
+  }>({});
+
+  const notifPrefsQuery = useQuery({
+    queryKey: ['notification-prefs', user?.userId],
+    queryFn: () => supabaseDataService.getUserNotificationPreferences(user!.userId),
+    enabled: Boolean(user?.userId),
+  });
+
+  const examAlerts = prefOverrides.exam_alerts ?? notifPrefsQuery.data?.exam_alerts ?? true;
+  const hwReminders = prefOverrides.homework_alerts ?? notifPrefsQuery.data?.homework_alerts ?? true;
+  const circularAnnouncements =
+    prefOverrides.circular_alerts ?? notifPrefsQuery.data?.circular_alerts ?? true;
+
+  const updateNotifPreference = (
+    key: 'exam_alerts' | 'homework_alerts' | 'circular_alerts',
+    val: boolean
+  ) => {
+    void haptics.selection();
+    const nextPrefs = {
+      exam_alerts: key === 'exam_alerts' ? val : examAlerts,
+      homework_alerts: key === 'homework_alerts' ? val : hwReminders,
+      circular_alerts: key === 'circular_alerts' ? val : circularAnnouncements,
+    };
+    setPrefOverrides(nextPrefs);
+    if (user?.userId) {
+      void syncPushTokenAndPreferences({
+        userId: user.userId,
+        institutionId: student?.institution_id || user?.tenantId || null,
+        userRole: user.role || 'STUDENT',
+        preferences: nextPrefs,
+      });
+    }
+  };
 
   // Change Password Modal state
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
@@ -529,22 +564,38 @@ export default function StudentProfileScreen() {
                     />
                     <InfoRow
                       icon={<ShieldCheck size={15} color="#64748B" />}
-                      label="Affiliation / Board"
+                      label="Institution Status"
                       value={
-                        campusName !== 'Not assigned yet'
-                          ? 'CBSE Senior Secondary Affiliated'
-                          : 'Not specified'
+                        studentBundle?.institution?.status
+                          ? String(studentBundle.institution.status).toUpperCase()
+                          : campusName !== 'Not assigned yet'
+                            ? 'ACTIVE'
+                            : 'Not specified'
                       }
                     />
                     <InfoRow
                       icon={<MapPin size={15} color="#64748B" />}
                       label="Campus Address"
-                      value={student?.address || '—'}
+                      value={
+                        [
+                          studentBundle?.institution?.location,
+                          studentBundle?.institution?.city,
+                          studentBundle?.institution?.state,
+                        ]
+                          .filter(Boolean)
+                          .join(', ') ||
+                        student?.address ||
+                        '—'
+                      }
                     />
                     <InfoRow
                       icon={<Phone size={15} color="#64748B" />}
                       label="Support Desk"
-                      value="support@alphaeduhub.in"
+                      value={
+                        studentBundle?.institution?.contact_email ||
+                        studentBundle?.institution?.contact_phone ||
+                        '—'
+                      }
                       isLast
                     />
                   </View>
@@ -726,7 +777,7 @@ export default function StudentProfileScreen() {
                       </Text>
                       <Switch
                         value={examAlerts}
-                        onValueChange={setExamAlerts}
+                        onValueChange={(v) => updateNotifPreference('exam_alerts', v)}
                         trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
                         thumbColor={examAlerts ? '#0066FF' : '#F1F5F9'}
                       />
@@ -737,7 +788,7 @@ export default function StudentProfileScreen() {
                       </Text>
                       <Switch
                         value={hwReminders}
-                        onValueChange={setHwReminders}
+                        onValueChange={(v) => updateNotifPreference('homework_alerts', v)}
                         trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
                         thumbColor={hwReminders ? '#0066FF' : '#F1F5F9'}
                       />
@@ -748,7 +799,7 @@ export default function StudentProfileScreen() {
                       </Text>
                       <Switch
                         value={circularAnnouncements}
-                        onValueChange={setCircularAnnouncements}
+                        onValueChange={(v) => updateNotifPreference('circular_alerts', v)}
                         trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
                         thumbColor={circularAnnouncements ? '#0066FF' : '#F1F5F9'}
                       />

@@ -2156,4 +2156,179 @@ export const supabaseDataService = {
       return '';
     }
   },
+
+  /**
+   * Upload a picked device file to Supabase Storage bucket `study-materials`.
+   */
+  async uploadStudyMaterialFile(params: {
+    uri: string;
+    fileName: string;
+    mimeType?: string;
+    institutionId?: string;
+  }): Promise<string> {
+    const safeFileName = (params.fileName || `material-${Date.now()}.pdf`).replace(
+      /[^a-zA-Z0-9._-]/g,
+      '_'
+    );
+    const folder = params.institutionId ? encodeURIComponent(params.institutionId) : 'general';
+    const objectPath = `${folder}/${Date.now()}-${safeFileName}`;
+
+    const formData = new FormData();
+    formData.append('', {
+      uri: params.uri,
+      name: safeFileName,
+      type: params.mimeType || 'application/octet-stream',
+    } as any);
+
+    const res = await fetch(
+      `${SUPABASE_URL}/storage/v1/object/study-materials/${objectPath}`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          'x-upsert': 'true',
+        },
+        body: formData,
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(errText || `File upload failed (${res.status}).`);
+    }
+
+    return `${SUPABASE_URL}/storage/v1/object/public/study-materials/${objectPath}`;
+  },
+
+  /**
+   * Fetch study materials uploaded by a teacher (or for an institution) from Supabase.
+   */
+  async getStudyMaterialsByTeacher(
+    staffId: string,
+    institutionId?: string
+  ): Promise<
+    Array<{
+      id: string;
+      institution_id: string;
+      uploaded_by: string;
+      teacher_name?: string | null;
+      class_grade: string;
+      section: string;
+      subject: string;
+      title: string;
+      description?: string | null;
+      file_url: string;
+      file_name?: string | null;
+      file_size_bytes?: number | null;
+      file_type?: string | null;
+      created_at: string;
+    }>
+  > {
+    try {
+      const filters = [`uploaded_by=eq.${encodeURIComponent(staffId)}`, 'order=created_at.desc'];
+      if (institutionId) {
+        filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+      }
+      return await supabaseFetch(`institutional_study_materials?${filters.join('&')}`);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Insert a study material record directly into `institutional_study_materials`.
+   */
+  async createStudyMaterial(payload: {
+    institution_id: string;
+    uploaded_by: string;
+    teacher_name: string;
+    class_grade: string;
+    section: string;
+    subject: string;
+    title: string;
+    description?: string;
+    file_url: string;
+    file_name?: string;
+    file_size_bytes?: number;
+    file_type?: string;
+  }) {
+    const rows = await supabaseFetch<any[]>('institutional_study_materials', {
+      method: 'POST',
+      body: {
+        institution_id: payload.institution_id,
+        uploaded_by: payload.uploaded_by,
+        teacher_name: payload.teacher_name,
+        class_grade: payload.class_grade,
+        section: payload.section,
+        subject: payload.subject,
+        title: payload.title,
+        description: payload.description || null,
+        file_url: payload.file_url,
+        file_name: payload.file_name || null,
+        file_size_bytes: payload.file_size_bytes ?? null,
+        file_type: payload.file_type || 'PDF',
+      },
+    });
+    return rows?.[0];
+  },
+
+  /**
+   * Upsert a user's Expo push token and alert preferences in Supabase.
+   */
+  async upsertUserPushToken(payload: {
+    institution_id?: string | null;
+    user_id: string;
+    user_role: string;
+    expo_push_token: string;
+    platform?: string;
+    exam_alerts?: boolean;
+    homework_alerts?: boolean;
+    circular_alerts?: boolean;
+  }): Promise<void> {
+    if (!payload.user_id || !payload.expo_push_token) return;
+    await supabaseFetch('user_push_tokens?on_conflict=user_id,expo_push_token', {
+      method: 'POST',
+      headers: {
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: {
+        institution_id: payload.institution_id ?? null,
+        user_id: payload.user_id,
+        user_role: payload.user_role,
+        expo_push_token: payload.expo_push_token,
+        platform: payload.platform ?? null,
+        ...(payload.exam_alerts !== undefined ? { exam_alerts: payload.exam_alerts } : {}),
+        ...(payload.homework_alerts !== undefined
+          ? { homework_alerts: payload.homework_alerts }
+          : {}),
+        ...(payload.circular_alerts !== undefined
+          ? { circular_alerts: payload.circular_alerts }
+          : {}),
+        updated_at: new Date().toISOString(),
+      },
+    });
+  },
+
+  async getUserNotificationPreferences(userId: string): Promise<{
+    exam_alerts: boolean;
+    homework_alerts: boolean;
+    circular_alerts: boolean;
+  } | null> {
+    if (!userId) return null;
+    try {
+      const rows = await supabaseFetch<
+        Array<{
+          exam_alerts: boolean;
+          homework_alerts: boolean;
+          circular_alerts: boolean;
+        }>
+      >(
+        `user_push_tokens?user_id=eq.${encodeURIComponent(userId)}&select=exam_alerts,homework_alerts,circular_alerts&order=updated_at.desc&limit=1`
+      );
+      return rows?.[0] ?? null;
+    } catch {
+      return null;
+    }
+  },
 };

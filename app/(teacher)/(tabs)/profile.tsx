@@ -159,9 +159,11 @@ export default function TeacherProfileScreen() {
       setIsEditDossierModalOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
     },
-    onError: () => {
-      Alert.alert('Notice', 'Profile changes submitted to administration.');
-      setIsEditDossierModalOpen(false);
+    onError: (err: unknown) => {
+      Alert.alert(
+        'Update Failed',
+        err instanceof Error ? err.message : 'Unable to save profile updates right now.'
+      );
     },
   });
 

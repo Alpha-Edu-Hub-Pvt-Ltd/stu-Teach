@@ -6,6 +6,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -59,13 +60,19 @@ export default function TeacherSalaryScreen() {
   const payrollQuery = useQuery({
     queryKey: ['teacher-payroll', user?.userId],
     queryFn: () => teacherService.getPayroll(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      (facultyBundleQuery.data?.payslips?.length ?? 0) === 0,
   });
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const dbSlips = useMemo(() => {
@@ -462,16 +469,32 @@ export default function TeacherSalaryScreen() {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => {
-                Alert.alert(
-                  'Statement Downloaded',
-                  `Payslip PDF for ${selectedSlip?.cycle || 'Billing Cycle'} downloaded and saved to institutional device records.`
+                const cycle = selectedSlip?.cycle || 'Billing Cycle';
+                const teacherLabel =
+                  facultyBundleQuery.data?.teacher?.full_name ||
+                  dashboardQuery.data?.teacher?.full_name ||
+                  `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+                  'Faculty Member';
+                const lines = [
+                  `Alpha Edu Hub Payslip — ${cycle}`,
+                  `Faculty: ${teacherLabel}`,
+                  `Gross Salary: ₹${Number(selectedSlip?.grossSalary ?? 0).toLocaleString()}`,
+                  `Basic: ₹${Number(selectedSlip?.basicPay ?? 0).toLocaleString()} | HRA: ₹${Number(selectedSlip?.hra ?? 0).toLocaleString()} | Allowances: ₹${Number(selectedSlip?.specialAllowance ?? 0).toLocaleString()}`,
+                  `PF Deduction: ₹${Number(selectedSlip?.pfDeduction ?? 0).toLocaleString()} | Tax: ₹${Number(selectedSlip?.taxDeduction ?? 0).toLocaleString()}`,
+                  `Net Payable: ₹${Number(selectedSlip?.netSalary ?? 0).toLocaleString()}`,
+                  `Status: ${selectedSlip?.paymentStatus || 'Disbursed'}${selectedSlip?.transactionRef ? ` | Ref: ${selectedSlip.transactionRef}` : ''}`,
+                ];
+                void Share.share({
+                  title: `Payslip ${cycle}`,
+                  message: lines.join('\n'),
+                }).catch(() =>
+                  Alert.alert('Export Error', 'Unable to open system share sheet.')
                 );
-                setSelectedSlip(null);
               }}
               style={styles.invoiceDownloadBtn}
             >
               <Download size={16} color="#FFFFFF" strokeWidth={2.5} />
-              <Text style={styles.invoiceDownloadBtnText}>Download Signed PDF Statement</Text>
+              <Text style={styles.invoiceDownloadBtnText}>Share / Export Statement</Text>
             </TouchableOpacity>
           </View>
         </View>

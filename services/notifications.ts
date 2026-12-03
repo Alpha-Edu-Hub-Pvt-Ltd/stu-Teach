@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { supabaseDataService } from '@/services/supabase';
 
 try {
   Notifications.setNotificationHandler({
@@ -14,6 +15,12 @@ try {
   });
 } catch {
   // Ignore notification handler setup errors in unsupported environments
+}
+
+export interface NotificationPreferenceFlags {
+  exam_alerts: boolean;
+  homework_alerts: boolean;
+  circular_alerts: boolean;
 }
 
 /**
@@ -63,6 +70,34 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     const deviceToken = await Notifications.getDevicePushTokenAsync();
     return String(deviceToken.data);
   } catch {
+    return null;
+  }
+}
+
+/**
+ * Registers the device push token (if permitted) and syncs user notification preferences to Supabase.
+ */
+export async function syncPushTokenAndPreferences(params: {
+  userId: string;
+  institutionId?: string | null;
+  userRole: string;
+  preferences?: Partial<NotificationPreferenceFlags>;
+}): Promise<string | null> {
+  if (!params.userId) return null;
+  try {
+    const token = await registerForPushNotificationsAsync();
+    const effectiveToken = token || `device-${Platform.OS}-unregistered`;
+    await supabaseDataService.upsertUserPushToken({
+      user_id: params.userId,
+      institution_id: params.institutionId ?? null,
+      user_role: params.userRole,
+      expo_push_token: effectiveToken,
+      platform: Platform.OS,
+      ...(params.preferences ?? {}),
+    });
+    return token;
+  } catch (err) {
+    console.warn('Unable to sync push notification token/preferences:', err);
     return null;
   }
 }

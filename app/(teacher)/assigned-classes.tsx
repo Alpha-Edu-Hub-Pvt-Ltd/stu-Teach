@@ -53,7 +53,10 @@ export default function TeacherAssignedClassesScreen() {
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      (facultyBundleQuery.data?.assigned_classes?.length ?? 0) === 0,
   });
 
   const dashboard = dashboardQuery.data;

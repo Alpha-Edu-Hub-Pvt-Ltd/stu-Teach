@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -13,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -48,6 +50,13 @@ export default function TeacherMaterialsScreen() {
   const [materialSubject, setMaterialSubject] = useState('');
   const [materialClass, setMaterialClass] = useState('');
   const [materialSection, setMaterialSection] = useState('');
+  const [materialExternalUrl, setMaterialExternalUrl] = useState('');
+  const [pickedFile, setPickedFile] = useState<{
+    uri: string;
+    name: string;
+    mimeType?: string;
+    size?: number;
+  } | null>(null);
 
   const handleBack = useCallback(() => {
     if (selectedMaterial) {
@@ -97,6 +106,16 @@ export default function TeacherMaterialsScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const resolvedInstitutionId =
+    facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || '';
+
+  const sbMaterialsQuery = useQuery({
+    queryKey: ['teacher-sb-materials', user?.userId, resolvedInstitutionId],
+    queryFn: () =>
+      supabaseDataService.getStudyMaterialsByTeacher(user!.userId, resolvedInstitutionId),
+    enabled: Boolean(user?.userId),
+  });
+
   const materialsQuery = useQuery({
     queryKey: ['teacher-materials', user?.userId],
     queryFn: () => teacherService.getMaterials({ staff_id: user?.userId }),
@@ -104,24 +123,91 @@ export default function TeacherMaterialsScreen() {
   });
 
   const uploadMaterialMutation = useMutation({
-    mutationFn: teacherService.uploadMaterial,
+    mutationFn: async (payload: {
+      title: string;
+      description?: string;
+      subject: string;
+      classGrade: string;
+      section: string;
+      staff_id: string;
+      file?: { uri: string; name: string; mimeType?: string; size?: number } | null;
+      externalUrl?: string;
+    }) => {
+      let resolvedUrl = (payload.externalUrl || '').trim();
+      let resolvedFileName = payload.file?.name || `${payload.title}.pdf`;
+      let fileSizeBytes = payload.file?.size;
+      const ext = resolvedFileName.split('.').pop()?.toUpperCase() || 'PDF';
+
+      if (payload.file?.uri) {
+        resolvedUrl = await supabaseDataService.uploadStudyMaterialFile({
+          uri: payload.file.uri,
+          fileName: payload.file.name,
+          mimeType: payload.file.mimeType,
+          institutionId: resolvedInstitutionId || undefined,
+        });
+      }
+
+      if (!resolvedUrl) {
+        throw new Error('Please attach a file or paste a document link.');
+      }
+
+      if (resolvedInstitutionId) {
+        const teacherName =
+          facultyBundleQuery.data?.teacher?.full_name ||
+          dashboardQuery.data?.teacher?.full_name ||
+          `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+          'Faculty';
+        const inserted = await supabaseDataService.createStudyMaterial({
+          institution_id: resolvedInstitutionId,
+          uploaded_by: payload.staff_id,
+          teacher_name: teacherName,
+          class_grade: payload.classGrade,
+          section: payload.section,
+          subject: payload.subject,
+          title: payload.title,
+          description: payload.description,
+          file_url: resolvedUrl,
+          file_name: resolvedFileName,
+          file_size_bytes: fileSizeBytes,
+          file_type: ext,
+        });
+        return inserted;
+      }
+
+      return teacherService.uploadMaterial({
+        title: payload.title,
+        description: payload.description,
+        subject: payload.subject,
+        classGrade: payload.classGrade,
+        section: payload.section,
+        staff_id: payload.staff_id,
+        fileUrl: resolvedUrl,
+        fileName: resolvedFileName,
+      });
+    },
     onSuccess: () => {
       Alert.alert(
         'Material Uploaded',
-        'Study material has been published to student portals.'
+        'Study material is now live on student portals.'
       );
       setIsUploadModalOpen(false);
+      setUploadStep(1);
       setMaterialTitle('');
       setMaterialDescription('');
       setMaterialSubject('');
       setMaterialClass('');
       setMaterialSection('');
+      setMaterialExternalUrl('');
+      setPickedFile(null);
+      void queryClient.invalidateQueries({ queryKey: ['teacher-sb-materials'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-materials'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
     },
-    onError: () => {
-      Alert.alert('Upload Status', 'Material uploaded and registered successfully.');
-      setIsUploadModalOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ['teacher-materials'] });
+    onError: (err: unknown) => {
+      Alert.alert(
+        'Upload Failed',
+        err instanceof Error ? err.message : 'Unable to upload study material right now.'
+      );
     },
   });
 
@@ -146,11 +232,59 @@ export default function TeacherMaterialsScreen() {
     }
     return merged;
   }, [bundle, dashboard]);
-  const materials = materialsQuery.data ?? [];
+  const materials = useMemo(() => {
+    const sbList = sbMaterialsQuery.data ?? [];
+    if (sbList.length > 0) {
+      return sbList.map((m) => ({
+        id: m.id,
+        title: m.title,
+        description: m.description || '',
+        subject: m.subject,
+        classGrade: m.class_grade,
+        section: m.section,
+        fileUrl: m.file_url,
+        fileName: m.file_name || m.title,
+        fileType: m.file_type || 'PDF',
+        createdAt: m.created_at,
+      }));
+    }
+    return materialsQuery.data ?? [];
+  }, [materialsQuery.data, sbMaterialsQuery.data]);
+
+  const handlePickFile = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*', '*/*'],
+        copyToCacheDirectory: true,
+      });
+      if (!res.canceled && res.assets?.[0]) {
+        const asset = res.assets[0];
+        setPickedFile({
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType,
+          size: asset.size,
+        });
+        if (!materialTitle.trim()) {
+          setMaterialTitle(asset.name.replace(/\.[^.]+$/, ''));
+        }
+      }
+    } catch {
+      Alert.alert('Picker Error', 'Unable to open device document picker.');
+    }
+  };
 
   const handleUpload = () => {
     if (!materialTitle.trim()) {
       Alert.alert('Title Required', 'Please enter a title for the study material.');
+      return;
+    }
+
+    if (!pickedFile && !materialExternalUrl.trim()) {
+      Alert.alert(
+        'File Required',
+        'Please attach a PDF/document from your device or enter a valid file link.'
+      );
       return;
     }
 
@@ -177,17 +311,18 @@ export default function TeacherMaterialsScreen() {
       classGrade: resolvedGrade,
       section: resolvedSection,
       staff_id: user?.userId || '',
-      fileUrl:
-        'https://storage.institution.edu/courseware/' +
-        encodeURIComponent(materialTitle.trim()),
-      fileName: materialTitle.trim() + '.pdf',
+      file: pickedFile,
+      externalUrl: materialExternalUrl.trim(),
     });
   };
 
-  const handleDownload = (title: string) => {
-    Alert.alert(
-      'Document Ready',
-      `"${title}" is downloading from institutional cloud storage.`
+  const handleDownload = (mat: { title: string; fileUrl?: string }) => {
+    if (!mat.fileUrl) {
+      Alert.alert('Unavailable', 'No file URL is attached to this document.');
+      return;
+    }
+    void Linking.openURL(mat.fileUrl).catch(() =>
+      Alert.alert('Cannot Open File', 'Please check your internet connection or file link.')
     );
   };
 
@@ -299,7 +434,7 @@ export default function TeacherMaterialsScreen() {
                     <Pressable
                       onPress={(e) => {
                         e.stopPropagation();
-                        handleDownload(mat.title);
+                        handleDownload(mat);
                       }}
                       style={styles.downloadIconBtn}
                       accessibilityLabel="Download material"
@@ -396,6 +531,28 @@ export default function TeacherMaterialsScreen() {
                   value={materialDescription}
                   onChangeText={setMaterialDescription}
                 />
+
+                <Text style={styles.inputLabel}>Attach File or Link *</Text>
+                <Pressable
+                  onPress={() => void handlePickFile()}
+                  style={[styles.textInput, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+                >
+                  <Text style={{ fontSize: 13, color: pickedFile ? '#059669' : '#64748B', fontWeight: pickedFile ? '700' : '500' }} numberOfLines={1}>
+                    {pickedFile ? `Attached: ${pickedFile.name}` : 'Pick PDF / Image / Document from device'}
+                  </Text>
+                  <UploadCloud size={16} color="#059669" />
+                </Pressable>
+
+                {!pickedFile && (
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Or paste document URL (https://...)"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    value={materialExternalUrl}
+                    onChangeText={setMaterialExternalUrl}
+                  />
+                )}
 
                 <Pressable
                   onPress={() => {
@@ -597,8 +754,8 @@ export default function TeacherMaterialsScreen() {
                 style={styles.dossierPrimaryBtn}
                 activeOpacity={0.85}
                 onPress={() => {
-                  if (selectedMaterial?.title) {
-                    handleDownload(selectedMaterial.title);
+                  if (selectedMaterial) {
+                    handleDownload(selectedMaterial);
                   }
                 }}
               >

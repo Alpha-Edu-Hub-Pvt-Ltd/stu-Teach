@@ -221,11 +221,12 @@ export default function TeacherAssignmentsScreen() {
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-pending-evaluations'] });
     },
-    onError: () => {
-      Alert.alert('Notice', 'Assignment logged to academic schedule.');
-      setIsCreateModalOpen(false);
-      setIsAiModalOpen(false);
-      setCreateStep(1);
+    onError: (err: unknown) => {
+      void haptics.error();
+      Alert.alert(
+        'Publish Failed',
+        err instanceof Error ? err.message : 'Unable to publish assignment right now. Please try again.'
+      );
     },
   });
 
