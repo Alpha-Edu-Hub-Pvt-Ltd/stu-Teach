@@ -791,3 +791,22 @@ To eliminate string mismatches (`class_grade` drift) and keep Admin, Teacher, an
    - `app/(student)/(tabs)/academic.tsx` exposes `Schedule | Tasks | Materials` tabs rendering `study_materials` from `get_student_complete_bundle` with `Linking.openURL` file launch and interleaves break slots from `period_slots`.
    - `app/(teacher)/timetable.tsx` merges `period_slots` with `timetable` to display recess/breaks and free periods alongside scheduled lectures.
 
+---
+
+## 11. Canonical `subject_id` Qualifications, Electives & Daily Lesson Logging
+
+1. **Teacher-Subject Qualifications (`institutional_staff_subjects`)**:
+   - Unique on `(institution_id, staff_id, subject_id)` with `is_primary` and `max_periods_per_week`.
+   - Database trigger `trg_sync_staff_subjects_taught` automatically keeps `institutional_staff.academic_duties.subjectsTaught` in sync with `institutional_subjects.name`.
+   - Teachers select their subjects & weekly period capacity in `app/(teacher)/(tabs)/profile.tsx` via `syncStaffSubjects`; Admin Timetable (`timetable/page.tsx`), Classes (`classes/page.tsx`), and `timetableGenerator.ts` filter/score qualified faculty by `subject_id` and workload capacity (`max_periods_per_week`).
+2. **Unified `subject_id` Linking & Safe Campus-Wide Rename**:
+   - `institutional_assignments` and `institutional_study_materials` carry `subject_id UUID REFERENCES institutional_subjects(id)` alongside `institutional_timetable_master`, `institutional_exam_papers`, and `institutional_exam_marks`, auto-linked via `fn_auto_link_subject_id`.
+   - `trg_propagate_subject_rename` (`fn_propagate_subject_rename`) cascades renames on `institutional_subjects.name` across class-subjects, timetable, assignments, study materials, exam papers, exam marks, and staff `subjectsTaught`.
+3. **Elective / Stream Subject Mapping (`student_subject_enrollments`)**:
+   - `institutional_subjects.is_elective` marks optional/stream subjects; `student_subject_enrollments (institution_id, class_id, student_id, subject_id, academic_year, status)` restricts `HomeroomMarksEntry.tsx` rosters and filters the Student Subject Hub in `app/(student)/(tabs)/academic.tsx`.
+4. **Daily Lesson Logging & Student Unified Subject Hub (`institutional_lesson_logs`)**:
+   - Teachers log period chapter/topic updates & syllabus completion `%` inside `app/(teacher)/timetable.tsx` (`createLessonLog`), synced into `lesson_logs`, `class_subjects`, `student_electives` (`get_student_complete_bundle`) and `subjects_catalog`, `staff_subjects`, `class_subjects`, `lesson_logs` (`get_faculty_complete_bundle`).
+   - `app/(student)/(tabs)/academic.tsx` surfaces a **My Subjects Hub** aggregating Teacher, Syllabus Progress, Weekly Timetable Slots, Assignments, Study Materials, and Published Marks per canonical subject.
+   - Admin Reports (`reports/page.tsx` + `GET /api/institution/reports?type=subject_analytics`) computes cross-section subject-level pass rates and averages keyed by `subject_id`.
+
+

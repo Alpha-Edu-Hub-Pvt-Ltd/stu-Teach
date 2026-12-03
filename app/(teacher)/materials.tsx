@@ -48,6 +48,7 @@ export default function TeacherMaterialsScreen() {
   const [materialTitle, setMaterialTitle] = useState('');
   const [materialDescription, setMaterialDescription] = useState('');
   const [materialSubject, setMaterialSubject] = useState('');
+  const [materialSubjectId, setMaterialSubjectId] = useState<string | null>(null);
   const [materialClass, setMaterialClass] = useState('');
   const [materialSection, setMaterialSection] = useState('');
   const [materialExternalUrl, setMaterialExternalUrl] = useState('');
@@ -127,6 +128,7 @@ export default function TeacherMaterialsScreen() {
       title: string;
       description?: string;
       subject: string;
+      subjectId?: string | null;
       classGrade: string;
       section: string;
       staff_id: string;
@@ -164,6 +166,7 @@ export default function TeacherMaterialsScreen() {
           class_grade: payload.classGrade,
           section: payload.section,
           subject: payload.subject,
+          subject_id: payload.subjectId ?? null,
           title: payload.title,
           description: payload.description,
           file_url: resolvedUrl,
@@ -195,6 +198,7 @@ export default function TeacherMaterialsScreen() {
       setMaterialTitle('');
       setMaterialDescription('');
       setMaterialSubject('');
+      setMaterialSubjectId(null);
       setMaterialClass('');
       setMaterialSection('');
       setMaterialExternalUrl('');
@@ -304,10 +308,22 @@ export default function TeacherMaterialsScreen() {
       return;
     }
 
+    const resolvedSubjectName = materialSubject.trim() || classes[0]?.subject || 'General';
+    const resolvedSubId =
+      materialSubjectId ||
+      facultyBundleQuery.data?.staff_subjects?.find(
+        (s) => s.subject_name?.toLowerCase() === resolvedSubjectName.toLowerCase()
+      )?.subject_id ||
+      facultyBundleQuery.data?.subjects_catalog?.find(
+        (s) => s.name?.toLowerCase() === resolvedSubjectName.toLowerCase()
+      )?.id ||
+      null;
+
     uploadMaterialMutation.mutate({
       title: materialTitle.trim(),
       description: materialDescription.trim() || undefined,
-      subject: materialSubject.trim() || classes[0]?.subject || 'General',
+      subject: resolvedSubjectName,
+      subjectId: resolvedSubId,
       classGrade: resolvedGrade,
       section: resolvedSection,
       staff_id: user?.userId || '',
@@ -516,11 +532,66 @@ export default function TeacherMaterialsScreen() {
                 />
 
                 <Text style={styles.inputLabel}>Subject</Text>
+                {(facultyBundleQuery.data?.staff_subjects?.length ||
+                  facultyBundleQuery.data?.subjects_catalog?.length) ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6, paddingBottom: 6 }}
+                  >
+                    {(facultyBundleQuery.data?.staff_subjects?.length
+                      ? facultyBundleQuery.data.staff_subjects.map((s) => ({
+                          id: s.subject_id,
+                          name: s.subject_name || '',
+                        }))
+                      : (facultyBundleQuery.data?.subjects_catalog ?? []).map((s) => ({
+                          id: s.id,
+                          name: s.name,
+                        }))
+                    )
+                      .filter((s) => Boolean(s.name))
+                      .map((s) => {
+                        const active =
+                          materialSubjectId === s.id ||
+                          materialSubject.toLowerCase() === s.name.toLowerCase();
+                        return (
+                          <Pressable
+                            key={s.id}
+                            onPress={() => {
+                              setMaterialSubject(s.name);
+                              setMaterialSubjectId(s.id);
+                            }}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 5,
+                              borderRadius: 9,
+                              borderWidth: 1,
+                              borderColor: active ? '#059669' : '#CBD5E1',
+                              backgroundColor: active ? '#ECFDF5' : '#F8FAFC',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11.5,
+                                fontWeight: '700',
+                                color: active ? '#059669' : '#475569',
+                              }}
+                            >
+                              {s.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                  </ScrollView>
+                ) : null}
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Physics"
                   value={materialSubject}
-                  onChangeText={setMaterialSubject}
+                  onChangeText={(txt) => {
+                    setMaterialSubject(txt);
+                    setMaterialSubjectId(null);
+                  }}
                 />
 
                 <Text style={styles.inputLabel}>Description / Instructions</Text>

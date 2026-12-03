@@ -424,6 +424,76 @@ export interface PendingEvaluationItem {
   max_marks: number;
 }
 
+export interface CanonicalSubjectRecord {
+  id: string;
+  institution_id: string;
+  name: string;
+  code: string;
+  category?: string;
+  default_max_marks?: number;
+  default_passing_marks?: number;
+  is_elective?: boolean;
+}
+
+export interface StaffSubjectMappingRecord {
+  id: string;
+  institution_id: string;
+  staff_id: string;
+  subject_id: string;
+  subject_name?: string;
+  subject_code?: string;
+  category?: string;
+  is_primary?: boolean;
+  max_periods_per_week?: number;
+}
+
+export interface ClassSubjectMappingRecord {
+  id: string;
+  institution_id: string;
+  class_id: string;
+  subject_id: string;
+  subject_name: string;
+  subject_code?: string;
+  category?: string;
+  class_grade?: string;
+  section?: string;
+  class_label?: string;
+  teacher_id?: string | null;
+  teacher_name?: string | null;
+  max_marks?: number;
+  passing_marks?: number;
+  periods_per_week?: number;
+  is_elective?: boolean;
+}
+
+export interface StudentElectiveRecord {
+  id: string;
+  institution_id: string;
+  class_id: string;
+  student_id: string;
+  subject_id: string;
+  academic_year?: string;
+  status?: string;
+}
+
+export interface LessonLogRecord {
+  id: string;
+  institution_id: string;
+  class_id: string;
+  subject_id: string;
+  teacher_id: string;
+  teacher_name?: string | null;
+  subject_name?: string | null;
+  resolved_subject_name?: string | null;
+  lesson_date: string;
+  period_number?: number | null;
+  chapter_title: string;
+  topic_covered?: string | null;
+  completion_pct: number;
+  academic_year?: string;
+  created_at?: string;
+}
+
 export interface StudentCompleteBundle {
   student: Record<string, any> | null;
   institution: Record<string, any> | null;
@@ -450,6 +520,9 @@ export interface StudentCompleteBundle {
     published_marks: ExamMarkRecord[];
   };
   grading_scales?: GradingScaleRecord[];
+  class_subjects?: ClassSubjectMappingRecord[];
+  student_electives?: StudentElectiveRecord[];
+  lesson_logs?: LessonLogRecord[];
   leaves: LeaveApplicationRecord[];
   notices: NoticeRecord[];
 }
@@ -477,6 +550,10 @@ export interface FacultyCompleteBundle {
   exam_duties: ExamDutyRecord[];
   assignments: any[];
   grading_scales?: GradingScaleRecord[];
+  subjects_catalog?: CanonicalSubjectRecord[];
+  staff_subjects?: StaffSubjectMappingRecord[];
+  class_subjects?: ClassSubjectMappingRecord[];
+  lesson_logs?: LessonLogRecord[];
   leaves: LeaveApplicationRecord[];
   homeroom_pending_leaves: LeaveApplicationRecord[];
   notices: NoticeRecord[];
@@ -1055,6 +1132,7 @@ export const supabaseDataService = {
     class_grade?: string;
     section?: string;
     subject: string;
+    subject_id?: string | null;
     assignment_type: string;
     due_date: string;
     max_marks: number;
@@ -1073,6 +1151,7 @@ export const supabaseDataService = {
         class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || '',
         section: assignment.section || assignment.class_target.split('-')[1] || '',
         subject: assignment.subject,
+        subject_id: assignment.subject_id ?? null,
         assignment_type: assignment.assignment_type,
         due_date: assignment.due_date,
         max_marks: assignment.max_marks,
@@ -2246,6 +2325,7 @@ export const supabaseDataService = {
     class_grade: string;
     section: string;
     subject: string;
+    subject_id?: string | null;
     title: string;
     description?: string;
     file_url: string;
@@ -2262,6 +2342,7 @@ export const supabaseDataService = {
         class_grade: payload.class_grade,
         section: payload.section,
         subject: payload.subject,
+        subject_id: payload.subject_id ?? null,
         title: payload.title,
         description: payload.description || null,
         file_url: payload.file_url,
@@ -2329,6 +2410,103 @@ export const supabaseDataService = {
       return rows?.[0] ?? null;
     } catch {
       return null;
+    }
+  },
+
+  /**
+   * Sync canonical subject qualifications (`institutional_staff_subjects`) for a teacher.
+   */
+  async syncStaffSubjects(params: {
+    institutionId: string;
+    staffId: string;
+    subjectIds: string[];
+    maxPeriodsPerWeek?: number;
+  }): Promise<void> {
+    if (!params.institutionId || !params.staffId) return;
+    const existing = await supabaseFetch<Array<{ id: string; subject_id: string }>>(
+      `institutional_staff_subjects?institution_id=eq.${encodeURIComponent(params.institutionId)}&staff_id=eq.${encodeURIComponent(params.staffId)}&select=id,subject_id`
+    ).catch(() => []);
+
+    const targetSet = new Set(params.subjectIds.filter(Boolean));
+    const toDelete = existing.filter((row) => !targetSet.has(row.subject_id));
+    for (const row of toDelete) {
+      await supabaseFetch(
+        `institutional_staff_subjects?id=eq.${encodeURIComponent(row.id)}`,
+        { method: 'DELETE' }
+      ).catch(() => {});
+    }
+
+    if (targetSet.size > 0) {
+      const payload = Array.from(targetSet).map((sid, idx) => ({
+        institution_id: params.institutionId,
+        staff_id: params.staffId,
+        subject_id: sid,
+        is_primary: idx === 0,
+        max_periods_per_week: Number(params.maxPeriodsPerWeek) || 30,
+        updated_at: new Date().toISOString(),
+      }));
+      await supabaseFetch(
+        `institutional_staff_subjects?on_conflict=institution_id,staff_id,subject_id`,
+        {
+          method: 'POST',
+          headers: {
+            Prefer: 'resolution=merge-duplicates,return=minimal',
+          },
+          body: payload,
+        }
+      );
+    }
+  },
+
+  /**
+   * Log daily syllabus progress / lesson delivery for a canonical (class_id, subject_id, teacher_id).
+   */
+  async createLessonLog(payload: {
+    institution_id: string;
+    class_id: string;
+    subject_id: string;
+    teacher_id: string;
+    teacher_name?: string;
+    subject_name?: string;
+    lesson_date?: string;
+    period_number?: number;
+    chapter_title: string;
+    topic_covered?: string;
+    completion_pct: number;
+  }) {
+    const rows = await supabaseFetch<LessonLogRecord[]>('institutional_lesson_logs', {
+      method: 'POST',
+      body: {
+        institution_id: payload.institution_id,
+        class_id: payload.class_id,
+        subject_id: payload.subject_id,
+        teacher_id: payload.teacher_id,
+        teacher_name: payload.teacher_name || 'Faculty',
+        subject_name: payload.subject_name || null,
+        lesson_date: payload.lesson_date || new Date().toISOString().split('T')[0],
+        period_number: payload.period_number ?? null,
+        chapter_title: payload.chapter_title.trim(),
+        topic_covered: payload.topic_covered?.trim() || null,
+        completion_pct: Math.max(0, Math.min(100, Number(payload.completion_pct) || 0)),
+      },
+    });
+    return rows?.[0] ?? null;
+  },
+
+  /**
+   * Fetch student elective enrollments for a class.
+   */
+  async getClassElectiveEnrollments(
+    institutionId: string,
+    classId: string
+  ): Promise<StudentElectiveRecord[]> {
+    if (!institutionId || !classId) return [];
+    try {
+      return await supabaseFetch<StudentElectiveRecord[]>(
+        `student_subject_enrollments?institution_id=eq.${encodeURIComponent(institutionId)}&class_id=eq.${encodeURIComponent(classId)}&status=eq.ACTIVE`
+      );
+    } catch {
+      return [];
     }
   },
 };

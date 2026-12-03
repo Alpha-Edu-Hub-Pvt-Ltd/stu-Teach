@@ -113,6 +113,43 @@ export default function StudentAcademicScreen() {
     submission?: StudentSubmission;
   } | null>(null);
 
+  // Unified Subject Hub Modal State
+  const [selectedSubjectHub, setSelectedSubjectHub] = useState<{
+    key: string;
+    subjectId: string | null;
+    subjectName: string;
+    subjectCode?: string;
+    isElective: boolean;
+    teacherName: string;
+    periodsPerWeek: number;
+    latestCompletionPct: number | null;
+    lessonLogs: {
+      id: string;
+      chapter_title: string;
+      topic_covered?: string | null;
+      completion_pct: number;
+      lesson_date: string;
+      teacher_name?: string | null;
+    }[];
+    timetableSlots: {
+      day: string;
+      period: number;
+      time: string;
+      room: string;
+      teacher: string;
+    }[];
+    assignments: AssignmentItem[];
+    materials: any[];
+    marks: {
+      exam_id: string;
+      subject: string;
+      marks_obtained: number | null;
+      max_marks: number;
+      passing_marks: number;
+      is_absent: boolean;
+    }[];
+  } | null>(null);
+
   // Queries
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
@@ -314,6 +351,203 @@ export default function StudentAcademicScreen() {
       return true;
     });
   }, [assignments, assignmentFilter, submissionsMap]);
+
+  // Unified Canonical Subject Hub (aggregates teacher, syllabus logs, timetable, tasks, materials & marks)
+  const subjectHubList = useMemo(() => {
+    if (!hasActiveClass) return [];
+    const bundle = studentBundleQuery.data;
+    const rawClassSubjects = bundle?.class_subjects ?? [];
+    const studentElectives = bundle?.student_electives ?? [];
+    const enrolledElectiveIds = new Set(
+      studentElectives.map((e) => e.subject_id).filter(Boolean)
+    );
+    const allLogs = bundle?.lesson_logs ?? [];
+    const allTimetableRows = bundle?.timetable ?? [];
+    const allPublishedMarks = bundle?.examinations?.published_marks ?? [];
+    const assignmentSubjectIdMap = new Map<string, string>();
+    (bundle?.assignments ?? []).forEach((raw: any) => {
+      if (raw?.id && raw?.subject_id) {
+        assignmentSubjectIdMap.set(String(raw.id), String(raw.subject_id));
+      }
+    });
+
+    const norm = (val?: string | null) => String(val ?? '').trim().toLowerCase();
+    const dayRank: Record<string, number> = {
+      monday: 1,
+      tuesday: 2,
+      wednesday: 3,
+      thursday: 4,
+      friday: 5,
+      saturday: 6,
+      sunday: 7,
+    };
+
+    const seeds: {
+      subjectId: string | null;
+      subjectName: string;
+      subjectCode?: string;
+      isElective: boolean;
+      teacherName?: string | null;
+      periodsPerWeek: number;
+    }[] = [];
+
+    if (rawClassSubjects.length > 0) {
+      rawClassSubjects.forEach((cs) => {
+        // When student has explicit elective enrollments, hide unselected elective streams
+        if (cs.is_elective && enrolledElectiveIds.size > 0 && !enrolledElectiveIds.has(cs.subject_id)) {
+          return;
+        }
+        seeds.push({
+          subjectId: cs.subject_id || null,
+          subjectName: cs.subject_name || 'Subject',
+          subjectCode: cs.subject_code,
+          isElective: Boolean(cs.is_elective),
+          teacherName: cs.teacher_name,
+          periodsPerWeek: cs.periods_per_week || 0,
+        });
+      });
+    } else {
+      const seenNames = new Map<string, {
+        subjectId: string | null;
+        subjectName: string;
+        teacherName?: string | null;
+      }>();
+      const registerName = (name?: string | null, subjectId?: string | null, teacherName?: string | null) => {
+        const clean = String(name ?? '').trim();
+        if (!clean || clean.toLowerCase() === 'break' || clean.toLowerCase() === 'recess') return;
+        const key = clean.toLowerCase();
+        if (!seenNames.has(key)) {
+          seenNames.set(key, { subjectId: subjectId || null, subjectName: clean, teacherName });
+        }
+      };
+
+      allTimetableRows.forEach((r: any) =>
+        registerName(r.subject, r.subject_id, r.teacher_name)
+      );
+      if (seenNames.size === 0) {
+        Object.values(schedule).forEach((clsDays) => {
+          Object.values(clsDays).forEach((daySlots) => {
+            daySlots.forEach((slot) => {
+              if (!(slot as any).isBreak) registerName(slot.subject, null, slot.teacher);
+            });
+          });
+        });
+      }
+      assignments.forEach((a) =>
+        registerName(a.subject, assignmentSubjectIdMap.get(a.id) ?? null, a.teacherName)
+      );
+      studyMaterials.forEach((m: any) =>
+        registerName(m.subject, m.subject_id ?? null, m.teacher_name)
+      );
+      allPublishedMarks.forEach((mk: any) =>
+        registerName(mk.subject, mk.subject_id ?? null, null)
+      );
+
+      seenNames.forEach((v) => {
+        seeds.push({
+          subjectId: v.subjectId,
+          subjectName: v.subjectName,
+          isElective: false,
+          teacherName: v.teacherName,
+          periodsPerWeek: 0,
+        });
+      });
+    }
+
+    return seeds.map((seed) => {
+      const targetNorm = norm(seed.subjectName);
+      const matchesSubject = (candidateId?: string | null, candidateName?: string | null) => {
+        if (seed.subjectId && candidateId && seed.subjectId === candidateId) return true;
+        return Boolean(targetNorm) && norm(candidateName) === targetNorm;
+      };
+
+      const matchedLogs = allLogs
+        .filter((l) => matchesSubject(l.subject_id, l.resolved_subject_name || l.subject_name))
+        .sort((a, b) => String(b.lesson_date || '').localeCompare(String(a.lesson_date || '')));
+
+      const matchedTimetable: {
+        day: string;
+        period: number;
+        time: string;
+        room: string;
+        teacher: string;
+      }[] = [];
+
+      if (allTimetableRows.length > 0) {
+        allTimetableRows.forEach((r: any) => {
+          if (matchesSubject(r.subject_id, r.subject)) {
+            matchedTimetable.push({
+              day: r.day_of_week || 'Weekday',
+              period: Number(r.period_number || 0),
+              time: r.time_slot || (r.start_time && r.end_time ? `${r.start_time} - ${r.end_time}` : ''),
+              room: r.room_number || 'Classroom',
+              teacher: r.teacher_name || 'Faculty',
+            });
+          }
+        });
+      } else {
+        Object.values(schedule).forEach((clsDays) => {
+          Object.entries(clsDays).forEach(([day, slots]) => {
+            slots.forEach((s) => {
+              if (!(s as any).isBreak && matchesSubject(null, s.subject)) {
+                matchedTimetable.push({
+                  day,
+                  period: s.period,
+                  time: s.time,
+                  room: s.room || 'Classroom',
+                  teacher: s.teacher || 'Faculty',
+                });
+              }
+            });
+          });
+        });
+      }
+
+      matchedTimetable.sort((a, b) => {
+        const dr = (dayRank[norm(a.day)] ?? 99) - (dayRank[norm(b.day)] ?? 99);
+        return dr !== 0 ? dr : a.period - b.period;
+      });
+
+      const matchedAssignments = assignments.filter((a) =>
+        matchesSubject(assignmentSubjectIdMap.get(a.id) ?? null, a.subject)
+      );
+      const matchedMaterials = studyMaterials.filter((m: any) =>
+        matchesSubject(m.subject_id ?? null, m.subject)
+      );
+      const matchedMarks = allPublishedMarks.filter((mk: any) =>
+        matchesSubject(mk.subject_id ?? null, mk.subject)
+      );
+
+      const resolvedTeacher =
+        (seed.teacherName && seed.teacherName.trim()) ||
+        matchedTimetable.find((t) => t.teacher && t.teacher !== 'Faculty')?.teacher ||
+        matchedLogs.find((l) => l.teacher_name)?.teacher_name ||
+        'Faculty Assigned';
+
+      return {
+        key: seed.subjectId || targetNorm || seed.subjectName,
+        subjectId: seed.subjectId,
+        subjectName: seed.subjectName,
+        subjectCode: seed.subjectCode,
+        isElective: seed.isElective,
+        teacherName: resolvedTeacher,
+        periodsPerWeek: seed.periodsPerWeek || matchedTimetable.length,
+        latestCompletionPct:
+          matchedLogs.length > 0 ? Number(matchedLogs[0].completion_pct ?? 0) : null,
+        lessonLogs: matchedLogs,
+        timetableSlots: matchedTimetable,
+        assignments: matchedAssignments,
+        materials: matchedMaterials,
+        marks: matchedMarks,
+      };
+    });
+  }, [
+    assignments,
+    hasActiveClass,
+    schedule,
+    studentBundleQuery.data,
+    studyMaterials,
+  ]);
 
   // Handle hardware & UI Back Navigation
   const handleBack = useCallback(() => {
@@ -615,6 +849,47 @@ export default function StudentAcademicScreen() {
           )}
         </Pressable>
       </View>
+
+      {/* UNIFIED SUBJECT HUB STRIP */}
+      {hasActiveClass && subjectHubList.length > 0 && (
+        <View style={styles.subjectHubStripWrap}>
+          <View style={styles.subjectHubStripHeader}>
+            <Text style={styles.subjectHubStripLabel}>MY SUBJECTS HUB</Text>
+            <Text style={styles.subjectHubStripHint}>Tap for syllabus & resources</Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.subjectHubScrollContent}
+          >
+            {subjectHubList.map((sub) => (
+              <Pressable
+                key={sub.key}
+                onPress={() => {
+                  void haptics.selection();
+                  setSelectedSubjectHub(sub);
+                }}
+                style={({ pressed }) => [
+                  styles.subjectHubChip,
+                  pressed && { opacity: 0.78, transform: [{ scale: 0.98 }] },
+                ]}
+              >
+                <BookOpen size={13} color="#0066FF" />
+                <Text style={styles.subjectHubChipText} numberOfLines={1}>
+                  {sub.subjectName}
+                </Text>
+                {sub.latestCompletionPct !== null && (
+                  <View style={styles.subjectHubPctPill}>
+                    <Text style={styles.subjectHubPctText}>
+                      {sub.latestCompletionPct}%
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {/* ============================================================== */}
       {/* TAB 1: ACADEMIC TIMETABLE                                      */}
@@ -1070,6 +1345,265 @@ export default function StudentAcademicScreen() {
           <View style={{ height: 110 }} />
         </ScrollView>
       )}
+
+      {/* ============================================================== */}
+      {/* UNIFIED SUBJECT HUB MODAL                                      */}
+      {/* ============================================================== */}
+      <Modal
+        visible={Boolean(selectedSubjectHub)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSelectedSubjectHub(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.subjectHubModalCard}>
+            <View style={styles.subjectHubModalHeader}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Text style={styles.subjectHubModalTitle}>
+                    {selectedSubjectHub?.subjectName}
+                  </Text>
+                  {selectedSubjectHub?.subjectCode ? (
+                    <View style={styles.subjectHubCodePill}>
+                      <Text style={styles.subjectHubCodeText}>
+                        {selectedSubjectHub.subjectCode}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {selectedSubjectHub?.isElective ? (
+                    <View style={[styles.subjectHubCodePill, { backgroundColor: '#F5F3FF' }]}>
+                      <Text style={[styles.subjectHubCodeText, { color: '#6D28D9' }]}>
+                        Elective
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.subjectHubModalSub}>
+                  Faculty: {selectedSubjectHub?.teacherName || 'Assigned Faculty'}
+                  {selectedSubjectHub?.periodsPerWeek
+                    ? ` • ${selectedSubjectHub.periodsPerWeek} periods/wk`
+                    : ''}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setSelectedSubjectHub(null)}
+                style={styles.subjectHubCloseBtn}
+              >
+                <X size={18} color="#475569" />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.subjectHubModalBody}
+            >
+              {/* Syllabus Progress Card */}
+              <View style={styles.subjectHubSectionCard}>
+                <View style={styles.subjectHubProgressHeader}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <GraduationCap size={15} color="#0066FF" />
+                    <Text style={styles.subjectHubSectionTitle}>Syllabus Progress</Text>
+                  </View>
+                  <Text style={styles.subjectHubProgressValue}>
+                    {selectedSubjectHub?.latestCompletionPct !== null &&
+                    selectedSubjectHub?.latestCompletionPct !== undefined
+                      ? `${selectedSubjectHub.latestCompletionPct}% Completed`
+                      : 'Not Logged Yet'}
+                  </Text>
+                </View>
+                <View style={styles.subjectHubProgressTrack}>
+                  <View
+                    style={[
+                      styles.subjectHubProgressFill,
+                      {
+                        width: `${Math.min(
+                          100,
+                          Math.max(0, selectedSubjectHub?.latestCompletionPct ?? 0)
+                        )}%`,
+                      },
+                    ]}
+                  />
+                </View>
+                {selectedSubjectHub && selectedSubjectHub.lessonLogs.length > 0 ? (
+                  <View style={{ marginTop: 10, gap: 8 }}>
+                    {selectedSubjectHub.lessonLogs.slice(0, 4).map((log) => (
+                      <View key={log.id} style={styles.subjectHubLogRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.subjectHubLogTitle}>{log.chapter_title}</Text>
+                          {log.topic_covered ? (
+                            <Text style={styles.subjectHubLogMeta} numberOfLines={2}>
+                              {log.topic_covered}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={styles.subjectHubLogPct}>{log.completion_pct}%</Text>
+                          <Text style={styles.subjectHubLogDate}>{log.lesson_date}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.subjectHubEmptyNote}>
+                    Daily chapter & topic updates from your teacher will appear here.
+                  </Text>
+                )}
+              </View>
+
+              {/* Weekly Timetable Slots */}
+              <View style={styles.subjectHubSectionCard}>
+                <View style={styles.subjectHubSectionHeaderRow}>
+                  <Calendar size={15} color="#0284C7" />
+                  <Text style={styles.subjectHubSectionTitle}>
+                    Weekly Schedule ({selectedSubjectHub?.timetableSlots.length ?? 0})
+                  </Text>
+                </View>
+                {selectedSubjectHub && selectedSubjectHub.timetableSlots.length > 0 ? (
+                  <View style={styles.subjectHubSlotWrap}>
+                    {selectedSubjectHub.timetableSlots.map((slot, idx) => (
+                      <View
+                        key={`${slot.day}-${slot.period}-${idx}`}
+                        style={styles.subjectHubSlotChip}
+                      >
+                        <Text style={styles.subjectHubSlotDay}>
+                          {slot.day.slice(0, 3)} • P{slot.period}
+                        </Text>
+                        <Text style={styles.subjectHubSlotTime}>
+                          {slot.time || 'Scheduled'} ({slot.room})
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.subjectHubEmptyNote}>No weekly timetable slots linked.</Text>
+                )}
+              </View>
+
+              {/* Subject Tasks & Assignments */}
+              <View style={styles.subjectHubSectionCard}>
+                <View style={styles.subjectHubSectionHeaderRow}>
+                  <CheckCircle2 size={15} color="#D97706" />
+                  <Text style={styles.subjectHubSectionTitle}>
+                    Tasks & Assessments ({selectedSubjectHub?.assignments.length ?? 0})
+                  </Text>
+                </View>
+                {selectedSubjectHub && selectedSubjectHub.assignments.length > 0 ? (
+                  <View style={{ gap: 8 }}>
+                    {selectedSubjectHub.assignments.map((asg) => {
+                      const sub = submissionsMap.get(asg.id);
+                      return (
+                        <Pressable
+                          key={asg.id}
+                          onPress={() => {
+                            setSelectedSubjectHub(null);
+                            setActiveTab('ASSIGNMENTS');
+                          }}
+                          style={styles.subjectHubItemRow}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.subjectHubItemTitle}>{asg.title}</Text>
+                            <Text style={styles.subjectHubItemMeta}>
+                              Due {new Date(asg.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} • {asg.totalMarks} marks
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.subjectHubStatusTag,
+                              { backgroundColor: sub ? '#DCFCE7' : '#FEF3C7' },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.subjectHubStatusTagText,
+                                { color: sub ? '#15803D' : '#B45309' },
+                              ]}
+                            >
+                              {sub ? sub.status : 'Pending'}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text style={styles.subjectHubEmptyNote}>No assignments for this subject yet.</Text>
+                )}
+              </View>
+
+              {/* Study Materials */}
+              <View style={styles.subjectHubSectionCard}>
+                <View style={styles.subjectHubSectionHeaderRow}>
+                  <FileText size={15} color="#059669" />
+                  <Text style={styles.subjectHubSectionTitle}>
+                    Study Materials ({selectedSubjectHub?.materials.length ?? 0})
+                  </Text>
+                </View>
+                {selectedSubjectHub && selectedSubjectHub.materials.length > 0 ? (
+                  <View style={{ gap: 8 }}>
+                    {selectedSubjectHub.materials.map((mat: any) => (
+                      <View key={mat.id} style={styles.subjectHubItemRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.subjectHubItemTitle}>{mat.title}</Text>
+                          <Text style={styles.subjectHubItemMeta}>
+                            {String(mat.file_type || 'RESOURCE').toUpperCase()} • {mat.teacher_name || 'Faculty'}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() => {
+                            if (!mat.file_url) {
+                              Alert.alert('Unavailable', 'File link is not attached yet.');
+                              return;
+                            }
+                            void Linking.openURL(String(mat.file_url)).catch(() =>
+                              Alert.alert('Cannot Open File', 'Please verify your internet connection.')
+                            );
+                          }}
+                          style={styles.subjectHubOpenFileBtn}
+                        >
+                          <Text style={styles.subjectHubOpenFileText}>Open</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.subjectHubEmptyNote}>No study notes uploaded for this subject yet.</Text>
+                )}
+              </View>
+
+              {/* Published Exam Marks */}
+              <View style={styles.subjectHubSectionCard}>
+                <View style={styles.subjectHubSectionHeaderRow}>
+                  <Award size={15} color="#7C3AED" />
+                  <Text style={styles.subjectHubSectionTitle}>
+                    Published Exam Marks ({selectedSubjectHub?.marks.length ?? 0})
+                  </Text>
+                </View>
+                {selectedSubjectHub && selectedSubjectHub.marks.length > 0 ? (
+                  <View style={{ gap: 8 }}>
+                    {selectedSubjectHub.marks.map((mk, idx) => (
+                      <View key={`${mk.exam_id}-${idx}`} style={styles.subjectHubItemRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.subjectHubItemTitle}>{mk.subject}</Text>
+                          <Text style={styles.subjectHubItemMeta}>
+                            Pass mark: {mk.passing_marks} / {mk.max_marks}
+                          </Text>
+                        </View>
+                        <Text style={styles.subjectHubMarkScore}>
+                          {mk.is_absent
+                            ? 'Absent'
+                            : `${mk.marks_obtained ?? '—'} / ${mk.max_marks}`}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.subjectHubEmptyNote}>No published examination marks yet.</Text>
+                )}
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* ============================================================== */}
       {/* INTERACTIVE TEST RUNNER MODAL                                  */}
@@ -2912,5 +3446,256 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: '#0F172A',
     fontWeight: '600',
+  },
+  subjectHubStripWrap: {
+    paddingTop: 10,
+    paddingBottom: 6,
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  subjectHubStripHeader: {
+    paddingHorizontal: 18,
+    marginBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  subjectHubStripLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.7,
+  },
+  subjectHubStripHint: {
+    fontSize: 10.5,
+    color: '#94A3B8',
+    fontWeight: '500',
+  },
+  subjectHubScrollContent: {
+    paddingHorizontal: 18,
+    gap: 8,
+    paddingBottom: 2,
+  },
+  subjectHubChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  subjectHubChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    maxWidth: 150,
+  },
+  subjectHubPctPill: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  subjectHubPctText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0066FF',
+  },
+  subjectHubModalCard: {
+    width: '100%',
+    maxHeight: '86%',
+    backgroundColor: '#F8FAFC',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
+  },
+  subjectHubModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    padding: 18,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  subjectHubModalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  subjectHubCodePill: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  subjectHubCodeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0066FF',
+  },
+  subjectHubModalSub: {
+    fontSize: 12.5,
+    color: '#64748B',
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  subjectHubCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subjectHubModalBody: {
+    padding: 16,
+    gap: 12,
+    paddingBottom: 28,
+  },
+  subjectHubSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  subjectHubSectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 10,
+  },
+  subjectHubSectionTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  subjectHubProgressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  subjectHubProgressValue: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0066FF',
+  },
+  subjectHubProgressTrack: {
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  subjectHubProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#0066FF',
+  },
+  subjectHubLogRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  subjectHubLogTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  subjectHubLogMeta: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  subjectHubLogPct: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  subjectHubLogDate: {
+    fontSize: 10.5,
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  subjectHubSlotWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  subjectHubSlotChip: {
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  subjectHubSlotDay: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#0369A1',
+  },
+  subjectHubSlotTime: {
+    fontSize: 11,
+    color: '#475569',
+    marginTop: 1,
+  },
+  subjectHubItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  subjectHubItemTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  subjectHubItemMeta: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  subjectHubStatusTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  subjectHubStatusTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  subjectHubOpenFileBtn: {
+    backgroundColor: '#0066FF',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  subjectHubOpenFileText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  subjectHubMarkScore: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#6D28D9',
+  },
+  subjectHubEmptyNote: {
+    fontSize: 12,
+    color: '#94A3B8',
+    fontStyle: 'italic',
   },
 });

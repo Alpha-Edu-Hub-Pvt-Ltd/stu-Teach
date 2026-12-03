@@ -107,6 +107,8 @@ export default function TeacherProfileScreen() {
   const [editAddress, setEditAddress] = useState('');
   const [editAltPhone, setEditAltPhone] = useState('');
   const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
+  const [editMaxPeriods, setEditMaxPeriods] = useState('30');
 
   // Re-tap active navigation tab to collapse pill or close modals
   useEffect(() => {
@@ -146,6 +148,13 @@ export default function TeacherProfileScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const institutionNicknameQuery = useQuery({
     queryKey: ['institution-app-display-name', user?.tenantId],
     queryFn: () => supabaseDataService.getInstitutionAppDisplayName(user?.tenantId),
@@ -153,11 +162,24 @@ export default function TeacherProfileScreen() {
   });
 
   const updateProfileMutation = useMutation({
-    mutationFn: teacherService.updateProfile,
+    mutationFn: async (payload: Parameters<typeof teacherService.updateProfile>[0]) => {
+      const instId =
+        facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || '';
+      if (instId && user?.userId) {
+        await supabaseDataService.syncStaffSubjects({
+          institutionId: instId,
+          staffId: user.userId,
+          subjectIds: selectedSubjectIds,
+          maxPeriodsPerWeek: Number(editMaxPeriods) || 30,
+        });
+      }
+      return teacherService.updateProfile(payload);
+    },
     onSuccess: () => {
-      Alert.alert('Profile Updated', 'Faculty dossier updated successfully in the database.');
+      Alert.alert('Profile Updated', 'Faculty dossier & teaching subjects saved.');
       setIsEditDossierModalOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
     },
     onError: (err: unknown) => {
       Alert.alert(
@@ -168,7 +190,10 @@ export default function TeacherProfileScreen() {
   });
 
   const dashboard = dashboardQuery.data;
-  const teacher = dashboard?.teacher;
+  const bundle = facultyBundleQuery.data;
+  const teacher = (bundle?.teacher as any) || dashboard?.teacher;
+  const subjectsCatalog = bundle?.subjects_catalog ?? [];
+  const staffSubjects = bundle?.staff_subjects ?? [];
 
   const handleOpenEditDossier = () => {
     setEditBio(teacher?.bio || '');
@@ -176,6 +201,8 @@ export default function TeacherProfileScreen() {
     setEditAddress(teacher?.address || '');
     setEditAltPhone(teacher?.alt_phone || '');
     setEditEmergencyPhone(teacher?.emergency_contact || '');
+    setSelectedSubjectIds(staffSubjects.map((s) => s.subject_id));
+    setEditMaxPeriods(String(staffSubjects[0]?.max_periods_per_week || 30));
     setIsEditDossierModalOpen(true);
   };
 
@@ -457,7 +484,20 @@ export default function TeacherProfileScreen() {
                     <InfoRow
                       icon={<GraduationCap size={15} color="#059669" />}
                       label="Assigned Homeroom"
-                      value={dashboard?.assignedHomeroom || 'Not assigned'}
+                      value={
+                        bundle?.homeroom?.class_label ||
+                        dashboard?.assignedHomeroom ||
+                        'Not assigned'
+                      }
+                    />
+                    <InfoRow
+                      icon={<CheckCircle2 size={15} color="#059669" />}
+                      label="Subjects Taught"
+                      value={
+                        staffSubjects.length > 0
+                          ? staffSubjects.map((s) => s.subject_name).filter(Boolean).join(', ')
+                          : 'Tap Edit to select'
+                      }
                     />
                     <InfoRow
                       icon={<User size={15} color="#059669" />}
@@ -677,6 +717,59 @@ export default function TeacherProfileScreen() {
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
               <View style={styles.modalForm}>
+                <Text style={styles.inputLabel}>Subjects You Teach (Used in Timetable)</Text>
+                {subjectsCatalog.length > 0 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                    {subjectsCatalog.map((sub) => {
+                      const active = selectedSubjectIds.includes(sub.id);
+                      return (
+                        <Pressable
+                          key={sub.id}
+                          onPress={() => {
+                            void haptics.selection();
+                            setSelectedSubjectIds((prev) =>
+                              prev.includes(sub.id)
+                                ? prev.filter((id) => id !== sub.id)
+                                : [...prev, sub.id]
+                            );
+                          }}
+                          style={{
+                            paddingHorizontal: 11,
+                            paddingVertical: 6,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: active ? '#059669' : '#CBD5E1',
+                            backgroundColor: active ? '#ECFDF5' : '#F8FAFC',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: '700',
+                              color: active ? '#059669' : '#475569',
+                            }}
+                          >
+                            {sub.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>
+                    No subjects configured by administration yet.
+                  </Text>
+                )}
+
+                <Text style={styles.inputLabel}>Max Periods Per Week</Text>
+                <TextInput
+                  style={styles.textInput}
+                  keyboardType="numeric"
+                  placeholder="30"
+                  value={editMaxPeriods}
+                  onChangeText={(txt) => setEditMaxPeriods(txt.replace(/[^0-9]/g, ''))}
+                />
+
                 <Text style={styles.inputLabel}>Academic Qualifications</Text>
                 <TextInput
                   style={styles.textInput}

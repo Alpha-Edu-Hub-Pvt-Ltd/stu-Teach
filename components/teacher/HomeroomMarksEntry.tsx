@@ -180,17 +180,26 @@ export function HomeroomMarksEntry({
     enabled: Boolean(resolvedInstitutionId && activeExamId && hasHomeroom),
   });
 
-  const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
-  const students = useMemo(() => studentsQuery.data ?? [], [studentsQuery.data]);
-  const existingMarks = useMemo(
-    () => classMarksQuery.data ?? [],
-    [classMarksQuery.data]
-  );
+  const electiveEnrollmentsQuery = useQuery({
+    queryKey: ['class-electives', resolvedInstitutionId, homeroomClassQuery.data?.id],
+    queryFn: () =>
+      supabaseDataService.getClassElectiveEnrollments(
+        resolvedInstitutionId,
+        homeroomClassQuery.data!.id
+      ),
+    enabled: Boolean(resolvedInstitutionId && homeroomClassQuery.data?.id),
+  });
 
+  const classSubjectsMetaQuery = useQuery({
+    queryKey: ['homeroom-class-subjects-meta', resolvedInstitutionId, homeroomClassQuery.data?.id],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(userId!, resolvedInstitutionId),
+    enabled: Boolean(userId && resolvedInstitutionId && hasHomeroom),
+  });
+
+  const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
+  const allClassStudents = useMemo(() => studentsQuery.data ?? [], [studentsQuery.data]);
   const [selectedSubjectName, setSelectedSubjectName] = useState<string>('');
-  const [editsByKey, setEditsByKey] = useState<
-    Record<string, Partial<StudentMarkDraft>>
-  >({});
 
   const selectedSubject: ClassSubjectInfo | null = useMemo(() => {
     if (!selectedSubjectName) return null;
@@ -200,6 +209,38 @@ export function HomeroomMarksEntry({
       ) ?? null
     );
   }, [subjects, selectedSubjectName]);
+
+  const students = useMemo(() => {
+    if (!selectedSubject) return allClassStudents;
+    const classSubjectsMeta = classSubjectsMetaQuery.data?.class_subjects ?? [];
+    const matchedSub = classSubjectsMeta.find(
+      (cs) => cs.subject_name?.toLowerCase() === selectedSubject.subject.toLowerCase()
+    );
+    if (!matchedSub?.is_elective || !matchedSub.subject_id) {
+      return allClassStudents;
+    }
+    const enrolledIds = new Set(
+      (electiveEnrollmentsQuery.data ?? [])
+        .filter((e) => e.subject_id === matchedSub.subject_id)
+        .map((e) => e.student_id)
+    );
+    return enrolledIds.size > 0
+      ? allClassStudents.filter((st) => enrolledIds.has(st.id))
+      : allClassStudents;
+  }, [
+    allClassStudents,
+    classSubjectsMetaQuery.data?.class_subjects,
+    electiveEnrollmentsQuery.data,
+    selectedSubject,
+  ]);
+  const existingMarks = useMemo(
+    () => classMarksQuery.data ?? [],
+    [classMarksQuery.data]
+  );
+
+  const [editsByKey, setEditsByKey] = useState<
+    Record<string, Partial<StudentMarkDraft>>
+  >({});
 
   const getDraftKey = (studentId: string, subjName: string) =>
     `${activeExamId}::${subjName.toLowerCase()}::${studentId}`;

@@ -86,7 +86,8 @@ export default function TeacherAssignmentsScreen() {
   // Manual Creation Wizard Form State
   const [taskType, setTaskType] = useState<AssignmentType>('ONLINE_TEST');
   const [taskTitle, setTaskTitle] = useState('');
-  const [taskSubject, setTaskSubject] = useState('Mathematics');
+  const [taskSubject, setTaskSubject] = useState('');
+  const [taskSubjectId, setTaskSubjectId] = useState<string | null>(null);
   const [taskDesc, setTaskDesc] = useState('');
   const [taskDueDate, setTaskDueDate] = useState('');
   const [taskTotalMarks, setTaskTotalMarks] = useState('20');
@@ -288,11 +289,23 @@ export default function TeacherAssignmentsScreen() {
         ? customQuestions.reduce((acc, q) => acc + q.marks, 0)
         : Number(taskTotalMarks) || 25;
 
+    const matchedClassSub = (facultyBundleQuery.data?.class_subjects ?? []).find(
+      (cs) => cs.subject_name?.toLowerCase() === (taskSubject.trim() || 'Mathematics').toLowerCase()
+    );
+    const resolvedSubId =
+      taskSubjectId ||
+      matchedClassSub?.subject_id ||
+      (facultyBundleQuery.data?.subjects_catalog ?? []).find(
+        (s) => s.name?.toLowerCase() === (taskSubject.trim() || 'Mathematics').toLowerCase()
+      )?.id ||
+      null;
+
     createAssignmentMutation.mutate({
       institutionId: user?.tenantId,
       title: taskTitle.trim(),
       description: taskDesc.trim() || 'Complete the assigned task thoroughly before the deadline.',
       subject: taskSubject.trim() || 'Mathematics',
+      subjectId: resolvedSubId,
       classGrade: grade,
       section,
       targetClass: targetClassObj?.name || activeClassTarget || '',
@@ -1084,11 +1097,66 @@ export default function TeacherAssignmentsScreen() {
                   />
 
                   <Text style={styles.inputLabel}>Subject</Text>
+                  {(facultyBundleQuery.data?.staff_subjects?.length ||
+                    facultyBundleQuery.data?.subjects_catalog?.length) ? (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 6, paddingVertical: 4 }}
+                    >
+                      {(facultyBundleQuery.data?.staff_subjects?.length
+                        ? facultyBundleQuery.data.staff_subjects.map((s) => ({
+                            id: s.subject_id,
+                            name: s.subject_name || '',
+                          }))
+                        : (facultyBundleQuery.data?.subjects_catalog ?? []).map((s) => ({
+                            id: s.id,
+                            name: s.name,
+                          }))
+                      )
+                        .filter((s) => Boolean(s.name))
+                        .map((s) => {
+                          const active =
+                            taskSubjectId === s.id ||
+                            taskSubject.toLowerCase() === s.name.toLowerCase();
+                          return (
+                            <Pressable
+                              key={s.id}
+                              onPress={() => {
+                                setTaskSubject(s.name);
+                                setTaskSubjectId(s.id);
+                              }}
+                              style={{
+                                paddingHorizontal: 10,
+                                paddingVertical: 5,
+                                borderRadius: 9,
+                                borderWidth: 1,
+                                borderColor: active ? '#059669' : '#CBD5E1',
+                                backgroundColor: active ? '#ECFDF5' : '#F8FAFC',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: '700',
+                                  color: active ? '#059669' : '#475569',
+                                }}
+                              >
+                                {s.name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                    </ScrollView>
+                  ) : null}
                   <TextInput
                     style={styles.textInput}
                     placeholder="e.g. Mathematics"
                     value={taskSubject}
-                    onChangeText={setTaskSubject}
+                    onChangeText={(txt) => {
+                      setTaskSubject(txt);
+                      setTaskSubjectId(null);
+                    }}
                   />
 
                   <Text style={styles.inputLabel}>Instructions / Prompt</Text>

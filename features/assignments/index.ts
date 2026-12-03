@@ -20,6 +20,7 @@ export interface AssignmentItem {
   title: string;
   description: string;
   subject: string;
+  subjectId?: string | null;
   classGrade: string;
   section: string;
   targetClass: string;
@@ -190,6 +191,7 @@ class AssignmentRepository {
       class_grade: assignment.classGrade,
       section: assignment.section,
       subject: assignment.subject,
+      subject_id: assignment.subjectId || null,
       assignment_type: assignment.type,
       due_date: assignment.dueDate,
       max_marks: assignment.totalMarks,

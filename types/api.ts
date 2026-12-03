@@ -134,6 +134,8 @@ export interface FacultyTimetableSlot {
   isBreak?: boolean;
   isFreePeriod?: boolean;
   status?: string;
+  classId?: string | null;
+  subjectId?: string | null;
 }
 
 export interface FacultyTimetableResponse {

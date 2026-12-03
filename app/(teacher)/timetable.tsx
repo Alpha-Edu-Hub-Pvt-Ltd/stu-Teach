@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   Modal,
   Pressable,
@@ -8,12 +9,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BookOpen,
@@ -36,8 +38,14 @@ const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 export default function TeacherTimetableScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
   const [selectedDay, setSelectedDay] = useState('Monday');
-  const [selectedSlot, setSelectedSlot] = useState<FacultyTimetableSlot | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<
+    (FacultyTimetableSlot & { classId?: string | null; subjectId?: string | null }) | null
+  >(null);
+  const [chapterTitle, setChapterTitle] = useState('');
+  const [topicCovered, setTopicCovered] = useState('');
+  const [completionPct, setCompletionPct] = useState('25');
 
   const handleBack = useCallback(() => {
     if (selectedSlot) {
@@ -79,9 +87,13 @@ export default function TeacherTimetableScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const bundleTimetable = facultyBundleQuery.data?.timetable;
+  const bundlePeriodSlots = facultyBundleQuery.data?.period_slots;
+  const dayScheduleFallback = facultyTimetableQuery.data?.daySchedule;
+
   const facultySlots: FacultyTimetableSlot[] = useMemo(() => {
-    const dbRows = facultyBundleQuery.data?.timetable ?? [];
-    const periodSlots = facultyBundleQuery.data?.period_slots ?? [];
+    const dbRows = bundleTimetable ?? [];
+    const periodSlots = bundlePeriodSlots ?? [];
     if (dbRows.length > 0) {
       const dayRows = dbRows
         .filter((r) => r.day_of_week?.toLowerCase() === selectedDay.toLowerCase())
@@ -122,6 +134,8 @@ export default function TeacherTimetableScreen() {
               room: assigned.room_number || '—',
               isBreak: Boolean(assigned.is_break),
               status: assigned.status || 'published',
+              classId: (assigned as any).class_id ?? null,
+              subjectId: (assigned as any).subject_id ?? null,
             };
           }
           return {
@@ -153,6 +167,8 @@ export default function TeacherTimetableScreen() {
               room: extra.room_number || '—',
               isBreak: Boolean(extra.is_break),
               status: extra.status || 'published',
+              classId: (extra as any).class_id ?? null,
+              subjectId: (extra as any).subject_id ?? null,
             });
           }
         }
@@ -171,15 +187,73 @@ export default function TeacherTimetableScreen() {
         room: r.room_number || '—',
         isBreak: Boolean(r.is_break),
         status: r.status || 'published',
+        classId: (r as any).class_id ?? null,
+        subjectId: (r as any).subject_id ?? null,
       }));
     }
-    return facultyTimetableQuery.data?.daySchedule ?? [];
+    return dayScheduleFallback ?? [];
   }, [
-    facultyBundleQuery.data?.period_slots,
-    facultyBundleQuery.data?.timetable,
-    facultyTimetableQuery.data?.daySchedule,
+    bundlePeriodSlots,
+    bundleTimetable,
+    dayScheduleFallback,
     selectedDay,
   ]);
+
+  const logLessonMutation = useMutation({
+    mutationFn: () => {
+      const instId =
+        facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || '';
+      const resolvedClassId =
+        selectedSlot?.classId ||
+        facultyBundleQuery.data?.class_subjects?.find(
+          (cs) =>
+            cs.class_label?.toLowerCase() === selectedSlot?.classTitle?.toLowerCase()
+        )?.class_id ||
+        '';
+      const resolvedSubjectId =
+        selectedSlot?.subjectId ||
+        facultyBundleQuery.data?.subjects_catalog?.find(
+          (s) => s.name.toLowerCase() === selectedSlot?.subject?.toLowerCase()
+        )?.id ||
+        '';
+      if (!instId || !resolvedClassId || !resolvedSubjectId || !user?.userId) {
+        return Promise.reject(
+          new Error('Missing class or canonical subject mapping for this period.')
+        );
+      }
+      if (!chapterTitle.trim()) {
+        return Promise.reject(new Error('Please enter the chapter or topic covered.'));
+      }
+      return supabaseDataService.createLessonLog({
+        institution_id: instId,
+        class_id: resolvedClassId,
+        subject_id: resolvedSubjectId,
+        teacher_id: user.userId,
+        teacher_name:
+          facultyBundleQuery.data?.teacher?.full_name ||
+          `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() ||
+          'Faculty',
+        subject_name: selectedSlot?.subject,
+        period_number: selectedSlot?.periodNumber,
+        chapter_title: chapterTitle,
+        topic_covered: topicCovered,
+        completion_pct: Number(completionPct) || 0,
+      });
+    },
+    onSuccess: () => {
+      Alert.alert('Syllabus Updated', 'Daily lesson log saved for students & admin.');
+      setChapterTitle('');
+      setTopicCovered('');
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+    },
+    onError: (err: unknown) => {
+      Alert.alert(
+        'Save Failed',
+        err instanceof Error ? err.message : 'Unable to save lesson log.'
+      );
+    },
+  });
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -438,6 +512,55 @@ export default function TeacherTimetableScreen() {
                 <View style={[styles.agendaItem, { borderBottomWidth: 0 }]}>
                   <CheckCircle2 size={15} color="#059669" />
                   <Text style={styles.agendaText}>Homework assignment / classroom assessment</Text>
+                </View>
+              </View>
+
+              {/* Lesson & Syllabus Log */}
+              <View style={styles.dossierSectionCard}>
+                <Text style={styles.dossierSectionTitle}>Log Daily Lesson &amp; Syllabus Progress</Text>
+                <TextInput
+                  value={chapterTitle}
+                  onChangeText={setChapterTitle}
+                  placeholder="Chapter / Topic covered (e.g. Ch 4: Quadratic Equations)"
+                  placeholderTextColor="#94A3B8"
+                  style={styles.lessonInput}
+                />
+                <TextInput
+                  value={topicCovered}
+                  onChangeText={setTopicCovered}
+                  placeholder="Optional subtopics or homework notes..."
+                  placeholderTextColor="#94A3B8"
+                  style={styles.lessonInput}
+                />
+                <View style={styles.pctRow}>
+                  {['25', '50', '75', '100'].map((pctVal) => (
+                    <Pressable
+                      key={pctVal}
+                      onPress={() => setCompletionPct(pctVal)}
+                      style={[
+                        styles.pctChip,
+                        completionPct === pctVal && styles.pctChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.pctChipText,
+                          completionPct === pctVal && styles.pctChipTextActive,
+                        ]}
+                      >
+                        {pctVal}%
+                      </Text>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    disabled={logLessonMutation.isPending}
+                    onPress={() => logLessonMutation.mutate()}
+                    style={styles.saveLessonBtn}
+                  >
+                    <Text style={styles.saveLessonBtnText}>
+                      {logLessonMutation.isPending ? 'Saving...' : 'Save Log'}
+                    </Text>
+                  </Pressable>
                 </View>
               </View>
 
@@ -880,5 +1003,54 @@ const styles = StyleSheet.create({
   mutedSlotTitle: {
     color: '#475569',
     fontWeight: '700',
+  },
+  lessonInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 12.5,
+    color: '#0F172A',
+    marginBottom: 8,
+  },
+  pctRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  pctChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+  },
+  pctChipActive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#059669',
+  },
+  pctChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  pctChipTextActive: {
+    color: '#059669',
+  },
+  saveLessonBtn: {
+    marginLeft: 'auto',
+    backgroundColor: '#059669',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  saveLessonBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
 });
