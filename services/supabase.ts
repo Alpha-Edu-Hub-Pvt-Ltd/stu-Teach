@@ -1023,20 +1023,6 @@ export const supabaseDataService = {
   },
 
   /**
-   * Fetch institutional AI service configuration (e.g. Groq API key & active model).
-   */
-  async getAiConfig(provider = 'groq'): Promise<{ api_key: string; model_name?: string } | null> {
-    try {
-      const rows = await supabaseFetch<{ api_key: string; model_name?: string }[]>(
-        `platform_ai_config?provider=eq.${encodeURIComponent(provider)}&is_active=eq.true&limit=1`
-      );
-      return rows[0] || null;
-    } catch {
-      return null;
-    }
-  },
-
-  /**
    * Fetch active institutional assignments scoped by institution & class target.
    */
   async getAssignments(classTarget?: string, institutionId?: string): Promise<any[]> {

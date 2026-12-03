@@ -170,6 +170,8 @@ export default function FeesScreen() {
         amountInRupees: parsedAmount,
         studentName,
         studentCode,
+        studentId: studentProfile?.id || feeData?.student_id,
+        institutionId: studentProfile?.institution_id || feeData?.institution_id,
         classGrade: studentClassLabel,
         email: studentEmail === '—' ? '' : studentEmail,
         phone: studentPhone === '—' ? '' : studentPhone,
@@ -182,7 +184,7 @@ export default function FeesScreen() {
       void haptics.error();
       Alert.alert(
         'Razorpay Checkout',
-        err?.message || 'Unable to start Razorpay checkout right now.'
+        err?.response?.data?.error || err?.message || 'Unable to start Razorpay checkout right now.'
       );
     } finally {
       setIsCreatingSession(false);
@@ -193,7 +195,13 @@ export default function FeesScreen() {
     if (!activePaymentSession) return;
     setIsVerifyingPayment(true);
     try {
-      const verification = await verifyRazorpayPaymentSession(activePaymentSession.paymentLinkId);
+      const verification = await verifyRazorpayPaymentSession(activePaymentSession.paymentLinkId, {
+        studentCode,
+        studentId: studentProfile?.id || feeData?.student_id,
+        institutionId: studentProfile?.institution_id || feeData?.institution_id,
+        amountInRupees: activePaymentSession.amountInRupees,
+        title: `Academic Fee Payment (${studentClassLabel})`,
+      });
       if (!verification.isPaid) {
         void haptics.warning();
         Alert.alert(
@@ -204,16 +212,23 @@ export default function FeesScreen() {
       }
 
       const paidAmount = verification.amountPaidInRupees ?? activePaymentSession.amountInRupees;
-      const result = await supabaseDataService.recordStudentFeePayment({
-        student_code: studentCode,
-        student_id: studentProfile?.id || feeData?.student_id,
-        institution_id: studentProfile?.institution_id || feeData?.institution_id,
-        amount_paid: paidAmount,
-        payment_mode: 'Razorpay Gateway',
-        transaction_id: verification.paymentId || activePaymentSession.paymentLinkId,
-        title: `Academic Fee Payment (${studentClassLabel})`,
-        breakdown: { 'Institutional Fee Payment': paidAmount },
-      });
+      let receiptNumber = verification.receipt?.receipt_number;
+      let updatedStatus = verification.fee_status;
+
+      if (!receiptNumber) {
+        const result = await supabaseDataService.recordStudentFeePayment({
+          student_code: studentCode,
+          student_id: studentProfile?.id || feeData?.student_id,
+          institution_id: studentProfile?.institution_id || feeData?.institution_id,
+          amount_paid: paidAmount,
+          payment_mode: 'Razorpay Gateway',
+          transaction_id: verification.paymentId || activePaymentSession.paymentLinkId,
+          title: `Academic Fee Payment (${studentClassLabel})`,
+          breakdown: { 'Institutional Fee Payment': paidAmount },
+        });
+        receiptNumber = result.receipt.receipt_number;
+        updatedStatus = result.fee_status;
+      }
 
       void haptics.success();
       setIsPayModalOpen(false);
@@ -222,15 +237,19 @@ export default function FeesScreen() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['student-fee-overview'] }),
         queryClient.invalidateQueries({ queryKey: ['student-profile'] }),
+        queryClient.invalidateQueries({ queryKey: ['student-bundle'] }),
       ]);
 
       Alert.alert(
         'Payment Successful',
-        `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${result.receipt.receipt_number}\nUpdated Status: ${result.fee_status.toUpperCase()}`
+        `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nUpdated Status: ${(updatedStatus || 'paid').toUpperCase()}`
       );
     } catch (err: any) {
       void haptics.error();
-      Alert.alert('Verification Error', err?.message || 'Unable to verify payment right now.');
+      Alert.alert(
+        'Verification Error',
+        err?.response?.data?.error || err?.message || 'Unable to verify payment right now.'
+      );
     } finally {
       setIsVerifyingPayment(false);
     }

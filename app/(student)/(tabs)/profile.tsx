@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Easing,
   LayoutAnimation,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -36,6 +38,7 @@ import {
   Phone,
   Settings,
   ShieldCheck,
+  Trash2,
   User,
   Users,
 } from 'lucide-react-native';
@@ -623,6 +626,94 @@ export default function StudentProfileScreen() {
                       style={{ marginLeft: 'auto' }}
                     />
                   </Pressable>
+
+                  {/* Legal & Data Governance (Play Store Compliance) */}
+                  <Text style={styles.sectionHeader}>Legal &amp; Privacy</Text>
+                  <View style={{ gap: 8 }}>
+                    <Pressable
+                      onPress={() => {
+                        void Linking.openURL('https://alphaeduhub.in/privacy-policy');
+                      }}
+                      style={styles.changePasswordBtn}
+                    >
+                      <ShieldCheck size={17} color="#0066FF" />
+                      <Text style={styles.changePasswordText}>Privacy Policy</Text>
+                      <ChevronRight
+                        size={16}
+                        color="#94A3B8"
+                        style={{ marginLeft: 'auto' }}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        void Linking.openURL('https://alphaeduhub.in/terms');
+                      }}
+                      style={styles.changePasswordBtn}
+                    >
+                      <FileText size={17} color="#0066FF" />
+                      <Text style={styles.changePasswordText}>Terms of Service</Text>
+                      <ChevronRight
+                        size={16}
+                        color="#94A3B8"
+                        style={{ marginLeft: 'auto' }}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        const targetEmail =
+                          student?.student_email || user?.email || '';
+                        Alert.alert(
+                          'Request Account Deletion',
+                          `Submit a deletion request for ${targetEmail || 'your account'}? Your institution admin will process removal within 7 business days.`,
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Request Deletion',
+                              style: 'destructive',
+                              onPress: () => {
+                                void authService
+                                  .requestAccountDeletion({
+                                    email: targetEmail,
+                                    role: user?.role || 'STUDENT',
+                                    reason: 'Requested from Student Mobile App',
+                                  })
+                                  .then((res) => {
+                                    Alert.alert(
+                                      'Request Logged',
+                                      res.message ||
+                                        'Your deletion request has been submitted.'
+                                    );
+                                  })
+                                  .catch(() => {
+                                    void Linking.openURL(
+                                      'https://alphaeduhub.in/delete-account'
+                                    );
+                                  });
+                              },
+                            },
+                          ]
+                        );
+                      }}
+                      style={[
+                        styles.changePasswordBtn,
+                        { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+                      ]}
+                    >
+                      <Trash2 size={17} color="#DC2626" />
+                      <Text
+                        style={[styles.changePasswordText, { color: '#DC2626' }]}
+                      >
+                        Request Account Deletion
+                      </Text>
+                      <ChevronRight
+                        size={16}
+                        color="#DC2626"
+                        style={{ marginLeft: 'auto' }}
+                      />
+                    </Pressable>
+                  </View>
 
                   {/* Notification Preferences */}
                   <Text style={styles.sectionHeader}>

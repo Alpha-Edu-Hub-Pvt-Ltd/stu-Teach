@@ -46,6 +46,19 @@ export const authService = {
       // Logout should still succeed locally even if the network call fails
     }
   },
+
+  async requestAccountDeletion(payload: {
+    email?: string;
+    reason?: string;
+    role?: string;
+  }): Promise<{ success: boolean; requestId?: string; message?: string }> {
+    const res = await apiClient.post<{
+      success: boolean;
+      requestId?: string;
+      message?: string;
+    }>('/api/auth/delete-account', payload);
+    return res.data;
+  },
 };
 
 export const studentService = {

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -523,6 +524,17 @@ export default function LoginScreen() {
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                   >
                     <Text style={styles.legalLinkText}>Terms & Conditions</Text>
+                  </AnimatedPressable>
+                  <Text style={styles.legalDividerText}>•</Text>
+                  <AnimatedPressable
+                    scaleTo={0.94}
+                    haptic="selection"
+                    onPress={() => {
+                      void Linking.openURL('https://alphaeduhub.in/delete-account');
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+                  >
+                    <Text style={styles.legalLinkText}>Data Deletion</Text>
                   </AnimatedPressable>
                 </View>
               </View>
