@@ -104,7 +104,7 @@ export default function LoginScreen() {
       }
 
       void haptics.success();
-      await setSession(response.token, response.user, response.supabaseClaimToken);
+      await setSession(response.token, response.user, response.supabaseClaimToken, keepSignedIn);
       void registerForPushNotificationsAsync();
 
       setSuccessMessage('Authentication successful! Loading portal...');

@@ -52,6 +52,7 @@ export interface StudentSubmission {
   writtenAnswer?: string;
   attachedFileName?: string;
   attachedFileSize?: string;
+  attachedFileUrl?: string;
   selectedAnswers?: Record<string, number>; // questionId -> optionIndex
   obtainedMarks?: number;
   maxMarks: number;
@@ -236,6 +237,7 @@ class AssignmentRepository {
       written_answer: submission.writtenAnswer,
       attached_file_name: submission.attachedFileName,
       attached_file_size: submission.attachedFileSize,
+      attached_file_url: submission.attachedFileUrl,
       selected_answers: submission.selectedAnswers,
       obtained_marks: submission.obtainedMarks,
       max_marks: submission.maxMarks,

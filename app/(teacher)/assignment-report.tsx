@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -43,6 +45,8 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { StudentSubmission } from '@/features/assignments';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -70,10 +74,20 @@ export default function AssignmentResultReportScreen() {
   const [gradeFeedback, setGradeFeedback] = useState('');
 
   // Queries
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const assignmentsQuery = useQuery({
@@ -93,9 +107,30 @@ export default function AssignmentResultReportScreen() {
     [assignmentsQuery.data, assignmentId]
   );
 
+  const bundle = facultyBundleQuery.data;
   const dashboard = dashboardQuery.data;
-  const teacherClasses = useMemo(() => dashboard?.classes ?? [], [dashboard?.classes]);
-  const dbStudents = useMemo(() => dashboard?.students ?? [], [dashboard?.students]);
+  const teacherClasses = useMemo(() => {
+    if (bundle?.assigned_classes && bundle.assigned_classes.length > 0) {
+      const roster = bundle.roster_students ?? [];
+      return bundle.assigned_classes.map((c) => ({
+        name: c.class_label || `${c.class_grade}-${c.section}`,
+        class_grade: c.class_grade,
+        section: c.section,
+        studentCount: roster.filter(
+          (s) =>
+            s.class_grade?.toLowerCase() === c.class_grade?.toLowerCase() &&
+            s.section?.toUpperCase() === c.section?.toUpperCase()
+        ).length,
+      }));
+    }
+    return dashboard?.classes ?? [];
+  }, [bundle, dashboard?.classes]);
+  const dbStudents = useMemo(() => {
+    if (bundle?.roster_students && bundle.roster_students.length > 0) {
+      return bundle.roster_students as unknown as NonNullable<typeof dashboard>['students'];
+    }
+    return dashboard?.students ?? [];
+  }, [bundle?.roster_students, dashboard?.students]);
   const submissions = useMemo(() => submissionsQuery.data ?? [], [submissionsQuery.data]);
 
   // Mutations
@@ -123,6 +158,58 @@ export default function AssignmentResultReportScreen() {
       void haptics.success();
       Alert.alert('Deadline Extended', 'Due date has been extended by 3 calendar days in the database.');
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
+    },
+  });
+
+  const remindStudentsMutation = useMutation({
+    mutationFn: async (params: { studentIds?: string[]; label: string }) => {
+      if (!assignment) throw new Error('Assignment details not loaded.');
+      const instId = bundle?.teacher?.institution_id || user?.tenantId || '';
+      const res = await dispatchPushNotification({
+        institutionId: instId,
+        title: `Submission Reminder: ${assignment.title}`,
+        body: `Please submit your ${assignment.subject} task before ${assignment.dueDate}.`,
+        category: 'homework',
+        targetRoles: ['STUDENT'],
+        targetUserIds: params.studentIds && params.studentIds.length > 0 ? params.studentIds : undefined,
+        route: '/(student)/(tabs)/academic?tab=assignments',
+        data: { assignmentId: assignment.id },
+      });
+      return { ...res, label: params.label };
+    },
+    onSuccess: (res) => {
+      void haptics.success();
+      Alert.alert(
+        'Reminders Sent',
+        res.sent > 0
+          ? `Dispatched push notification to ${res.sent} registered device(s) for ${res.label}.`
+          : `Reminder logged for ${res.label}. Students with active notification tokens will be alerted.`
+      );
+    },
+    onError: (err: any) => {
+      void haptics.error();
+      Alert.alert('Reminder Failed', err?.message || 'Unable to send notification.');
+    },
+  });
+
+  const syncGradebookMutation = useMutation({
+    mutationFn: async () => {
+      if (!assignmentId) throw new Error('Missing assignment identifier.');
+      return supabaseDataService.syncAssignmentGradebook(assignmentId);
+    },
+    onSuccess: (res) => {
+      void haptics.success();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+      Alert.alert(
+        'Gradebook Synchronized',
+        `${res.evaluatedCount} evaluated score(s) synchronized with institutional records.`
+      );
+    },
+    onError: (err: any) => {
+      void haptics.error();
+      Alert.alert('Sync Failed', err?.message || 'Unable to synchronize gradebook right now.');
     },
   });
 
@@ -749,16 +836,22 @@ export default function AssignmentResultReportScreen() {
                       </View>
                     </View>
                     <Pressable
+                      disabled={remindStudentsMutation.isPending}
                       onPress={() => {
-                        void haptics.success();
-                        Alert.alert(
-                          'Reminders Sent',
-                          `Push notification dispatched to ${analytics.notSubmittedCount} pending student(s).`
-                        );
+                        const pendingIds = classRoster
+                          .filter((r) => !r.submission)
+                          .map((r) => r.id)
+                          .filter(Boolean);
+                        remindStudentsMutation.mutate({
+                          studentIds: pendingIds,
+                          label: `${analytics.notSubmittedCount} pending student(s)`,
+                        });
                       }}
-                      style={styles.toolBtn}
+                      style={[styles.toolBtn, remindStudentsMutation.isPending && { opacity: 0.7 }]}
                     >
-                      <Text style={styles.toolBtnText}>Notify</Text>
+                      <Text style={styles.toolBtnText}>
+                        {remindStudentsMutation.isPending ? '...' : 'Notify'}
+                      </Text>
                     </Pressable>
                   </View>
 
@@ -798,16 +891,17 @@ export default function AssignmentResultReportScreen() {
                       </View>
                     </View>
                     <Pressable
-                      onPress={() => {
-                        void haptics.success();
-                        Alert.alert(
-                          'Gradebook Synchronized',
-                          `${analytics.evaluatedCount} evaluated results committed to ${assignment.targetClass} master ledger.`
-                        );
-                      }}
-                      style={[styles.toolBtn, { backgroundColor: '#7C3AED' }]}
+                      disabled={syncGradebookMutation.isPending}
+                      onPress={() => syncGradebookMutation.mutate()}
+                      style={[
+                        styles.toolBtn,
+                        { backgroundColor: '#7C3AED' },
+                        syncGradebookMutation.isPending && { opacity: 0.7 },
+                      ]}
                     >
-                      <Text style={styles.toolBtnText}>Publish</Text>
+                      <Text style={styles.toolBtnText}>
+                        {syncGradebookMutation.isPending ? '...' : 'Publish'}
+                      </Text>
                     </Pressable>
                   </View>
                 </View>
@@ -1017,12 +1111,12 @@ export default function AssignmentResultReportScreen() {
                           </Pressable>
                         ) : (
                           <Pressable
+                            disabled={remindStudentsMutation.isPending}
                             onPress={() => {
-                              void haptics.selection();
-                              Alert.alert(
-                                'Reminder Sent',
-                                `Notification sent to ${row.studentName}.`
-                              );
+                              remindStudentsMutation.mutate({
+                                studentIds: row.id ? [row.id] : undefined,
+                                label: row.studentName,
+                              });
                             }}
                             style={[styles.inspectBtn, { backgroundColor: '#0066FF' }]}
                           >
@@ -1124,7 +1218,10 @@ export default function AssignmentResultReportScreen() {
         animationType="slide"
         onRequestClose={() => setInspectSubmission(null)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.gradingSheet}>
             <View style={styles.gradingHeader}>
               <View style={{ flex: 1 }}>
@@ -1154,12 +1251,25 @@ export default function AssignmentResultReportScreen() {
 
                 {/* Attached File */}
                 {Boolean(inspectSubmission?.attachedFileName) && (
-                  <View style={styles.fileChip}>
+                  <Pressable
+                    onPress={() => {
+                      if (!inspectSubmission?.attachedFileUrl) {
+                        Alert.alert('Attachment Metadata', `File "${inspectSubmission?.attachedFileName}" has no hosted link.`);
+                        return;
+                      }
+                      void Linking.openURL(inspectSubmission.attachedFileUrl).catch(() =>
+                        Alert.alert('Cannot Open Attachment', 'Unable to open the submitted file.')
+                      );
+                    }}
+                    style={styles.fileChip}
+                  >
                     <FileText size={13} color="#0066FF" />
-                    <Text style={styles.fileChipText}>
-                      Attachment: {inspectSubmission?.attachedFileName}
+                    <Text style={[styles.fileChipText, { flex: 1 }]} numberOfLines={1}>
+                      {inspectSubmission?.attachedFileUrl
+                        ? `Open Attachment: ${inspectSubmission.attachedFileName}`
+                        : `Attachment: ${inspectSubmission?.attachedFileName}`}
                     </Text>
-                  </View>
+                  </Pressable>
                 )}
 
                 {/* Question-by-Question Student MCQ Breakdown (for ONLINE_TEST) */}
@@ -1266,7 +1376,7 @@ export default function AssignmentResultReportScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

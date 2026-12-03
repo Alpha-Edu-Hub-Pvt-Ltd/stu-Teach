@@ -113,12 +113,13 @@ export async function dispatchPushNotification(params: {
   body: string;
   category: 'exam' | 'homework' | 'circular';
   targetRoles?: Array<'STUDENT' | 'TEACHER' | 'PARENT'>;
+  targetUserIds?: string[];
   route?: string;
   data?: Record<string, unknown>;
-}): Promise<void> {
-  if (!params.title.trim() || !params.body.trim()) return;
+}): Promise<{ sent: number; skipped: number }> {
+  if (!params.title.trim() || !params.body.trim()) return { sent: 0, skipped: 0 };
   try {
-    await apiClient.post(
+    const res = await apiClient.post<{ sent?: number; skipped?: number }>(
       '/api/notifications/dispatch',
       {
         institutionId: params.institutionId || undefined,
@@ -126,12 +127,18 @@ export async function dispatchPushNotification(params: {
         body: params.body.trim(),
         category: params.category,
         targetRoles: params.targetRoles ?? ['STUDENT'],
+        targetUserIds: params.targetUserIds,
         route: params.route,
         data: params.data,
       },
       { timeout: 8000 }
     );
+    return {
+      sent: Number(res.data?.sent ?? 0),
+      skipped: Number(res.data?.skipped ?? 0),
+    };
   } catch {
     // Push dispatch is best-effort and must never fail primary mutations
+    return { sent: 0, skipped: 0 };
   }
 }

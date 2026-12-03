@@ -5,6 +5,7 @@ import {
   Animated,
   BackHandler,
   Easing,
+  KeyboardAvoidingView,
   LayoutAnimation,
   Linking,
   Modal,
@@ -794,7 +795,10 @@ export default function TeacherProfileScreen() {
 
       {/* Edit Dossier Modal */}
       <Modal visible={isEditDossierModalOpen} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Edit Faculty Dossier</Text>
@@ -915,7 +919,7 @@ export default function TeacherProfileScreen() {
               </View>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

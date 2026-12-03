@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -449,7 +451,10 @@ export default function TeacherTimetableScreen() {
         animationType="slide"
         onRequestClose={() => setSelectedSlot(null)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
           <Pressable
             style={styles.modalBackdropPressable}
             onPress={() => setSelectedSlot(null)}
@@ -611,7 +616,7 @@ export default function TeacherTimetableScreen() {
               <Text style={styles.dossierPrimaryBtnText}>Done</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

@@ -1208,6 +1208,27 @@ export const supabaseDataService = {
   },
 
   /**
+   * Finalizes evaluated count and marks assignment gradebook status as GRADED in Supabase.
+   */
+  async syncAssignmentGradebook(assignmentId: string): Promise<{ evaluatedCount: number }> {
+    const submissions = await this.getAssignmentSubmissions(assignmentId);
+    const evaluatedCount = submissions.filter((s) => s.status === 'EVALUATED').length;
+    await supabaseFetch(
+      `institutional_assignments?id=eq.${encodeURIComponent(assignmentId)}`,
+      {
+        method: 'PATCH',
+        body: {
+          evaluated_count: evaluatedCount,
+          total_submissions: submissions.length,
+          status: evaluatedCount > 0 ? 'GRADED' : 'ACTIVE',
+          updated_at: new Date().toISOString(),
+        },
+      }
+    );
+    return { evaluatedCount };
+  },
+
+  /**
    * Fetch student submissions from Supabase.
    */
   async getAssignmentSubmissions(assignmentId?: string): Promise<any[]> {
@@ -1240,6 +1261,7 @@ export const supabaseDataService = {
     written_answer?: string;
     attached_file_name?: string;
     attached_file_size?: string;
+    attached_file_url?: string;
     selected_answers?: Record<string, number>;
     obtained_marks?: number;
     max_marks: number;
@@ -1268,6 +1290,7 @@ export const supabaseDataService = {
             written_answer: payload.written_answer || null,
             attached_file_name: payload.attached_file_name || null,
             attached_file_size: payload.attached_file_size || null,
+            attached_file_url: payload.attached_file_url || null,
             selected_answers: payload.selected_answers || {},
             obtained_marks: payload.obtained_marks ?? null,
             max_marks: payload.max_marks,
@@ -2254,13 +2277,15 @@ export const supabaseDataService = {
     fileName: string;
     mimeType?: string;
     institutionId?: string;
+    folderPrefix?: string;
   }): Promise<string> {
     const safeFileName = (params.fileName || `material-${Date.now()}.pdf`).replace(
       /[^a-zA-Z0-9._-]/g,
       '_'
     );
     const folder = params.institutionId ? encodeURIComponent(params.institutionId) : 'general';
-    const objectPath = `${folder}/${Date.now()}-${safeFileName}`;
+    const prefix = params.folderPrefix ? `${params.folderPrefix.replace(/^\/+|\/+$/g, '')}/` : '';
+    const objectPath = `${prefix}${folder}/${Date.now()}-${safeFileName}`;
 
     const formData = new FormData();
     formData.append('', {

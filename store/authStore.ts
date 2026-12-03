@@ -19,7 +19,8 @@ interface AuthState {
   setSession: (
     token: string,
     user: UserSession,
-    supabaseClaimToken?: string | null
+    supabaseClaimToken?: string | null,
+    persistSession?: boolean
   ) => Promise<void>;
   setSupabaseClaimToken: (claimToken: string | null) => Promise<void>;
   hydrateSession: () => Promise<void>;
@@ -33,10 +34,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isHydrated: false,
 
-  setSession: async (token, user, supabaseClaimToken = null) => {
+  setSession: async (token, user, supabaseClaimToken = null, persistSession = true) => {
     setApiCredentials(token, user.tenantId);
     setClientSupabaseClaimToken(supabaseClaimToken ?? null);
     set({ token, user, supabaseClaimToken: supabaseClaimToken ?? null });
+    if (!persistSession) {
+      await Promise.all([
+        secureStorage.removeItem(STORAGE_KEYS.TOKEN),
+        secureStorage.removeItem(STORAGE_KEYS.TENANT_ID),
+        secureStorage.removeItem(STORAGE_KEYS.USER),
+        secureStorage.removeItem(STORAGE_KEYS.SUPABASE_CLAIM),
+      ]);
+      return;
+    }
     const writes: Promise<void>[] = [
       secureStorage.setItem(STORAGE_KEYS.TOKEN, token),
       secureStorage.setItem(STORAGE_KEYS.TENANT_ID, user.tenantId),

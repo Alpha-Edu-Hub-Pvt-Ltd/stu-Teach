@@ -467,8 +467,9 @@ export default function TeacherHomeScreen() {
               contentContainerStyle={{ alignItems: 'center' }}
             >
               {spotlightBanners.map((banner) => (
-                <View
+                <Pressable
                   key={banner.id}
+                  onPress={() => router.push('/(teacher)/notices')}
                   style={[styles.bannerSlide, { width: cardContainerWidth }]}
                 >
                   <LinearGradient
@@ -621,7 +622,7 @@ export default function TeacherHomeScreen() {
                       </View>
                     </View>
                   </LinearGradient>
-                </View>
+                </Pressable>
               ))}
             </ScrollView>
 

@@ -78,9 +78,16 @@ export default function RootLayout() {
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const targetRoute = response.notification.request.content.data?.route;
-      if (typeof targetRoute === 'string' && targetRoute.startsWith('/')) {
-        router.push(targetRoute as never);
+      const rawRoute = response.notification.request.content.data?.route;
+      if (typeof rawRoute === 'string' && rawRoute.startsWith('/')) {
+        const currentRole = useAuthStore.getState().user?.role;
+        const resolvedRoute =
+          rawRoute === '/notices'
+            ? currentRole === 'TEACHER'
+              ? '/(teacher)/notices'
+              : '/(student)/notices'
+            : rawRoute;
+        router.push(resolvedRoute as never);
       }
     });
     return () => sub.remove();

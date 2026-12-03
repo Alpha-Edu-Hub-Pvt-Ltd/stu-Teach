@@ -92,6 +92,15 @@ describe('secureStorage & useAuthStore', () => {
     expect(useAuthStore.getState().token).toBeNull();
     expect(useAuthStore.getState().supabaseClaimToken).toBeNull();
     expect(useAuthStore.getState().user).toBeNull();
+
+    // Ephemeral session (keepSignedIn = false) stays in memory without persisting
+    await useAuthStore
+      .getState()
+      .setSession('jwt-temp', sampleUser, 'claim-temp.hmac', false);
+    expect(useAuthStore.getState().token).toBe('jwt-temp');
+    useAuthStore.setState({ token: null, supabaseClaimToken: null, user: null, isHydrated: false });
+    await useAuthStore.getState().hydrateSession();
+    expect(useAuthStore.getState().token).toBeNull();
   });
 });
 

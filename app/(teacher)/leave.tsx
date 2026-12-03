@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -506,7 +508,10 @@ export default function TeacherLeaveScreen() {
 
       {/* 2-Step Apply Leave Modal */}
       <Modal visible={isApplyModalOpen} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <View>
@@ -546,6 +551,31 @@ export default function TeacherLeaveScreen() {
                       >
                         {type.toUpperCase()}
                       </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                  {[
+                    { label: 'Today', offset: 0, len: 1 },
+                    { label: 'Tomorrow', offset: 1, len: 1 },
+                    { label: '2 Days', offset: 0, len: 2 },
+                    { label: '3 Days', offset: 0, len: 3 },
+                  ].map((preset) => (
+                    <Pressable
+                      key={preset.label}
+                      onPress={() => {
+                        const s = new Date();
+                        s.setDate(s.getDate() + preset.offset);
+                        const e = new Date(s);
+                        e.setDate(e.getDate() + preset.len - 1);
+                        setStartDate(s.toISOString().split('T')[0]);
+                        setEndDate(e.toISOString().split('T')[0]);
+                        setDaysCount(String(preset.len));
+                      }}
+                      style={styles.leaveTypeBtn}
+                    >
+                      <Text style={styles.leaveTypeBtnText}>{preset.label}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -651,7 +681,7 @@ export default function TeacherLeaveScreen() {
               </View>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Leave Application Detail & Status Timeline Modal */}

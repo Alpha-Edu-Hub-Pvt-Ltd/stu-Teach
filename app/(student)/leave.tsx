@@ -117,13 +117,19 @@ export default function StudentLeaveScreen() {
       return;
     }
     void haptics.impact('light');
+    const sDate = new Date(`${startDate.trim()}T00:00:00`);
+    const eDate = new Date(`${endDate.trim()}T00:00:00`);
+    const computedDays =
+      !Number.isNaN(sDate.getTime()) && !Number.isNaN(eDate.getTime()) && eDate >= sDate
+        ? Math.max(1, Math.round((eDate.getTime() - sDate.getTime()) / 86400000) + 1)
+        : 1;
     applyMutation.mutate({
       applicant_code: studentCode,
       applicant_name: studentName,
       leave_type: selectedType,
       start_date: startDate,
       end_date: endDate,
-      days_count: 1,
+      days_count: computedDays,
       reason: reason.trim(),
     });
   };
@@ -240,6 +246,32 @@ export default function StudentLeaveScreen() {
               })}
             </View>
 
+            {/* Quick Date Presets */}
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              {[
+                { label: 'Today', offset: 0, len: 1 },
+                { label: 'Tomorrow', offset: 1, len: 1 },
+                { label: '2 Days', offset: 0, len: 2 },
+                { label: '3 Days', offset: 0, len: 3 },
+              ].map((preset) => (
+                <Pressable
+                  key={preset.label}
+                  onPress={() => {
+                    void haptics.selection();
+                    const s = new Date();
+                    s.setDate(s.getDate() + preset.offset);
+                    const e = new Date(s);
+                    e.setDate(e.getDate() + preset.len - 1);
+                    setStartDate(s.toISOString().split('T')[0]);
+                    setEndDate(e.toISOString().split('T')[0]);
+                  }}
+                  style={styles.typeChip}
+                >
+                  <Text style={styles.typeChipText}>{preset.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
             {/* Date Inputs */}
             <View style={styles.dateInputsRow}>
               <View style={styles.dateInputWrap}>
@@ -248,7 +280,7 @@ export default function StudentLeaveScreen() {
                   value={startDate}
                   onChangeText={setStartDate}
                   style={styles.textInput}
-                  placeholder="2026-11-30"
+                  placeholder="YYYY-MM-DD"
                 />
               </View>
 
@@ -258,7 +290,7 @@ export default function StudentLeaveScreen() {
                   value={endDate}
                   onChangeText={setEndDate}
                   style={styles.textInput}
-                  placeholder="2026-11-30"
+                  placeholder="YYYY-MM-DD"
                 />
               </View>
             </View>

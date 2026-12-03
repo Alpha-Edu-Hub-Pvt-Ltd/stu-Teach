@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -729,7 +731,10 @@ export default function TeacherAssignmentsScreen() {
         animationType="slide"
         onRequestClose={handleBack}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.aiModalContent}>
             {/* Header */}
             <View style={styles.aiModalHeader}>
@@ -1018,14 +1023,17 @@ export default function TeacherAssignmentsScreen() {
               </View>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ================================================================ */}
       {/* MANUAL ASSIGNMENT & ONLINE TEST WIZARD                           */}
       {/* ================================================================ */}
       <Modal visible={isCreateModalOpen} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.createModalContent}>
             <View style={styles.modalHeader}>
               <View>
@@ -1181,12 +1189,33 @@ export default function TeacherAssignmentsScreen() {
                     onChangeText={setTaskDesc}
                   />
 
+                  <View style={{ flexDirection: 'row', gap: 6, marginBottom: 4 }}>
+                    {[
+                      { label: '+2 Days', days: 2 },
+                      { label: '+5 Days', days: 5 },
+                      { label: '+7 Days', days: 7 },
+                      { label: '+14 Days', days: 14 },
+                    ].map((preset) => (
+                      <Pressable
+                        key={preset.label}
+                        onPress={() => {
+                          const d = new Date();
+                          d.setDate(d.getDate() + preset.days);
+                          setTaskDueDate(d.toISOString().split('T')[0]);
+                        }}
+                        style={styles.typePill}
+                      >
+                        <Text style={styles.typePillText}>{preset.label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.inputLabel}>Due Date (YYYY-MM-DD)</Text>
                       <TextInput
                         style={styles.textInput}
-                        placeholder="2026-12-10"
+                        placeholder="YYYY-MM-DD"
                         value={taskDueDate}
                         onChangeText={setTaskDueDate}
                       />
@@ -1473,7 +1502,7 @@ export default function TeacherAssignmentsScreen() {
               </View>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

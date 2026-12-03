@@ -473,8 +473,9 @@ export default function StudentHomeScreen() {
               style={{ width: cardContainerWidth }}
             >
               {spotlightBanners.map((banner) => (
-                <View
+                <Pressable
                   key={banner.id}
+                  onPress={() => handleQuickAction('notices')}
                   style={[styles.bannerSlide, { width: cardContainerWidth }]}
                 >
                   <LinearGradient
@@ -621,7 +622,7 @@ export default function StudentHomeScreen() {
                       </View>
                     </View>
                   </LinearGradient>
-                </View>
+                </Pressable>
               ))}
             </ScrollView>
 

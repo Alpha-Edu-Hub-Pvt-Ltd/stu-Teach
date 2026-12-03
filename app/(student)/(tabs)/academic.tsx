@@ -3,8 +3,10 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,6 +15,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -105,7 +108,13 @@ export default function StudentAcademicScreen() {
   // Homework Submission Modal State
   const [activeHomeworkAssignment, setActiveHomeworkAssignment] = useState<AssignmentItem | null>(null);
   const [homeworkAnswerText, setHomeworkAnswerText] = useState('');
-  const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
+  const [pickedSubmissionFile, setPickedSubmissionFile] = useState<{
+    uri: string;
+    name: string;
+    mimeType?: string;
+    size?: number;
+  } | null>(null);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
 
   // View Submission / Feedback Modal State
   const [reviewSubmission, setReviewSubmission] = useState<{
@@ -302,6 +311,7 @@ export default function StudentAcademicScreen() {
       writtenAnswer: sub.written_answer,
       attachedFileName: sub.attached_file_name,
       attachedFileSize: sub.attached_file_size,
+      attachedFileUrl: sub.attached_file_url || undefined,
       selectedAnswers: sub.selected_answers,
       obtainedMarks: sub.obtained_marks,
       maxMarks: sub.max_marks || 0,
@@ -717,34 +727,101 @@ export default function StudentAcademicScreen() {
     );
   };
 
+  // Pick real attachment via DocumentPicker
+  const handlePickHomeworkFile = async () => {
+    try {
+      void haptics.selection();
+      const res = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'image/*',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ],
+        copyToCacheDirectory: true,
+      });
+      if (!res.canceled && res.assets && res.assets[0]) {
+        const asset = res.assets[0];
+        setPickedSubmissionFile({
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType,
+          size: asset.size,
+        });
+      }
+    } catch {
+      Alert.alert('File Picker', 'Unable to access device files right now.');
+    }
+  };
+
   // Submit Homework Handler
-  const handleConfirmSubmitHomework = () => {
+  const handleConfirmSubmitHomework = async () => {
     if (!activeHomeworkAssignment) return;
-    if (!homeworkAnswerText.trim() && !attachedFileName) {
+    if (!homeworkAnswerText.trim() && !pickedSubmissionFile) {
       Alert.alert('Required Content', 'Please provide a written response or attach a solution file.');
       return;
     }
 
-    submitAssignmentMutation.mutate({
-      assignmentId: activeHomeworkAssignment.id,
-      studentId: user?.userId || '',
-      studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-      studentCode: student?.student_code || '',
-      rollNumber: student?.roll_number || '',
-      classGrade: studentGrade,
-      section: studentSection,
-      status: 'SUBMITTED',
-      submissionType: 'HOMEWORK',
-      writtenAnswer: homeworkAnswerText.trim(),
-      attachedFileName: attachedFileName || undefined,
-      attachedFileSize: attachedFileName ? '1.8 MB' : undefined,
-      maxMarks: activeHomeworkAssignment.totalMarks || 25,
-    });
+    let uploadedUrl: string | undefined;
+    let formattedSize: string | undefined;
 
-    Alert.alert('Homework Submitted', 'Your response has been uploaded and routed to your subject faculty.');
-    setActiveHomeworkAssignment(null);
-    setHomeworkAnswerText('');
-    setAttachedFileName(null);
+    if (pickedSubmissionFile) {
+      try {
+        setIsUploadingAttachment(true);
+        const instId = student?.institution_id || user?.tenantId || 'general';
+        uploadedUrl = await supabaseDataService.uploadStudyMaterialFile({
+          uri: pickedSubmissionFile.uri,
+          fileName: pickedSubmissionFile.name,
+          mimeType: pickedSubmissionFile.mimeType,
+          institutionId: instId,
+          folderPrefix: 'submissions',
+        });
+        if (pickedSubmissionFile.size) {
+          formattedSize =
+            pickedSubmissionFile.size >= 1024 * 1024
+              ? `${(pickedSubmissionFile.size / (1024 * 1024)).toFixed(1)} MB`
+              : `${Math.max(1, Math.round(pickedSubmissionFile.size / 1024))} KB`;
+        }
+      } catch (err: any) {
+        Alert.alert(
+          'Attachment Upload Failed',
+          err?.message || 'Unable to upload worksheet attachment. Please try again.'
+        );
+        return;
+      } finally {
+        setIsUploadingAttachment(false);
+      }
+    }
+
+    const submittingHomework = Boolean(activeHomeworkAssignment);
+    submitAssignmentMutation.mutate(
+      {
+        assignmentId: activeHomeworkAssignment.id,
+        studentId: user?.userId || '',
+        studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+        studentCode: student?.student_code || '',
+        rollNumber: student?.roll_number || '',
+        classGrade: studentGrade,
+        section: studentSection,
+        status: 'SUBMITTED',
+        submissionType: 'HOMEWORK',
+        writtenAnswer: homeworkAnswerText.trim(),
+        attachedFileName: pickedSubmissionFile?.name,
+        attachedFileSize: formattedSize,
+        attachedFileUrl: uploadedUrl,
+        maxMarks: activeHomeworkAssignment.totalMarks || 25,
+      },
+      {
+        onSuccess: () => {
+          if (submittingHomework) {
+            Alert.alert('Homework Submitted', 'Your response has been uploaded and routed to your subject faculty.');
+            setActiveHomeworkAssignment(null);
+            setHomeworkAnswerText('');
+            setPickedSubmissionFile(null);
+          }
+        },
+      }
+    );
   };
 
   return (
@@ -1211,7 +1288,7 @@ export default function StudentAcademicScreen() {
                             void haptics.selection();
                             setActiveHomeworkAssignment(item);
                             setHomeworkAnswerText('');
-                            setAttachedFileName(null);
+                            setPickedSubmissionFile(null);
                           }}
                           style={styles.submitHomeworkBtn}
                         >
@@ -1930,7 +2007,10 @@ export default function StudentAcademicScreen() {
         animationType="slide"
         onRequestClose={() => setActiveHomeworkAssignment(null)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
           <View style={styles.homeworkModalCard}>
             <View style={styles.modalHeaderRow}>
               <View style={{ flex: 1 }}>
@@ -1967,27 +2047,26 @@ export default function StudentAcademicScreen() {
                   />
                 </View>
 
-                {/* File Attachment Simulator */}
+                {/* Real Document Picker Attachment */}
                 <View style={{ gap: 6 }}>
                   <Text style={styles.inputLabel}>Attached Worksheet / File</Text>
-                  {attachedFileName ? (
+                  {pickedSubmissionFile ? (
                     <View style={styles.attachedFilePill}>
                       <FileText size={14} color="#0066FF" />
-                      <Text style={styles.attachedFilePillText}>{attachedFileName}</Text>
-                      <Pressable onPress={() => setAttachedFileName(null)}>
+                      <Text style={[styles.attachedFilePillText, { flex: 1 }]} numberOfLines={1}>
+                        {pickedSubmissionFile.name}
+                      </Text>
+                      <Pressable onPress={() => setPickedSubmissionFile(null)} hitSlop={8}>
                         <X size={14} color="#DC2626" />
                       </Pressable>
                     </View>
                   ) : (
                     <Pressable
-                      onPress={() => {
-                        void haptics.selection();
-                        setAttachedFileName('student_worksheet_solution.pdf');
-                      }}
+                      onPress={() => void handlePickHomeworkFile()}
                       style={styles.attachBtn}
                     >
                       <FileCheck2 size={15} color="#0066FF" />
-                      <Text style={styles.attachBtnText}>Attach Scanned PDF Worksheet</Text>
+                      <Text style={styles.attachBtnText}>Attach Worksheet (PDF / Image)</Text>
                     </Pressable>
                   )}
                 </View>
@@ -2003,10 +2082,14 @@ export default function StudentAcademicScreen() {
               </Pressable>
 
               <Pressable
-                onPress={handleConfirmSubmitHomework}
-                style={styles.confirmSubmitBtn}
+                onPress={() => void handleConfirmSubmitHomework()}
+                disabled={isUploadingAttachment || submitAssignmentMutation.isPending}
+                style={[
+                  styles.confirmSubmitBtn,
+                  (isUploadingAttachment || submitAssignmentMutation.isPending) && { opacity: 0.75 },
+                ]}
               >
-                {submitAssignmentMutation.isPending ? (
+                {isUploadingAttachment || submitAssignmentMutation.isPending ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <>
@@ -2017,7 +2100,7 @@ export default function StudentAcademicScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ============================================================== */}

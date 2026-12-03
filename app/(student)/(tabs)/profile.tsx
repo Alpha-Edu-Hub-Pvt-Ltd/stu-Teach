@@ -4,11 +4,13 @@ import {
   Alert,
   Animated,
   Easing,
+  KeyboardAvoidingView,
   LayoutAnimation,
   Linking,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -118,13 +120,21 @@ export default function StudentProfileScreen() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
-  const { data: student } = useQuery({
+  const {
+    data: student,
+    isRefetching: isProfileRefetching,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ['student-profile', user?.userId],
     queryFn: () => studentService.getProfile(user!.userId),
     enabled: Boolean(user?.userId),
   });
 
-  const { data: studentBundle } = useQuery({
+  const {
+    data: studentBundle,
+    isRefetching: isBundleRefetching,
+    refetch: refetchBundle,
+  } = useQuery({
     queryKey: ['student-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
@@ -267,6 +277,17 @@ export default function StudentProfileScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isProfileRefetching || isBundleRefetching}
+            onRefresh={() => {
+              void refetchProfile();
+              void refetchBundle();
+              void notifPrefsQuery.refetch();
+            }}
+            tintColor="#0066FF"
+          />
+        }
       >
         <View style={styles.contentWrapper}>
           {/* Top Profile Header Card - ALWAYS FIXED AT THE TOP */}
@@ -849,7 +870,10 @@ export default function StudentProfileScreen() {
         transparent
         onRequestClose={() => setPasswordModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View style={styles.modalIconBox}>
@@ -947,7 +971,7 @@ export default function StudentProfileScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
