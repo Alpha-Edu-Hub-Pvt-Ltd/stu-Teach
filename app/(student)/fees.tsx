@@ -126,7 +126,7 @@ export default function FeesScreen() {
   const amountDue = feeData?.amount_due ?? 0;
   const structure = feeData?.structure;
   const receipts = feeData?.receipts ?? [];
-  const campusName = institutionNicknameQuery.data || 'Campus';
+  const campusName = institutionNicknameQuery.data || '—';
 
   const studentName =
     studentProfile?.full_name ||

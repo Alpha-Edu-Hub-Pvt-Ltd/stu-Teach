@@ -168,17 +168,17 @@ export default function StudentProfileScreen() {
   const displayName =
     student?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Student';
-  const initialLetter = displayName.charAt(0).toUpperCase() || 'S';
+    '—';
+  const initialLetter = displayName !== '—' ? displayName.charAt(0).toUpperCase() : '—';
 
-  const studentCode = student?.student_code || 'Not assigned yet';
+  const studentCode = student?.student_code || '—';
   const classGrade = studentBundle?.homeroom?.class_grade || student?.class_grade || '';
   const section = studentBundle?.homeroom?.section || student?.section || '';
-  const rollNo = student?.roll_number || 'Not assigned yet';
+  const rollNo = student?.roll_number || '—';
   const campusName =
     studentBundle?.institution?.app_display_name?.trim() ||
     institutionAppDisplayName ||
-    'Not assigned yet';
+    '—';
   const academicYear = studentBundle?.homeroom?.academic_year
     ? `AY ${studentBundle.homeroom.academic_year}`
     : timetable?.academicYear
@@ -194,7 +194,7 @@ export default function StudentProfileScreen() {
         seenSubjects.add(slot.subject);
         subjectFacultyList.push({
           subject: slot.subject,
-          teacher: slot.teacher_name?.trim() || 'Not assigned yet',
+          teacher: slot.teacher_name?.trim() || '—',
         });
       }
     });
@@ -206,7 +206,7 @@ export default function StudentProfileScreen() {
             seenSubjects.add(slot.subject);
             subjectFacultyList.push({
               subject: slot.subject,
-              teacher: slot.teacher?.trim() || 'Not assigned yet',
+              teacher: slot.teacher?.trim() || '—',
             });
           }
         });
@@ -217,9 +217,9 @@ export default function StudentProfileScreen() {
   const homeroomTeacher =
     studentBundle?.homeroom?.homeroom_teacher_name ||
     (subjectFacultyList.length > 0 &&
-    subjectFacultyList[0].teacher !== 'Not assigned yet'
+    subjectFacultyList[0].teacher !== '—'
       ? subjectFacultyList[0].teacher
-      : 'Not assigned yet');
+      : '—');
 
   const handleChangePasswordSubmit = async () => {
     setPasswordError(null);
@@ -303,7 +303,7 @@ export default function StudentProfileScreen() {
               <Text style={styles.classSubtitle}>
                 {classGrade && section
                   ? `${classGrade} - ${section} • Roll No. ${rollNo}`
-                  : classGrade || 'Student Profile'}
+                  : classGrade || '—'}
               </Text>
             </View>
             <Text style={styles.campusNameText}>{campusName}</Text>
@@ -363,22 +363,22 @@ export default function StudentProfileScreen() {
                     <InfoRow
                       icon={<Calendar size={15} color="#64748B" />}
                       label="Date of Birth"
-                      value={student?.dob || 'Not specified'}
+                      value={student?.dob || '—'}
                     />
                     <InfoRow
                       icon={<User size={15} color="#64748B" />}
                       label="Gender"
-                      value={student?.gender || 'Not specified'}
+                      value={student?.gender || '—'}
                     />
                     <InfoRow
                       icon={<AlertCircle size={15} color="#64748B" />}
                       label="Blood Group"
-                      value={student?.blood_group || 'Not specified'}
+                      value={student?.blood_group || '—'}
                     />
                     <InfoRow
                       icon={<MapPin size={15} color="#64748B" />}
                       label="Residential Address"
-                      value={student?.address || 'Not specified'}
+                      value={student?.address || '—'}
                       isLast
                     />
                   </View>
@@ -389,22 +389,22 @@ export default function StudentProfileScreen() {
                     <InfoRow
                       icon={<Users size={15} color="#64748B" />}
                       label="Parent / Guardian"
-                      value={student?.parent_name || 'Not specified'}
+                      value={student?.parent_name || '—'}
                     />
                     <InfoRow
                       icon={<Phone size={15} color="#64748B" />}
                       label="Primary Phone"
-                      value={student?.parent_phone || 'Not specified'}
+                      value={student?.parent_phone || '—'}
                     />
                     <InfoRow
                       icon={<Mail size={15} color="#64748B" />}
                       label="Parent Email"
-                      value={student?.parent_email || 'Not specified'}
+                      value={student?.parent_email || '—'}
                     />
                     <InfoRow
                       icon={<Phone size={15} color="#64748B" />}
                       label="Emergency Contact"
-                      value={student?.emergency_contact || 'Not specified'}
+                      value={student?.emergency_contact || '—'}
                       isLast
                     />
                   </View>
@@ -1105,7 +1105,7 @@ function LanyardIdCard({
             <Text style={styles.cardDetailVal}>
               {classGrade && section
                 ? `${classGrade} - ${section}`
-                : classGrade || 'Not assigned'}
+                : classGrade || '—'}
             </Text>
           </View>
           <View style={styles.cardDetailItem}>
@@ -1118,13 +1118,13 @@ function LanyardIdCard({
           <View style={styles.cardDetailItem}>
             <Text style={styles.cardDetailLabel}>BLOOD GROUP</Text>
             <Text style={styles.cardDetailVal}>
-              {student?.blood_group || 'Not specified'}
+              {student?.blood_group || '—'}
             </Text>
           </View>
           <View style={styles.cardDetailItem}>
             <Text style={styles.cardDetailLabel}>DATE OF BIRTH</Text>
             <Text style={styles.cardDetailVal}>
-              {student?.dob || 'Not specified'}
+              {student?.dob || '—'}
             </Text>
           </View>
           <View style={styles.cardDetailItem}>

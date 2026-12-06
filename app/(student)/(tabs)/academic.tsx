@@ -217,7 +217,7 @@ export default function StudentAcademicScreen() {
           period: row.period_number,
           time: row.time_slot || `${row.start_time} - ${row.end_time}`,
           subject: row.subject,
-          teacher: row.teacher_name || 'Faculty',
+          teacher: row.teacher_name || '—',
           room: row.room_number || '—',
           isBreak: Boolean(row.is_break),
         });
@@ -274,7 +274,7 @@ export default function StudentAcademicScreen() {
       section: db.section || studentSection,
       targetClass: db.class_target || `${studentGrade}-${studentSection}`,
       teacherId: db.teacher_id || '',
-      teacherName: db.teacher_name || 'Faculty',
+      teacherName: db.teacher_name || '—',
       dueDate: db.due_date,
       totalMarks: db.max_marks || 0,
       type: (db.assignment_type as any) || 'ONLINE_TEST',
@@ -487,11 +487,11 @@ export default function StudentAcademicScreen() {
         allTimetableRows.forEach((r: any) => {
           if (matchesSubject(r.subject_id, r.subject)) {
             matchedTimetable.push({
-              day: r.day_of_week || 'Weekday',
+              day: r.day_of_week || '—',
               period: Number(r.period_number || 0),
               time: r.time_slot || (r.start_time && r.end_time ? `${r.start_time} - ${r.end_time}` : ''),
-              room: r.room_number || 'Classroom',
-              teacher: r.teacher_name || 'Faculty',
+              room: r.room_number || '—',
+              teacher: r.teacher_name || '—',
             });
           }
         });
@@ -504,8 +504,8 @@ export default function StudentAcademicScreen() {
                   day,
                   period: s.period,
                   time: s.time,
-                  room: s.room || 'Classroom',
-                  teacher: s.teacher || 'Faculty',
+                  room: s.room || '—',
+                  teacher: s.teacher || '—',
                 });
               }
             });
@@ -530,9 +530,9 @@ export default function StudentAcademicScreen() {
 
       const resolvedTeacher =
         (seed.teacherName && seed.teacherName.trim()) ||
-        matchedTimetable.find((t) => t.teacher && t.teacher !== 'Faculty')?.teacher ||
+        matchedTimetable.find((t) => t.teacher && t.teacher !== '—')?.teacher ||
         matchedLogs.find((l) => l.teacher_name)?.teacher_name ||
-        'Faculty Assigned';
+        '—';
 
       return {
         key: seed.subjectId || targetNorm || seed.subjectName,
@@ -705,7 +705,7 @@ export default function StudentAcademicScreen() {
                 percentage >= 80
                   ? 'Excellent analytical accuracy and rapid question resolution!'
                   : 'Good attempt. Review the step-by-step rationales below.',
-              gradedBy: activeTestAssignment.teacherName || 'Faculty',
+              gradedBy: activeTestAssignment.teacherName || '—',
               gradedAt: new Date().toISOString(),
             });
 
@@ -1381,7 +1381,7 @@ export default function StudentAcademicScreen() {
 
                   <View style={styles.taskCardFooter}>
                     <Text style={styles.taskMarksText}>
-                      {item.teacher_name || 'Faculty'} •{' '}
+                      {item.teacher_name || '—'} •{' '}
                       {item.created_at
                         ? new Date(item.created_at).toLocaleDateString('en-US', {
                             month: 'short',
@@ -1622,7 +1622,7 @@ export default function StudentAcademicScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={styles.subjectHubItemTitle}>{mat.title}</Text>
                           <Text style={styles.subjectHubItemMeta}>
-                            {String(mat.file_type || 'RESOURCE').toUpperCase()} • {mat.teacher_name || 'Faculty'}
+                            {String(mat.file_type || 'RESOURCE').toUpperCase()} • {mat.teacher_name || '—'}
                           </Text>
                         </View>
                         <Pressable

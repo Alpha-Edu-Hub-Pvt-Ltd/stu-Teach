@@ -98,7 +98,7 @@ interface QuickActionItem {
 }
 
 function formatFeeStatus(status?: string): string {
-  if (!status) return '--';
+  if (!status) return '—';
   return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
 }
 
@@ -172,6 +172,13 @@ export default function StudentHomeScreen() {
     enabled: Boolean(resolvedInstitutionId),
   });
 
+  const studentBundleQuery = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const attendanceQuery = useQuery({
     queryKey: ['student-attendance', student?.student_code, student?.institution_id || user?.tenantId],
     queryFn: () =>
@@ -190,12 +197,14 @@ export default function StudentHomeScreen() {
 
   const isRefreshing =
     profileQuery.isRefetching ||
+    studentBundleQuery.isRefetching ||
     noticesQuery.isRefetching ||
     attendanceQuery.isRefetching ||
     institutionNicknameQuery.isRefetching;
 
   const onRefresh = () => {
     void profileQuery.refetch();
+    void studentBundleQuery.refetch();
     void attendanceQuery.refetch();
     void noticesQuery.refetch();
     void institutionNicknameQuery.refetch();
@@ -225,14 +234,14 @@ export default function StudentHomeScreen() {
     }
 
     return list.slice(0, 3).map((n) => {
-      const cat = (n.category || 'Notice').toUpperCase();
+      const cat = (n.category || '—').toUpperCase();
       const theme = getBannerTheme(cat);
       return {
         id: n.id,
         category: cat,
         title: n.title,
         subtitle: n.content,
-        dateLabel: n.date || 'Notice',
+        dateLabel: n.date || '—',
         badgeText: cat.slice(0, 10),
         ...theme,
       };
@@ -247,27 +256,44 @@ export default function StudentHomeScreen() {
     }
   };
 
-  const campusName = institutionNicknameQuery.data || 'Campus';
+  const campusName =
+    studentBundleQuery.data?.institution?.app_display_name?.trim() ||
+    institutionNicknameQuery.data ||
+    '—';
 
   const displayName =
     student?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Student';
-  const initialLetter = displayName.charAt(0).toUpperCase() || 'S';
+    '—';
+  const initialLetter = displayName !== '—' ? displayName.charAt(0).toUpperCase() : '—';
 
-  const classAndSection = student?.class_grade && student?.section
-    ? `${student.class_grade} - Section ${student.section}`
-    : student?.class_grade || '—';
+  const effectiveGrade =
+    studentBundleQuery.data?.homeroom?.class_grade || student?.class_grade || '';
+  const effectiveSection =
+    studentBundleQuery.data?.homeroom?.section || student?.section || '';
+  const classAndSection =
+    effectiveGrade && effectiveSection
+      ? `${effectiveGrade} - Section ${effectiveSection}`
+      : effectiveGrade || '—';
 
-  const liveAttendanceSummary = attendanceQuery.data;
+  const liveAttendanceSummary = attendanceQuery.data ?? studentBundleQuery.data?.attendance;
   const attendanceValue =
     liveAttendanceSummary && liveAttendanceSummary.totalWorkingDays > 0
       ? `${liveAttendanceSummary.attendancePercentage}%`
       : student?.attendance_percentage !== null && student?.attendance_percentage !== undefined
       ? `${student.attendance_percentage}%`
-      : '--';
-  const pendingTasksCount = student?.remarks?.length ?? 0;
-  const feeStatusLabel = formatFeeStatus(student?.fee_status);
+      : '—';
+  const submittedIds = new Set(
+    (studentBundleQuery.data?.submissions ?? []).map((s: any) => s.assignment_id)
+  );
+  const bundleAssignments = studentBundleQuery.data?.assignments ?? [];
+  const pendingTasksCount =
+    bundleAssignments.length > 0
+      ? bundleAssignments.filter((a: any) => !submittedIds.has(a.id)).length
+      : (student?.remarks?.length ?? 0);
+  const feeStatusLabel = formatFeeStatus(
+    studentBundleQuery.data?.fees?.fee_status || student?.fee_status
+  );
 
   const quickActions = useMemo<QuickActionItem[]>(
     () => [
