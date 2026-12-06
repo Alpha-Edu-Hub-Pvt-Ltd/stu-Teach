@@ -182,7 +182,7 @@ export default function AttendanceScreen() {
                 <Text style={styles.heroLabel}>OVERALL ATTENDANCE</Text>
                 <View style={styles.percentageRow}>
                   <Text style={styles.percentageText}>
-                    {totalWorking > 0 ? `${percentage}%` : '—'}
+                    {totalWorking > 0 ? `${percentage}%` : '--'}
                   </Text>
                   <View
                     style={[
@@ -446,7 +446,7 @@ export default function AttendanceScreen() {
 
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Session:</Text>
-                <Text style={styles.detailValue}>{selectedRecord.session || '—'}</Text>
+                <Text style={styles.detailValue}>{selectedRecord.session || 'Full Day'}</Text>
               </View>
 
               {selectedRecord.remarks && (

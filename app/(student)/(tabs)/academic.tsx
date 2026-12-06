@@ -705,7 +705,7 @@ export default function StudentAcademicScreen() {
                 percentage >= 80
                   ? 'Excellent analytical accuracy and rapid question resolution!'
                   : 'Good attempt. Review the step-by-step rationales below.',
-              gradedBy: activeTestAssignment.teacherName || '—',
+              gradedBy: activeTestAssignment.teacherName || 'Faculty',
               gradedAt: new Date().toISOString(),
             });
 
@@ -1381,7 +1381,7 @@ export default function StudentAcademicScreen() {
 
                   <View style={styles.taskCardFooter}>
                     <Text style={styles.taskMarksText}>
-                      {item.teacher_name || '—'} •{' '}
+                      {item.teacher_name || 'Faculty'} •{' '}
                       {item.created_at
                         ? new Date(item.created_at).toLocaleDateString('en-US', {
                             month: 'short',
@@ -1622,7 +1622,7 @@ export default function StudentAcademicScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={styles.subjectHubItemTitle}>{mat.title}</Text>
                           <Text style={styles.subjectHubItemMeta}>
-                            {String(mat.file_type || 'RESOURCE').toUpperCase()} • {mat.teacher_name || '—'}
+                            {String(mat.file_type || 'RESOURCE').toUpperCase()} • {mat.teacher_name || 'Faculty'}
                           </Text>
                         </View>
                         <Pressable
