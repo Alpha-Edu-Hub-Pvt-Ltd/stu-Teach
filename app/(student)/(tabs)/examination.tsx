@@ -33,6 +33,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 import {
   StudentExamLifecycleItem,
   StudentExamReportCard,
@@ -79,15 +81,28 @@ export default function StudentExaminationScreen() {
 
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
-    queryFn: () => studentService.getProfile(user!.userId),
+    queryFn: () =>
+      fetchWithLocalFallback(
+        `student-profile:${user!.userId}`,
+        () => studentService.getProfile(user!.userId)
+      ),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const studentBundleQuery = useQuery({
     queryKey: ['student-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
-      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+      fetchWithLocalFallback(
+        `student-bundle:${user!.userId}:${user?.tenantId || 'default'}`,
+        () => supabaseDataService.getStudentBundle(user!.userId, user?.tenantId)
+      ),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const profile = profileQuery.data;
@@ -108,13 +123,17 @@ export default function StudentExaminationScreen() {
       effectiveSection,
     ],
     queryFn: () =>
-      supabaseDataService.getStudentExamReports({
-        institutionId: resolvedInstitutionId,
-        studentId: profile!.id,
-        studentCode: profile!.student_code,
-        classGrade: effectiveGrade,
-        section: effectiveSection,
-      }),
+      fetchWithLocalFallback(
+        `student-exam-reports:${resolvedInstitutionId}:${profile!.id}:${effectiveGrade}:${effectiveSection}`,
+        () =>
+          supabaseDataService.getStudentExamReports({
+            institutionId: resolvedInstitutionId,
+            studentId: profile!.id,
+            studentCode: profile!.student_code,
+            classGrade: effectiveGrade,
+            section: effectiveSection,
+          })
+      ),
     enabled: Boolean(
       resolvedInstitutionId &&
         profile?.id &&
@@ -122,6 +141,9 @@ export default function StudentExaminationScreen() {
         effectiveGrade &&
         effectiveSection
     ),
+    staleTime: 1000 * 60 * 60 * 2,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const handleBack = useCallback(() => {
@@ -369,6 +391,21 @@ export default function StudentExaminationScreen() {
           />
         }
       >
+        {(examBundleQuery.isError || profileQuery.isError) && (
+          <QueryErrorBanner
+            onRetry={() => {
+              void profileQuery.refetch();
+              void studentBundleQuery.refetch();
+              void examBundleQuery.refetch();
+            }}
+            isRetrying={
+              profileQuery.isRefetching ||
+              studentBundleQuery.isRefetching ||
+              examBundleQuery.isRefetching
+            }
+          />
+        )}
+
         {isLoading ? (
           <View style={styles.emptyStateCard}>
             <ActivityIndicator size="small" color="#0066FF" />

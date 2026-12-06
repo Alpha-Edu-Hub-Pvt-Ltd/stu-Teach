@@ -28,6 +28,8 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 import { supabaseDataService, AttendanceRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -63,11 +65,14 @@ export default function AttendanceScreen() {
   const attendanceQuery = useQuery({
     queryKey: ['student-attendance', studentCode, resolvedInstitutionId],
     queryFn: () =>
-      supabaseDataService.getStudentAttendance(studentCode, resolvedInstitutionId),
+      fetchWithLocalFallback(
+        `student-attendance:${studentCode}:${resolvedInstitutionId}`,
+        () => supabaseDataService.getStudentAttendance(studentCode, resolvedInstitutionId)
+      ),
     enabled: Boolean(studentCode),
   });
 
-  const { data, isLoading, isRefetching, refetch } = attendanceQuery;
+  const { data, isLoading, isError, isRefetching, refetch } = attendanceQuery;
   const rawRecords = data?.records;
   const records = useMemo(() => rawRecords ?? [], [rawRecords]);
 
@@ -169,6 +174,13 @@ export default function AttendanceScreen() {
           />
         }
       >
+        {isError && (
+          <QueryErrorBanner
+            onRetry={() => void refetch()}
+            isRetrying={isRefetching}
+          />
+        )}
+
         {/* KPI Summary Hero Card */}
         <View style={styles.heroCard}>
           <LinearGradient

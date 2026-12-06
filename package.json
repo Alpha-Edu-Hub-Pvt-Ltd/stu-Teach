@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "@tanstack/react-query": "^5.108.4",
     "@types/jest": "30.0.0",
     "axios": "^1.21.1",
@@ -58,6 +59,7 @@
       "**/__tests__/**/*.test.(ts|tsx|js)"
     ],
     "moduleNameMapper": {
+      "^@react-native-async-storage/async-storage$": "@react-native-async-storage/async-storage/jest/async-storage-mock",
       "^@/(.*)$": "<rootDir>/$1"
     }
   },

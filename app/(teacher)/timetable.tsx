@@ -33,6 +33,8 @@ import {
 import { teacherService } from '@/services/auth';
 import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
 
@@ -80,14 +82,27 @@ export default function TeacherTimetableScreen() {
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
-      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+      fetchWithLocalFallback(
+        `faculty-bundle:${user!.userId}:${user?.tenantId || 'default'}`,
+        () => supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId)
+      ),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const facultyTimetableQuery = useQuery({
     queryKey: ['teacher-timetable', user?.userId, selectedDay],
-    queryFn: () => teacherService.getTimetable(user!.userId, selectedDay),
+    queryFn: () =>
+      fetchWithLocalFallback(
+        `teacher-timetable:${user!.userId}:${selectedDay}`,
+        () => teacherService.getTimetable(user!.userId, selectedDay)
+      ),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const bundleTimetable = facultyBundleQuery.data?.timetable;
@@ -343,6 +358,16 @@ export default function TeacherTimetableScreen() {
         </View>
 
         {/* Schedule List */}
+        {(facultyTimetableQuery.isError || facultyBundleQuery.isError) && facultySlots.length === 0 && (
+          <QueryErrorBanner
+            onRetry={() => {
+              void facultyTimetableQuery.refetch();
+              void facultyBundleQuery.refetch();
+            }}
+            isRetrying={facultyTimetableQuery.isRefetching || facultyBundleQuery.isRefetching}
+          />
+        )}
+
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{selectedDay}&apos;s Lectures</Text>
           <Text style={styles.sectionMeta}>{facultySlots.length} Sessions</Text>

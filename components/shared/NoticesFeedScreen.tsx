@@ -27,6 +27,8 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { supabaseDataService } from '@/services/supabase';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -76,10 +78,13 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
   const noticesQuery = useQuery({
     queryKey: ['campus-notices-all', selectedCategory, user?.tenantId, role],
     queryFn: () =>
-      supabaseDataService.getNotices(selectedCategory, user?.tenantId, role),
+      fetchWithLocalFallback(
+        `campus-notices:${user?.tenantId || 'default'}:${role}:${selectedCategory}`,
+        () => supabaseDataService.getNotices(selectedCategory, user?.tenantId, role)
+      ),
   });
 
-  const { data: rawNotices = [], isLoading, isRefetching, refetch } = noticesQuery;
+  const { data: rawNotices = [], isLoading, isError, isRefetching, refetch } = noticesQuery;
 
   const notices = useMemo(() => {
     if (!searchQuery.trim()) return rawNotices;
@@ -225,6 +230,13 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
           />
         }
       >
+        {isError && (
+          <QueryErrorBanner
+            onRetry={() => void refetch()}
+            isRetrying={isRefetching}
+          />
+        )}
+
         {isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={accentColor} />

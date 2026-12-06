@@ -41,6 +41,8 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 import { useAuthStore } from '@/store/authStore';
 import {
   AssignmentItem,
@@ -161,20 +163,40 @@ export default function StudentAcademicScreen() {
   // Queries
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
-    queryFn: () => studentService.getProfile(user!.userId),
+    queryFn: () =>
+      fetchWithLocalFallback(
+        `student-profile:${user!.userId}`,
+        () => studentService.getProfile(user!.userId)
+      ),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const studentBundleQuery = useQuery({
     queryKey: ['student-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
-      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+      fetchWithLocalFallback(
+        `student-bundle:${user!.userId}:${user?.tenantId || 'default'}`,
+        () => supabaseDataService.getStudentBundle(user!.userId, user?.tenantId)
+      ),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const timetableQuery = useQuery({
     queryKey: ['timetable'],
-    queryFn: () => studentService.getTimetable(),
+    queryFn: () =>
+      fetchWithLocalFallback(
+        `student-timetable:${user?.userId || 'anon'}`,
+        () => studentService.getTimetable()
+      ),
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const student = profileQuery.data;
@@ -1062,6 +1084,15 @@ export default function StudentAcademicScreen() {
             />
           }
         >
+          {(timetableQuery.isError || studentBundleQuery.isError) && (
+            <QueryErrorBanner
+              onRetry={() => {
+                void timetableQuery.refetch();
+                void studentBundleQuery.refetch();
+              }}
+              isRetrying={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+            />
+          )}
           {!hasActiveClass && !profileQuery.isLoading && !studentBundleQuery.isLoading ? (
             <View style={styles.emptyContainer}>
               <GraduationCap size={36} color="#94A3B8" />

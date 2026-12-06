@@ -38,6 +38,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 import {
   createRazorpayPaymentSession,
   RazorpayLinkSession,
@@ -95,8 +97,14 @@ export default function FeesScreen() {
   const institutionNicknameQuery = useQuery({
     queryKey: ['institution-app-display-name', resolvedInstitutionId],
     queryFn: () =>
-      supabaseDataService.getInstitutionAppDisplayName(resolvedInstitutionId),
+      fetchWithLocalFallback(
+        `inst-name:${resolvedInstitutionId}`,
+        () => supabaseDataService.getInstitutionAppDisplayName(resolvedInstitutionId)
+      ),
     enabled: Boolean(resolvedInstitutionId),
+    staleTime: 1000 * 60 * 60 * 12,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   const feeQuery = useQuery({
@@ -108,16 +116,20 @@ export default function FeesScreen() {
       studentProfile?.id,
     ],
     queryFn: () =>
-      supabaseDataService.getStudentFeeOverview(
-        studentCode,
-        studentProfile?.class_grade || '',
-        resolvedInstitutionId,
-        studentProfile?.id
+      fetchWithLocalFallback(
+        `student-fee-overview:${studentCode}:${resolvedInstitutionId}`,
+        () =>
+          supabaseDataService.getStudentFeeOverview(
+            studentCode,
+            studentProfile?.class_grade || '',
+            resolvedInstitutionId,
+            studentProfile?.id
+          )
       ),
     enabled: Boolean(studentCode),
   });
 
-  const { data: feeData, isLoading, isRefetching, refetch } = feeQuery;
+  const { data: feeData, isLoading, isError, isRefetching, refetch } = feeQuery;
 
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
@@ -353,6 +365,13 @@ export default function FeesScreen() {
           />
         }
       >
+        {isError && (
+          <QueryErrorBanner
+            onRetry={() => void refetch()}
+            isRetrying={isRefetching}
+          />
+        )}
+
         {/* Main Fee Summary Hero Card */}
         <View style={styles.heroCard}>
           <LinearGradient
