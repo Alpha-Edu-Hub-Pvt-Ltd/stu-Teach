@@ -56,6 +56,14 @@ import { haptics } from '@/utils/haptics';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
 
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+function getDefaultWeekDay(): string {
+  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const today = dayNames[new Date().getDay()];
+  return today === 'Sunday' ? 'Monday' : today;
+}
+
 export default function StudentAcademicScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -85,6 +93,7 @@ export default function StudentAcademicScreen() {
   );
 
   // Timetable State
+  const [selectedDay, setSelectedDay] = useState<string>(getDefaultWeekDay);
   const [selectedSlot, setSelectedSlot] = useState<{
     slot: TimetableSlot;
     day: string;
@@ -271,11 +280,23 @@ export default function StudentAcademicScreen() {
       }
       return grouped;
     }
-    return hasActiveClass ? (timetableQuery.data?.schedule ?? {}) : {};
+    if (studentBundleQuery.data) {
+      return {};
+    }
+    if (!hasActiveClass) return {};
+    const rawSchedule = timetableQuery.data?.schedule ?? {};
+    const gradeToken = studentGrade.toLowerCase();
+    const matched: typeof rawSchedule = {};
+    for (const [k, v] of Object.entries(rawSchedule)) {
+      if (k.toLowerCase().includes(gradeToken)) {
+        matched[k] = v;
+      }
+    }
+    return matched;
   }, [
     hasActiveClass,
-    studentBundleQuery.data?.period_slots,
-    studentBundleQuery.data?.timetable,
+    studentBundleQuery.data,
+    studentGrade,
     timetableQuery.data?.schedule,
   ]);
   const classKeys = Object.keys(schedule);
@@ -961,24 +982,14 @@ export default function StudentAcademicScreen() {
             </Pressable>
           )}
           <View style={styles.headerIconCircle}>
-            {activeTab === 'TIMETABLE' ? (
-              <Calendar size={20} color="#0066FF" strokeWidth={2.4} />
-            ) : activeTab === 'ASSIGNMENTS' ? (
-              <PenTool size={20} color="#0066FF" strokeWidth={2.4} />
-            ) : (
-              <FolderOpen size={20} color="#0066FF" strokeWidth={2.4} />
-            )}
+            <GraduationCap size={20} color="#0066FF" strokeWidth={2.4} />
           </View>
           <View style={styles.headerTitleTextGroup}>
-            <Text style={styles.headerTitle}>
-              {activeTab === 'TIMETABLE'
-                ? 'Academic Timetable'
-                : activeTab === 'ASSIGNMENTS'
-                  ? 'Assignments & Tests'
-                  : 'Study Materials'}
-            </Text>
+            <Text style={styles.headerTitle}>Academic</Text>
             <Text style={styles.headerSubtitle}>
-              {studentGrade} - Section {studentSection} • Campus Portal
+              {hasActiveClass
+                ? `${studentGrade} - Section ${studentSection} • Campus Portal`
+                : 'Campus Academic Portal'}
             </Text>
           </View>
         </View>
@@ -1136,51 +1147,141 @@ export default function StudentAcademicScreen() {
             </View>
           ) : (
             <View style={styles.classesContainer}>
+              {/* Day Selector Pill Strip */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.dayPillsRow}
+              >
+                {WEEK_DAYS.map((day) => {
+                  const isSelected = selectedDay === day;
+                  const isToday = day === getDefaultWeekDay();
+                  return (
+                    <Pressable
+                      key={day}
+                      onPress={() => {
+                        void haptics.selection();
+                        setSelectedDay(day);
+                      }}
+                      style={[styles.dayPillBtn, isSelected && styles.dayPillBtnActive]}
+                    >
+                      <Text style={[styles.dayPillText, isSelected && styles.dayPillTextActive]}>
+                        {day.slice(0, 3)}
+                      </Text>
+                      {isToday && (
+                        <View
+                          style={[
+                            styles.todayDot,
+                            isSelected && { backgroundColor: '#FFFFFF' },
+                          ]}
+                        />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
               {classKeys.map((className) => {
                 const days = schedule[className] ?? {};
+                const daySlots =
+                  days[selectedDay] ??
+                  Object.entries(days).find(
+                    ([d]) => d.toLowerCase() === selectedDay.toLowerCase()
+                  )?.[1] ??
+                  [];
+                const lectureCount = daySlots.filter(
+                  (s) => !(s as { isBreak?: boolean }).isBreak
+                ).length;
+
                 return (
                   <View key={className} style={styles.classSection}>
-                    <View style={styles.classNameBadge}>
-                      <GraduationCap size={15} color="#0066FF" />
-                      <Text style={styles.classNameText}>{className}</Text>
+                    <View style={styles.daySummaryHeader}>
+                      <View style={styles.classNameBadge}>
+                        <GraduationCap size={14} color="#0066FF" />
+                        <Text style={styles.classNameText}>{className}</Text>
+                      </View>
+                      <Text style={styles.slotsCountText}>
+                        {selectedDay} • {lectureCount} {lectureCount === 1 ? 'Lecture' : 'Lectures'}
+                      </Text>
                     </View>
 
-                    {Object.entries(days).map(([day, slots]) => (
-                      <View key={day} style={styles.dayCard}>
-                        <View style={styles.dayCardHeader}>
-                          <Text style={styles.dayTitle}>{day}</Text>
-                          <Text style={styles.slotsCountText}>{slots.length} Lectures</Text>
-                        </View>
-
-                        {slots.map((slot) => {
+                    {daySlots.length === 0 ? (
+                      <View style={styles.emptyDayCard}>
+                        <Calendar size={28} color="#94A3B8" />
+                        <Text style={styles.emptyDayTitle}>No classes on {selectedDay}</Text>
+                        <Text style={styles.emptyDayDesc}>
+                          Select another day above or pull down to refresh your timetable.
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.dayCard}>
+                        {daySlots.map((slot, idx) => {
                           const isBreakSlot = Boolean((slot as { isBreak?: boolean }).isBreak);
+                          const isLast = idx === daySlots.length - 1;
                           return (
                             <AnimatedPressable
-                              key={`${day}-${slot.period}-${slot.subject}`}
-                              style={[styles.slotRow, isBreakSlot && styles.slotBreakRow]}
+                              key={`${selectedDay}-${slot.period}-${slot.subject}-${idx}`}
+                              style={[
+                                styles.slotRow,
+                                isBreakSlot && styles.slotBreakRow,
+                                isLast && { borderBottomWidth: 0 },
+                              ]}
                               scaleTo={isBreakSlot ? 1 : 0.97}
                               haptic="light"
                               disabled={isBreakSlot}
                               onPress={() => {
                                 void haptics.selection();
-                                setSelectedSlot({ slot, day, className });
+                                setSelectedSlot({ slot, day: selectedDay, className });
                               }}
                             >
+                              <View
+                                style={[
+                                  styles.periodBadge,
+                                  isBreakSlot && styles.periodBreakBadge,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.periodBadgeText,
+                                    isBreakSlot && styles.periodBreakBadgeText,
+                                  ]}
+                                >
+                                  {isBreakSlot ? 'BRK' : `P${slot.period}`}
+                                </Text>
+                              </View>
+
                               <View style={styles.slotLeftInfo}>
-                                <Text style={[styles.slotSubject, isBreakSlot && styles.slotBreakSubject]}>
+                                <Text
+                                  style={[
+                                    styles.slotSubject,
+                                    isBreakSlot && styles.slotBreakSubject,
+                                  ]}
+                                >
                                   {slot.subject}
                                 </Text>
                                 <View style={styles.slotMetaRow}>
                                   <Text style={styles.slotMetaText}>
-                                    {isBreakSlot ? 'Campus Break' : `${slot.teacher} • Room ${slot.room}`}
+                                    {isBreakSlot
+                                      ? 'Campus Break'
+                                      : `${slot.teacher} • Room ${slot.room}`}
                                   </Text>
                                 </View>
                               </View>
 
                               <View style={styles.slotRightCol}>
-                                <View style={[styles.timeBadge, isBreakSlot && styles.timeBreakBadge]}>
+                                <View
+                                  style={[
+                                    styles.timeBadge,
+                                    isBreakSlot && styles.timeBreakBadge,
+                                  ]}
+                                >
                                   <Clock size={11} color={isBreakSlot ? '#B45309' : '#0066FF'} />
-                                  <Text style={[styles.timeBadgeText, isBreakSlot && styles.timeBreakBadgeText]}>
+                                  <Text
+                                    style={[
+                                      styles.timeBadgeText,
+                                      isBreakSlot && styles.timeBreakBadgeText,
+                                    ]}
+                                  >
                                     {slot.time}
                                   </Text>
                                 </View>
@@ -1190,7 +1291,7 @@ export default function StudentAcademicScreen() {
                           );
                         })}
                       </View>
-                    ))}
+                    )}
                   </View>
                 );
               })}
@@ -2556,6 +2657,85 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     padding: 14,
     gap: 8,
+  },
+  dayPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingBottom: 4,
+  },
+  dayPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  dayPillBtnActive: {
+    backgroundColor: '#0066FF',
+    borderColor: '#0066FF',
+  },
+  dayPillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  dayPillTextActive: {
+    color: '#FFFFFF',
+  },
+  todayDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#0066FF',
+  },
+  daySummaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  emptyDayCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 24,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyDayTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  emptyDayDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  periodBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  periodBreakBadge: {
+    backgroundColor: '#FEF3C7',
+  },
+  periodBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0066FF',
+  },
+  periodBreakBadgeText: {
+    color: '#B45309',
   },
   dayCardHeader: {
     flexDirection: 'row',
