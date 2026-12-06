@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { SuccessToast } from '@/components/ui/Toast';
-import { reportMobileCrash, setUnauthorizedHandler } from '@/services/api';
+import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
 import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
@@ -18,6 +18,9 @@ import {
   authenticateWithBiometrics,
   getBiometricLockEnabled,
 } from '@/utils/biometricLock';
+import { captureAppError, initTelemetry, wrapWithTelemetry } from '@/utils/telemetry';
+
+initTelemetry();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,7 +34,7 @@ const queryClient = new QueryClient({
   },
 });
 
-export default function RootLayout() {
+function RootLayout() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const token = useAuthStore((s) => s.token);
   const supabaseClaimToken = useAuthStore((s) => s.supabaseClaimToken);
@@ -90,13 +93,11 @@ export default function RootLayout() {
       const prevHandler = g.ErrorUtils.getGlobalHandler?.();
       g.ErrorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
         const currentUser = useAuthStore.getState().user;
-        const errObj = error instanceof Error ? error : new Error(String(error));
-        void reportMobileCrash({
-          message: `${isFatal ? '[FATAL] ' : ''}${errObj.message}`,
-          stack: errObj.stack,
+        captureAppError(error, {
           screen: 'GlobalErrorHandler',
           userId: currentUser?.userId,
           institutionId: currentUser?.tenantId,
+          isFatal,
         });
         prevHandler?.(error, isFatal);
       });
@@ -249,3 +250,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default wrapWithTelemetry(RootLayout);

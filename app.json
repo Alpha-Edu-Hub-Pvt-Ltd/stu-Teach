@@ -9,7 +9,10 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "in.alphaeduhub.mobile"
+      "bundleIdentifier": "in.alphaeduhub.mobile",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Alpha Edu Hub uses Face ID to quickly unlock your active student or faculty session."
+      }
     },
     "android": {
       "package": "in.alphaeduhub.mobile",
@@ -31,6 +34,11 @@
     "runtimeVersion": {
       "policy": "appVersion"
     },
+    "updates": {
+      "enabled": true,
+      "url": "https://u.expo.dev/46ced145-056d-4398-83f2-267d6be3df82",
+      "fallbackToCacheTimeout": 0
+    },
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
@@ -41,10 +49,26 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/android-icon-monochrome.png",
           "color": "#0066FF"
         }
       ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Alpha Edu Hub to use Face ID to unlock your session."
+        }
+      ],
+      "expo-updates",
       [
         "expo-build-properties",
         {
@@ -59,7 +83,9 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-splash-screen",
+      "@sentry/react-native"
     ],
     "experiments": {
       "typedRoutes": true

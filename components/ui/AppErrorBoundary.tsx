@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { AlertTriangle, RotateCcw } from 'lucide-react-native';
-import { reportMobileCrash } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
+import { captureAppError } from '@/utils/telemetry';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
@@ -36,12 +36,11 @@ export class AppErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     const user = useAuthStore.getState().user;
-    void reportMobileCrash({
-      message: error?.message || 'Unknown React boundary error',
-      stack: `${error?.stack || ''}\n${info?.componentStack || ''}`,
+    captureAppError(error, {
       screen: 'AppErrorBoundary',
       userId: user?.userId,
       institutionId: user?.tenantId,
+      extraStack: info?.componentStack || undefined,
     });
   }
 
