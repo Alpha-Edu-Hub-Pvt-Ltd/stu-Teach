@@ -6,7 +6,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -27,6 +26,7 @@ import {
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { exportSalarySlipPdf } from '@/utils/pdfExport';
 
 function InfoRow({
   label,
@@ -475,20 +475,24 @@ export default function TeacherSalaryScreen() {
                   dashboardQuery.data?.teacher?.full_name ||
                   `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
                   'Faculty Member';
-                const lines = [
-                  `Alpha Edu Hub Payslip — ${cycle}`,
-                  `Faculty: ${teacherLabel}`,
-                  `Gross Salary: ₹${Number(selectedSlip?.grossSalary ?? 0).toLocaleString()}`,
-                  `Basic: ₹${Number(selectedSlip?.basicPay ?? 0).toLocaleString()} | HRA: ₹${Number(selectedSlip?.hra ?? 0).toLocaleString()} | Allowances: ₹${Number(selectedSlip?.specialAllowance ?? 0).toLocaleString()}`,
-                  `PF Deduction: ₹${Number(selectedSlip?.pfDeduction ?? 0).toLocaleString()} | Tax: ₹${Number(selectedSlip?.taxDeduction ?? 0).toLocaleString()}`,
-                  `Net Payable: ₹${Number(selectedSlip?.netSalary ?? 0).toLocaleString()}`,
-                  `Status: ${selectedSlip?.paymentStatus || 'Disbursed'}${selectedSlip?.transactionRef ? ` | Ref: ${selectedSlip.transactionRef}` : ''}`,
-                ];
-                void Share.share({
-                  title: `Payslip ${cycle}`,
-                  message: lines.join('\n'),
+                const instName =
+                  facultyBundleQuery.data?.institution?.app_display_name?.trim() ||
+                  'Alpha Edu Hub';
+                void exportSalarySlipPdf({
+                  institutionName: instName,
+                  cycle,
+                  teacherName: teacherLabel,
+                  grossSalary: Number(selectedSlip?.grossSalary ?? 0),
+                  basicPay: Number(selectedSlip?.basicPay ?? 0),
+                  hra: Number(selectedSlip?.hra ?? 0),
+                  specialAllowance: Number(selectedSlip?.specialAllowance ?? 0),
+                  pfDeduction: Number(selectedSlip?.pfDeduction ?? 0),
+                  taxDeduction: Number(selectedSlip?.taxDeduction ?? 0),
+                  netSalary: Number(selectedSlip?.netSalary ?? 0),
+                  paymentStatus: selectedSlip?.paymentStatus || 'Disbursed',
+                  transactionRef: selectedSlip?.transactionRef || undefined,
                 }).catch(() =>
-                  Alert.alert('Export Error', 'Unable to open system share sheet.')
+                  Alert.alert('Export Error', 'Unable to generate or share salary slip PDF.')
                 );
               }}
               style={styles.invoiceDownloadBtn}

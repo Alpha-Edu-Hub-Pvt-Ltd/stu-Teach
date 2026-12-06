@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
+  BackHandler,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -19,6 +21,37 @@ export default function EnterMarksScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const [hasUnsavedMarks, setHasUnsavedMarks] = useState(false);
+
+  const handleAttemptExit = useCallback(() => {
+    if (!hasUnsavedMarks) {
+      router.back();
+      return;
+    }
+    Alert.alert(
+      'Discard Unsaved Marks?',
+      'You have unsaved student marks or remarks. Exit without saving?',
+      [
+        { text: 'Stay & Save', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => router.back(),
+        },
+      ]
+    );
+  }, [hasUnsavedMarks, router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (hasUnsavedMarks) {
+        handleAttemptExit();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [handleAttemptExit, hasUnsavedMarks]);
 
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
@@ -41,7 +74,7 @@ export default function EnterMarksScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.topHeader}>
-        <Pressable onPress={() => router.back()} style={styles.headerBackCircle}>
+        <Pressable onPress={handleAttemptExit} style={styles.headerBackCircle}>
           <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
         </Pressable>
         <View style={styles.headerTitleTextGroup}>
@@ -70,6 +103,7 @@ export default function EnterMarksScreen() {
             user ? `${user.firstName} ${user.lastName}`.trim() : dashboard?.teacher?.full_name
           }
           dashboard={dashboard}
+          onDirtyChange={setHasUnsavedMarks}
         />
         <View style={{ height: 48 }} />
       </ScrollView>

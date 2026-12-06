@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -35,6 +35,7 @@ interface HomeroomMarksEntryProps {
   evaluatorName?: string;
   dashboard?: TeacherDashboardResponse;
   onSavedSuccess?: () => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 interface StudentMarkDraft {
@@ -49,6 +50,7 @@ export function HomeroomMarksEntry({
   evaluatorName,
   dashboard,
   onSavedSuccess,
+  onDirtyChange,
 }: HomeroomMarksEntryProps) {
   const queryClient = useQueryClient();
 
@@ -241,6 +243,10 @@ export function HomeroomMarksEntry({
   const [editsByKey, setEditsByKey] = useState<
     Record<string, Partial<StudentMarkDraft>>
   >({});
+
+  useEffect(() => {
+    onDirtyChange?.(Object.keys(editsByKey).length > 0);
+  }, [editsByKey, onDirtyChange]);
 
   const getDraftKey = (studentId: string, subjName: string) =>
     `${activeExamId}::${subjName.toLowerCase()}::${studentId}`;

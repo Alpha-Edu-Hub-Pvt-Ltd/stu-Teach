@@ -57,6 +57,7 @@ import {
   QuestionDifficulty,
 } from '@/services/groq';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
 
 export default function TeacherAssignmentsScreen() {
@@ -168,6 +169,57 @@ export default function TeacherAssignmentsScreen() {
   const activeClassTarget = selectedClassTarget || teacherClasses[0]?.name || '';
   const activeAiClassTarget = aiClassTarget || teacherClasses[0]?.name || '';
 
+  const confirmCloseCreateModal = useCallback(() => {
+    const hasDraft =
+      taskTitle.trim().length > 0 ||
+      taskDesc.trim().length > 0 ||
+      customQuestions.length > 0;
+    if (!hasDraft) {
+      setIsCreateModalOpen(false);
+      setCreateStep(1);
+      return;
+    }
+    Alert.alert(
+      'Discard Draft Assignment?',
+      'Your unsaved task details and questions will be lost.',
+      [
+        { text: 'Keep Editing', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => {
+            setIsCreateModalOpen(false);
+            setCreateStep(1);
+          },
+        },
+      ]
+    );
+  }, [customQuestions.length, taskDesc, taskTitle]);
+
+  const confirmCloseAiModal = useCallback(() => {
+    const hasDraft = aiTopic.trim().length > 0 || aiGeneratedQuestions.length > 0;
+    if (!hasDraft) {
+      setIsAiModalOpen(false);
+      setAiStage('CONFIG');
+      return;
+    }
+    Alert.alert(
+      'Discard AI Quiz Draft?',
+      'Your generated questions and configuration will be lost.',
+      [
+        { text: 'Keep Editing', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => {
+            setIsAiModalOpen(false);
+            setAiStage('CONFIG');
+          },
+        },
+      ]
+    );
+  }, [aiGeneratedQuestions.length, aiTopic]);
+
   // Handle hardware and UI back navigation
   const handleBack = useCallback(() => {
     if (isAiModalOpen) {
@@ -175,7 +227,7 @@ export default function TeacherAssignmentsScreen() {
         setAiStage('CONFIG');
         return;
       }
-      setIsAiModalOpen(false);
+      confirmCloseAiModal();
       return;
     }
     if (router.canGoBack()) {
@@ -183,7 +235,7 @@ export default function TeacherAssignmentsScreen() {
     } else {
       router.replace('/(teacher)/(tabs)/home');
     }
-  }, [aiStage, isAiModalOpen, router]);
+  }, [aiStage, confirmCloseAiModal, isAiModalOpen, router]);
 
   useEffect(() => {
     const onBackPress = () => {
@@ -196,7 +248,7 @@ export default function TeacherAssignmentsScreen() {
           setCreateStep((prev) => (prev - 1) as 1 | 2 | 3 | 4);
           return true;
         }
-        setIsCreateModalOpen(false);
+        confirmCloseCreateModal();
         return true;
       }
       handleBack();
@@ -204,7 +256,7 @@ export default function TeacherAssignmentsScreen() {
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [createStep, handleBack, isAiModalOpen, isCreateModalOpen]);
+  }, [confirmCloseCreateModal, createStep, handleBack, isAiModalOpen, isCreateModalOpen]);
 
   // Mutations
   const createAssignmentMutation = useMutation({
@@ -755,8 +807,7 @@ export default function TeacherAssignmentsScreen() {
               <Pressable
                 onPress={() => {
                   void haptics.selection();
-                  setIsAiModalOpen(false);
-                  setAiStage('CONFIG');
+                  confirmCloseAiModal();
                 }}
                 style={styles.closeCircleBtn}
                 hitSlop={10}
@@ -917,13 +968,13 @@ export default function TeacherAssignmentsScreen() {
                   </Text>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginVertical: 4 }}>
-                  <Text style={styles.inputLabel}>Due Date:</Text>
-                  <TextInput
-                    style={[styles.textInput, { flex: 1, height: 38, paddingVertical: 4 }]}
-                    placeholder="YYYY-MM-DD (Defaults to 7 days)"
+                <View style={{ marginVertical: 6 }}>
+                  <DatePickerField
+                    label="Due Date"
                     value={aiDueDate}
-                    onChangeText={setAiDueDate}
+                    onChange={setAiDueDate}
+                    minimumDate={new Date()}
+                    accentColor="#059669"
                   />
                 </View>
 
@@ -1052,10 +1103,7 @@ export default function TeacherAssignmentsScreen() {
                 </Text>
               </View>
               <Pressable
-                onPress={() => {
-                  setIsCreateModalOpen(false);
-                  setCreateStep(1);
-                }}
+                onPress={confirmCloseCreateModal}
               >
                 <X size={20} color="#64748B" />
               </Pressable>
@@ -1212,12 +1260,12 @@ export default function TeacherAssignmentsScreen() {
 
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>Due Date (YYYY-MM-DD)</Text>
-                      <TextInput
-                        style={styles.textInput}
-                        placeholder="YYYY-MM-DD"
+                      <DatePickerField
+                        label="Due Date"
                         value={taskDueDate}
-                        onChangeText={setTaskDueDate}
+                        onChange={setTaskDueDate}
+                        minimumDate={new Date()}
+                        accentColor="#059669"
                       />
                     </View>
 

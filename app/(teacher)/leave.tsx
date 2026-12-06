@@ -34,6 +34,7 @@ import {
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { DatePickerField } from '@/components/ui/DatePickerField';
 import { showSuccessToast } from '@/store/toastStore';
 
 export default function TeacherLeaveScreen() {
@@ -579,21 +580,19 @@ export default function TeacherLeaveScreen() {
 
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>Start Date</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="YYYY-MM-DD"
+                    <DatePickerField
+                      label="Start Date"
                       value={startDate}
-                      onChangeText={setStartDate}
+                      onChange={setStartDate}
+                      accentColor="#059669"
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>End Date</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="YYYY-MM-DD"
+                    <DatePickerField
+                      label="End Date"
                       value={endDate}
-                      onChangeText={setEndDate}
+                      onChange={setEndDate}
+                      accentColor="#059669"
                     />
                   </View>
                 </View>

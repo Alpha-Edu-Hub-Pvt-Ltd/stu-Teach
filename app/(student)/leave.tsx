@@ -33,6 +33,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
 
 const LEAVE_TYPES = ['Medical Leave', 'Family Function', 'Personal Leave', 'Sports & Events'] as const;
@@ -276,22 +277,20 @@ export default function StudentLeaveScreen() {
             {/* Date Inputs */}
             <View style={styles.dateInputsRow}>
               <View style={styles.dateInputWrap}>
-                <Text style={styles.inputLabel}>Start Date (YYYY-MM-DD)</Text>
-                <TextInput
+                <DatePickerField
+                  label="Start Date"
                   value={startDate}
-                  onChangeText={setStartDate}
-                  style={styles.textInput}
-                  placeholder="YYYY-MM-DD"
+                  onChange={setStartDate}
+                  accentColor="#0066FF"
                 />
               </View>
 
               <View style={styles.dateInputWrap}>
-                <Text style={styles.inputLabel}>End Date (YYYY-MM-DD)</Text>
-                <TextInput
+                <DatePickerField
+                  label="End Date"
                   value={endDate}
-                  onChangeText={setEndDate}
-                  style={styles.textInput}
-                  placeholder="YYYY-MM-DD"
+                  onChange={setEndDate}
+                  accentColor="#0066FF"
                 />
               </View>
             </View>

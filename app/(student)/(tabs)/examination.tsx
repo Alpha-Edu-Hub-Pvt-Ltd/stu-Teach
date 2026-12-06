@@ -35,6 +35,7 @@ import {
 import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { fetchWithLocalFallback } from '@/utils/localCache';
+import { exportAdmitCardPdf, exportReportCardPdf } from '@/utils/pdfExport';
 import {
   StudentExamLifecycleItem,
   StudentExamReportCard,
@@ -181,27 +182,34 @@ export default function StudentExaminationScreen() {
 
   const handleDownloadTranscript = async (report: StudentExamReportCard) => {
     void haptics.success();
-    const lines = [
-      `${appInstitutionName || 'Institutional'} Examination Transcript`,
-      `Examination: ${report.termTitle} (${report.academicYear})`,
-      `Student: ${profile?.full_name || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim()}`,
-      `Code: ${profile?.student_code || '—'} | Class: ${profile?.class_grade || '—'}-${profile?.section || '—'} | Roll: ${profile?.roll_number || '—'}`,
-      `Aggregate: ${report.totalMarksObtained}/${report.maxTotalMarks} (${report.overallPercentage}%) | Grade: ${report.overallGrade}${report.classRank ? ` | Class Rank: #${report.classRank}/${report.totalClassStudents}` : ''}`,
-      '',
-      'Subject Breakdown:',
-      ...report.subjects.map(
-        (s) =>
-          `- ${s.subject}: ${s.isAbsent ? 'AB' : `${s.marksObtained}/${s.maxMarks}`} (${s.grade})`
-      ),
-    ];
-
     try {
-      await Share.share({
-        title: `${report.termTitle} Transcript`,
-        message: lines.join('\n'),
+      await exportReportCardPdf({
+        institutionName: appInstitutionName || 'Alpha Edu Hub',
+        termTitle: report.termTitle,
+        academicYear: report.academicYear,
+        studentName:
+          profile?.full_name ||
+          `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+          'Student',
+        studentCode: profile?.student_code || '—',
+        classLabel: `${profile?.class_grade || effectiveGrade || '—'}-${profile?.section || effectiveSection || '—'}`,
+        rollNumber: profile?.roll_number || '—',
+        totalMarksObtained: report.totalMarksObtained,
+        maxTotalMarks: report.maxTotalMarks,
+        overallPercentage: report.overallPercentage,
+        overallGrade: report.overallGrade,
+        classRank: report.classRank ?? undefined,
+        totalClassStudents: report.totalClassStudents ?? undefined,
+        subjects: report.subjects.map((s) => ({
+          subject: s.subject,
+          marksObtained: s.marksObtained,
+          maxMarks: s.maxMarks,
+          grade: s.grade,
+          isAbsent: s.isAbsent,
+        })),
       });
     } catch {
-      Alert.alert('Export Error', 'Unable to open system share sheet.');
+      Alert.alert('Export Error', 'Unable to generate or share transcript PDF.');
     }
   };
 
@@ -278,6 +286,35 @@ export default function StudentExaminationScreen() {
   const hasAssignedClass = Boolean(effectiveGrade && effectiveSection);
   const activeReport = reports[0] ?? null;
   const isLoading = profileQuery.isLoading || examBundleQuery.isLoading;
+
+  const handleDownloadAdmitCard = async () => {
+    if (!activeAdmitExam) return;
+    void haptics.success();
+    try {
+      const seatingSummary = admitSeatingForExam[0];
+      await exportAdmitCardPdf({
+        institutionName: appInstitutionName || 'Alpha Edu Hub',
+        examTitle: activeAdmitExam.exam.title,
+        studentName:
+          profile?.full_name ||
+          `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+          'Student',
+        studentCode: profile?.student_code || '—',
+        classLabel: `${effectiveGrade || '—'}-${effectiveSection || '—'}`,
+        rollNumber: profile?.roll_number || '—',
+        instructions: activeAdmitExam.exam.instructions || undefined,
+        papers: (activeAdmitExam.papers ?? []).map((p) => ({
+          subject: p.subject,
+          examDate: p.exam_date || 'TBA',
+          timeSlot: p.start_time || 'TBA',
+          room: p.room_number || seatingSummary?.room_number || '—',
+          seat: seatingSummary?.desk_number ? `Desk ${seatingSummary.desk_number}` : '—',
+        })),
+      });
+    } catch {
+      Alert.alert('Export Error', 'Unable to generate or share admit card PDF.');
+    }
+  };
 
   const handleShareDatesheet = async () => {
     if (allScheduledPapers.length === 0) return;
@@ -805,6 +842,18 @@ export default function StudentExaminationScreen() {
                 </Text>
               </View>
             </View>
+
+            {activeAdmitExam && (
+              <AnimatedPressable
+                scaleTo={0.96}
+                haptic="success"
+                onPress={() => void handleDownloadAdmitCard()}
+                style={[styles.dossierPrimaryBtn, { marginTop: 12 }]}
+              >
+                <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.dossierPrimaryBtnText}>Download Admit Card PDF</Text>
+              </AnimatedPressable>
+            )}
           </>
         ) : (
           /* TAB 4: RESULTS */

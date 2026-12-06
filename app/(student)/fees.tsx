@@ -40,6 +40,7 @@ import {
 import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { fetchWithLocalFallback } from '@/utils/localCache';
+import { exportFeeReceiptPdf } from '@/utils/pdfExport';
 import {
   createRazorpayPaymentSession,
   RazorpayLinkSession,
@@ -894,6 +895,30 @@ export default function FeesScreen() {
                     Digitally Verified & Encrypted in Supabase Central Ledger
                   </Text>
                 </View>
+
+                <Pressable
+                  onPress={() => {
+                    void haptics.selection();
+                    void exportFeeReceiptPdf({
+                      institutionName: campusName !== '—' ? campusName : 'Alpha Edu Hub',
+                      receiptNumber: activeReceipt.receipt_number,
+                      studentName,
+                      studentCode: activeReceipt.student_code || studentCode,
+                      classLabel: studentClassLabel,
+                      paymentDate: activeReceipt.payment_date,
+                      paymentMode: activeReceipt.payment_mode,
+                      transactionId: activeReceipt.transaction_id || undefined,
+                      amountPaid: Number(activeReceipt.amount_paid),
+                      breakdown: (activeReceipt.breakdown as Record<string, number>) || {},
+                    }).catch(() =>
+                      Alert.alert('Export Error', 'Unable to generate or share receipt PDF.')
+                    );
+                  }}
+                  style={[styles.reopenCheckoutBtn, { marginBottom: 10 }]}
+                >
+                  <FileText size={16} color="#0066FF" />
+                  <Text style={styles.reopenCheckoutText}>Download / Share PDF Receipt</Text>
+                </Pressable>
 
                 <Pressable
                   onPress={() => {

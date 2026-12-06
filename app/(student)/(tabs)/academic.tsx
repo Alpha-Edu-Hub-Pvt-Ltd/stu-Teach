@@ -607,6 +607,25 @@ export default function StudentAcademicScreen() {
       return;
     }
     if (activeHomeworkAssignment) {
+      if (homeworkAnswerText.trim().length > 0 || Boolean(pickedSubmissionFile)) {
+        Alert.alert(
+          'Discard Homework Draft?',
+          'Your unsaved response or attached file will be lost if you close now.',
+          [
+            { text: 'Keep Editing', style: 'cancel' },
+            {
+              text: 'Discard',
+              style: 'destructive',
+              onPress: () => {
+                setActiveHomeworkAssignment(null);
+                setHomeworkAnswerText('');
+                setPickedSubmissionFile(null);
+              },
+            },
+          ]
+        );
+        return;
+      }
       setActiveHomeworkAssignment(null);
       return;
     }
@@ -624,10 +643,12 @@ export default function StudentAcademicScreen() {
   }, [
     activeHomeworkAssignment,
     activeTestAssignment,
+    homeworkAnswerText,
+    pickedSubmissionFile,
     reviewSubmission,
-    router,
     selectedSlot,
     testResultSummary,
+    router,
   ]);
 
   useEffect(() => {
