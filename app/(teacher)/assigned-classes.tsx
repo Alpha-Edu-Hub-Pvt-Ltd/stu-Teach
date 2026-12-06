@@ -70,7 +70,7 @@ export default function TeacherAssignedClassesScreen() {
         name: c.class_label || `${c.class_grade}-${c.section}`,
         class_grade: c.class_grade,
         section: c.section,
-        subject: c.subjects?.[0] || (c.is_homeroom ? 'Homeroom' : 'General'),
+        subject: c.subjects?.[0] || (c.is_homeroom ? 'Homeroom' : '—'),
         schedule: c.is_homeroom ? 'Homeroom Class' : 'Scheduled Class',
         studentCount: bundleRoster.filter(
           (st) =>
@@ -238,7 +238,7 @@ export default function TeacherAssignedClassesScreen() {
                   <View>
                     <Text style={styles.activeClassName}>{activeClass.name}</Text>
                     <Text style={styles.activeClassSubject}>
-                      Subject: {activeClass.subject || 'Academics'} • {activeClass.studentCount} Enrolled
+                      Subject: {activeClass.subject || '—'} • {activeClass.studentCount} Enrolled
                     </Text>
                   </View>
                 </View>

@@ -541,12 +541,12 @@ export default function TeacherProfileScreen() {
                           : 'Tap Edit to select'
                       }
                     />
-                    <InfoRow
-                      icon={<User size={15} color="#059669" />}
-                      label="Employment Type"
-                      value={teacher?.employment_type || 'Teacher'}
-                      isLast
-                    />
+                      <InfoRow
+                        icon={<User size={15} color="#059669" />}
+                        label="Employment Type"
+                        value={teacher?.employment_type || '—'}
+                        isLast
+                      />
                   </View>
 
                   {/* Teaching Workload */}

@@ -413,7 +413,7 @@ export default function TeacherEvaluationScreen() {
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.dirName}>
-                            {duty.role || 'Room Invigilator'} • {duty.room_number ? `Room ${duty.room_number}` : 'Hall TBA'}
+                            {duty.role || '—'} • {duty.room_number ? `Room ${duty.room_number}` : '—'}
                           </Text>
                           <Text style={styles.dirMeta}>
                             {duty.exam_date} • {duty.start_time} – {duty.end_time}
@@ -421,7 +421,7 @@ export default function TeacherEvaluationScreen() {
                         </View>
                         <View style={[styles.attendanceRateBadge, { backgroundColor: '#ECFDF5' }]}>
                           <Text style={[styles.attendanceRateText, { color: '#059669' }]}>
-                            {duty.status || 'Assigned'}
+                            {duty.status || '—'}
                           </Text>
                         </View>
                       </View>

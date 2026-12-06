@@ -164,17 +164,29 @@ export default function TeacherHomeScreen() {
     enabled: Boolean(user?.userId),
   });
 
+  const pendingQueueQuery = useQuery({
+    queryKey: ['teacher-pending-evaluations', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getPendingEvaluationQueue(
+        user!.userId,
+        user?.tenantId
+      ),
+    enabled: Boolean(user?.userId),
+  });
+
   const isRefreshing =
     facultyBundleQuery.isRefetching ||
     dashboardQuery.isRefetching ||
     noticesQuery.isRefetching ||
-    institutionNicknameQuery.isRefetching;
+    institutionNicknameQuery.isRefetching ||
+    pendingQueueQuery.isRefetching;
 
   const onRefresh = () => {
     void facultyBundleQuery.refetch();
     void dashboardQuery.refetch();
     void noticesQuery.refetch();
     void institutionNicknameQuery.refetch();
+    void pendingQueueQuery.refetch();
   };
 
   const bundle = facultyBundleQuery.data;
@@ -202,13 +214,13 @@ export default function TeacherHomeScreen() {
     }
 
     return list.slice(0, 3).map((n) => {
-      const cat = (n.category || 'Notice').toUpperCase();
+      const cat = (n.category || '—').toUpperCase();
       const theme = getTeacherBannerTheme(cat);
       return {
         id: n.id,
         category: cat,
         title: n.title,
-        dateLabel: n.date || 'Notice',
+        dateLabel: n.date || '—',
         badgeText: cat.slice(0, 10),
         ...theme,
       };
@@ -223,14 +235,14 @@ export default function TeacherHomeScreen() {
     }
   };
 
-  const campusName = institutionNicknameQuery.data || 'Campus';
+  const campusName = institutionNicknameQuery.data || '—';
 
   const teacherProfile = (bundle?.teacher as any) || dashboard?.teacher;
   const teacherName =
     teacherProfile?.full_name ||
     `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
     '—';
-  const initialLetter = teacherName !== '—' ? teacherName.charAt(0).toUpperCase() : 'T';
+  const initialLetter = teacherName !== '—' ? teacherName.charAt(0).toUpperCase() : '—';
 
   const designationAndDept = teacherProfile?.designation
     ? `${teacherProfile.designation}${teacherProfile.department ? ` • ${teacherProfile.department}` : ''}`
@@ -246,8 +258,25 @@ export default function TeacherHomeScreen() {
     dashboard?.stats?.totalStudentsCount ??
     dashboard?.students?.length ??
     0;
-  const attendanceRate = dashboard?.stats?.attendanceRate || 'Yet to mark';
-  const pendingCount = dashboard?.stats?.pendingEvaluationsCount ?? 0;
+  const attendanceRate = useMemo(() => {
+    const roster = bundle?.roster_students ?? [];
+    const validRates = roster
+      .map((s) => Number((s as any).attendance_percentage))
+      .filter((n) => !Number.isNaN(n) && n > 0);
+    if (validRates.length > 0) {
+      const avg = Math.round(validRates.reduce((acc, v) => acc + v, 0) / validRates.length);
+      return `${avg}%`;
+    }
+    const dashRate = dashboard?.stats?.attendanceRate;
+    if (dashRate && dashRate !== 'Yet to mark') {
+      return dashRate;
+    }
+    return '—';
+  }, [bundle?.roster_students, dashboard?.stats?.attendanceRate]);
+  const pendingCount =
+    pendingQueueQuery.data?.length ??
+    dashboard?.stats?.pendingEvaluationsCount ??
+    0;
 
   const quickActions = useMemo<QuickActionItem[]>(
     () => [
@@ -411,7 +440,7 @@ export default function TeacherHomeScreen() {
         <View style={styles.cardContainer}>
           <View style={styles.statsCard}>
             <View style={styles.statColumn}>
-              {dashboardQuery.isLoading ? (
+              {facultyBundleQuery.isLoading || dashboardQuery.isLoading ? (
                 <ActivityIndicator size="small" color="#059669" />
               ) : (
                 <Text style={styles.statValue}>{classesCount}</Text>
@@ -422,7 +451,7 @@ export default function TeacherHomeScreen() {
             <View style={styles.statDivider} />
 
             <View style={styles.statColumn}>
-              {dashboardQuery.isLoading ? (
+              {facultyBundleQuery.isLoading || dashboardQuery.isLoading ? (
                 <ActivityIndicator size="small" color="#059669" />
               ) : (
                 <Text style={styles.statValue}>{studentsCount}</Text>
@@ -436,7 +465,7 @@ export default function TeacherHomeScreen() {
               <Text
                 style={[
                   styles.statValue,
-                  attendanceRate === 'Yet to mark' ? styles.statValuePending : styles.statValuePaid,
+                  attendanceRate === '—' ? styles.statValuePending : styles.statValuePaid,
                 ]}
               >
                 {attendanceRate}
