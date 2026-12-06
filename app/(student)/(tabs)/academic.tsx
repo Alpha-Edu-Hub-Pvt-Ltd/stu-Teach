@@ -42,6 +42,7 @@ import {
 import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { showSuccessToast } from '@/store/toastStore';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { useAuthStore } from '@/store/authStore';
 import {
@@ -912,7 +913,7 @@ export default function StudentAcademicScreen() {
       {
         onSuccess: () => {
           if (submittingHomework) {
-            Alert.alert('Homework Submitted', 'Your response has been uploaded and routed to your subject faculty.');
+            showSuccessToast('Homework submitted to your subject faculty');
             setActiveHomeworkAssignment(null);
             setHomeworkAnswerText('');
             setPickedSubmissionFile(null);

@@ -34,6 +34,7 @@ import {
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showSuccessToast } from '@/store/toastStore';
 
 export default function TeacherLeaveScreen() {
   const router = useRouter();
@@ -148,10 +149,7 @@ export default function TeacherLeaveScreen() {
       return teacherService.applyLeave(payload);
     },
     onSuccess: () => {
-      Alert.alert(
-        'Leave Application Submitted',
-        'Your leave request has been submitted to administration for review.'
-      );
+      showSuccessToast('Leave application submitted to administration');
       setIsApplyModalOpen(false);
       setApplyStep(1);
       setReason('');
@@ -179,9 +177,8 @@ export default function TeacherLeaveScreen() {
         reviewedBy: teacherFullName,
       }),
     onSuccess: (_res, variables) => {
-      Alert.alert(
-        variables.status === 'APPROVED' ? 'Leave Approved' : 'Leave Rejected',
-        `Student leave application has been ${variables.status.toLowerCase()}.`
+      showSuccessToast(
+        `Student leave ${variables.status.toLowerCase()}`
       );
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });

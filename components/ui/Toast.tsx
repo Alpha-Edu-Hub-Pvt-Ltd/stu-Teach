@@ -38,6 +38,8 @@ export function SuccessToast({ visible, message }: ToastProps) {
       style={{
         opacity,
         transform: [{ translateY }],
+        zIndex: 9999,
+        elevation: 20,
       }}
       pointerEvents="none"
       className="absolute top-14 left-5 right-5 z-50 items-center"

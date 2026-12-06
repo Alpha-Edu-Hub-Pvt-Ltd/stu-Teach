@@ -34,6 +34,7 @@ import { teacherService } from '@/services/auth';
 import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { showSuccessToast } from '@/store/toastStore';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
@@ -268,7 +269,7 @@ export default function TeacherTimetableScreen() {
         targetRoles: ['STUDENT'],
         route: '/(student)/(tabs)/academic',
       });
-      Alert.alert('Syllabus Updated', 'Daily lesson log saved for students & admin.');
+      showSuccessToast('Lesson log saved for students & admin');
       setChapterTitle('');
       setTopicCovered('');
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });

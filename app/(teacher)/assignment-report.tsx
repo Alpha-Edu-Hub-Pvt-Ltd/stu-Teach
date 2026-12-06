@@ -48,6 +48,7 @@ import { teacherService } from '@/services/auth';
 import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showSuccessToast } from '@/store/toastStore';
 import { StudentSubmission } from '@/features/assignments';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -138,7 +139,7 @@ export default function AssignmentResultReportScreen() {
     mutationFn: teacherService.gradeSubmission,
     onSuccess: () => {
       void haptics.success();
-      Alert.alert('Grade Recorded', 'Marks and faculty feedback have been updated in the database.');
+      showSuccessToast('Marks and faculty feedback recorded');
       setInspectSubmission(null);
       setGradeMarks('');
       setGradeFeedback('');
@@ -156,7 +157,7 @@ export default function AssignmentResultReportScreen() {
     mutationFn: (newDate: string) => teacherService.extendAssignmentDueDate(assignmentId!, newDate),
     onSuccess: () => {
       void haptics.success();
-      Alert.alert('Deadline Extended', 'Due date has been extended by 3 calendar days in the database.');
+      showSuccessToast('Due date extended by 3 calendar days');
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
     },
   });
@@ -179,11 +180,10 @@ export default function AssignmentResultReportScreen() {
     },
     onSuccess: (res) => {
       void haptics.success();
-      Alert.alert(
-        'Reminders Sent',
+      showSuccessToast(
         res.sent > 0
-          ? `Dispatched push notification to ${res.sent} registered device(s) for ${res.label}.`
-          : `Reminder logged for ${res.label}. Students with active notification tokens will be alerted.`
+          ? `Push reminder sent to ${res.sent} device(s)`
+          : `Reminder logged for ${res.label}`
       );
     },
     onError: (err: any) => {
@@ -202,10 +202,7 @@ export default function AssignmentResultReportScreen() {
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
       void queryClient.invalidateQueries({ queryKey: ['student-assignments'] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
-      Alert.alert(
-        'Gradebook Synchronized',
-        `${res.evaluatedCount} evaluated score(s) synchronized with institutional records.`
-      );
+      showSuccessToast(`${res.evaluatedCount} evaluated score(s) synchronized`);
     },
     onError: (err: any) => {
       void haptics.error();

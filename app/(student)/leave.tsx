@@ -31,6 +31,7 @@ import {
 import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
@@ -102,7 +103,7 @@ export default function StudentLeaveScreen() {
       setReason('');
       setShowApplyForm(false);
       void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
-      Alert.alert('Leave Application Submitted', 'Your leave request has been dispatched to your class teacher for approval.');
+      showSuccessToast('Leave application sent to your class teacher');
     },
     onError: (err: any) => {
       void haptics.error();

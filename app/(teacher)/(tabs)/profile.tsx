@@ -48,6 +48,7 @@ import { authService, teacherService } from '@/services/auth';
 import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
@@ -218,7 +219,7 @@ export default function TeacherProfileScreen() {
       return teacherService.updateProfile(payload);
     },
     onSuccess: () => {
-      Alert.alert('Profile Updated', 'Faculty dossier & teaching subjects saved.');
+      showSuccessToast('Faculty dossier & teaching subjects saved');
       setIsEditDossierModalOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });

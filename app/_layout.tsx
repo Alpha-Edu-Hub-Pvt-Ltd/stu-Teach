@@ -7,10 +7,12 @@ import * as Notifications from 'expo-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
+import { SuccessToast } from '@/components/ui/Toast';
 import { reportMobileCrash, setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
 import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
+import { useToastStore } from '@/store/toastStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,6 +34,8 @@ export default function RootLayout() {
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
   const clearSession = useAuthStore((s) => s.clearSession);
   const setSupabaseClaimToken = useAuthStore((s) => s.setSupabaseClaimToken);
+  const toastVisible = useToastStore((s) => s.visible);
+  const toastMessage = useToastStore((s) => s.message);
 
   useEffect(() => {
     void hydrateSession();
@@ -123,6 +127,7 @@ export default function RootLayout() {
             <Stack.Screen name="(student)" />
             <Stack.Screen name="(teacher)" />
           </Stack>
+          <SuccessToast visible={toastVisible} message={toastMessage} />
         </QueryClientProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>
