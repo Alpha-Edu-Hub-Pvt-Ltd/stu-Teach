@@ -431,7 +431,7 @@ export default function StudentExaminationScreen() {
                       <View style={styles.examCardTop}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.examTermText}>
-                            {item.exam.term || 'Exam'}
+                            {item.exam.term || '—'}
                             {item.exam.phase ? ` • ${item.exam.phase}` : ''}
                           </Text>
                           <Text style={styles.examCardTitle}>{item.exam.title}</Text>
@@ -622,7 +622,7 @@ export default function StudentExaminationScreen() {
                         </Text>
                         <Text style={styles.reportMeta}>
                           {paper.room_number ? `Room ${paper.room_number} • ` : ''}
-                          {paper.exam_mode || 'Offline'} • Pass {paper.passing_marks}
+                          {paper.exam_mode || '—'} • Pass {paper.passing_marks}
                         </Text>
                       </View>
                       <Text style={styles.scheduleMaxText}>Max {paper.max_marks}</Text>
@@ -674,11 +674,11 @@ export default function StudentExaminationScreen() {
               <View style={styles.admitCardHeader}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.admitSchoolName}>
-                    {appInstitutionName || 'Campus Examination'}
+                    {appInstitutionName || '—'}
                   </Text>
                   <Text style={styles.admitTitle}>HALL TICKET • ADMIT CARD</Text>
                   <Text style={styles.admitExamName}>
-                    {activeAdmitExam?.exam.title || 'Active Examination'}
+                    {activeAdmitExam?.exam.title || '—'}
                   </Text>
                 </View>
                 <View style={styles.admitIconCircle}>
@@ -939,7 +939,7 @@ export default function StudentExaminationScreen() {
                   {selectedExamItem?.exam.title || 'Examination Details'}
                 </Text>
                 <Text style={styles.dossierSubtitle}>
-                  {selectedExamItem?.exam.term || 'Term'}
+                  {selectedExamItem?.exam.term || '—'}
                   {selectedExamItem?.exam.phase ? ` • ${selectedExamItem.exam.phase}` : ''}
                 </Text>
               </View>
