@@ -25,6 +25,7 @@ import {
   Clock,
   Download,
   FileText,
+  GraduationCap,
   Hourglass,
   IdCard,
   MapPin,
@@ -39,7 +40,6 @@ import {
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
 type ExamPortalTab = 'OVERVIEW' | 'DATESHEET' | 'ADMIT_CARD' | 'RESULTS';
@@ -377,13 +377,12 @@ export default function StudentExaminationScreen() {
             </Text>
           </View>
         ) : !hasAssignedClass ? (
-          <View style={{ marginHorizontal: -18 }}>
-            <ClassInviteBanner
-              userId={user?.userId}
-              inviteeType="STUDENT"
-              accentColor="#0066FF"
-              allowJoinByCode
-            />
+          <View style={styles.emptyStateCard}>
+            <GraduationCap size={36} color="#94A3B8" />
+            <Text style={styles.emptyStateTitle}>Class Not Assigned Yet</Text>
+            <Text style={styles.emptyStateDesc}>
+              Your institution administrator will assign your class and section. Once assigned, your exam datesheet, admit card, and results will appear here automatically.
+            </Text>
           </View>
         ) : activeTab === 'OVERVIEW' ? (
           <>

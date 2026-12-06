@@ -38,7 +38,6 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
 type TeacherRoute =
@@ -672,13 +671,6 @@ export default function TeacherHomeScreen() {
             </View>
           </View>
         </View>
-
-        {/* Pending Class / Homeroom Faculty Invites */}
-        <ClassInviteBanner
-          userId={user?.userId}
-          inviteeType="TEACHER"
-          accentColor="#059669"
-        />
 
         {/* Quick Actions 3x3 Grid */}
         <View style={styles.cardContainer}>

@@ -48,7 +48,6 @@ import {
 } from '@/features/assignments';
 import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { ClassInviteBanner } from '@/components/shared/ClassInviteBanner';
 import { haptics } from '@/utils/haptics';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
@@ -987,22 +986,12 @@ export default function StudentAcademicScreen() {
           }
         >
           {!hasActiveClass && !profileQuery.isLoading && !studentBundleQuery.isLoading ? (
-            <View style={{ gap: 12 }}>
-              <View style={{ marginHorizontal: -18 }}>
-                <ClassInviteBanner
-                  userId={user?.userId}
-                  inviteeType="STUDENT"
-                  accentColor="#0066FF"
-                  allowJoinByCode
-                />
-              </View>
-              <View style={styles.emptyContainer}>
-                <GraduationCap size={36} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>Awaiting Class Enrollment</Text>
-                <Text style={styles.emptyDesc}>
-                  Accept a pending class invitation or enter your invite code above to unlock your class timetable.
-                </Text>
-              </View>
+            <View style={styles.emptyContainer}>
+              <GraduationCap size={36} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
+              <Text style={styles.emptyDesc}>
+                Your institution administrator will assign your class and section to unlock your class timetable.
+              </Text>
             </View>
           ) : timetableQuery.isLoading || studentBundleQuery.isLoading ? (
             <View style={styles.loadingContainer}>
@@ -1164,22 +1153,12 @@ export default function StudentAcademicScreen() {
 
           {/* List of Tasks */}
           {!hasActiveClass && !profileQuery.isLoading && !studentBundleQuery.isLoading ? (
-            <View style={{ gap: 12 }}>
-              <View style={{ marginHorizontal: -18 }}>
-                <ClassInviteBanner
-                  userId={user?.userId}
-                  inviteeType="STUDENT"
-                  accentColor="#0066FF"
-                  allowJoinByCode
-                />
-              </View>
-              <View style={styles.emptyContainer}>
-                <GraduationCap size={36} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>Not Enrolled in a Class Yet</Text>
-                <Text style={styles.emptyDesc}>
-                  Once you accept your class invite, all class assignments and quizzes will appear here automatically.
-                </Text>
-              </View>
+            <View style={styles.emptyContainer}>
+              <GraduationCap size={36} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
+              <Text style={styles.emptyDesc}>
+                Once your institution administrator assigns your class, all class assignments and quizzes will appear here automatically.
+              </Text>
             </View>
           ) : filteredAssignments.length > 0 ? (
             <View style={styles.tasksList}>
@@ -1333,22 +1312,12 @@ export default function StudentAcademicScreen() {
           }
         >
           {!hasActiveClass && !studentBundleQuery.isLoading ? (
-            <View style={{ gap: 12 }}>
-              <View style={{ marginHorizontal: -18 }}>
-                <ClassInviteBanner
-                  userId={user?.userId}
-                  inviteeType="STUDENT"
-                  accentColor="#0066FF"
-                  allowJoinByCode
-                />
-              </View>
-              <View style={styles.emptyContainer}>
-                <FolderOpen size={36} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>Awaiting Class Enrollment</Text>
-                <Text style={styles.emptyDesc}>
-                  Accept a class invitation to unlock class study materials.
-                </Text>
-              </View>
+            <View style={styles.emptyContainer}>
+              <FolderOpen size={36} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
+              <Text style={styles.emptyDesc}>
+                Your institution administrator will assign your class to unlock class study materials.
+              </Text>
             </View>
           ) : studentBundleQuery.isLoading ? (
             <View style={styles.loadingContainer}>
