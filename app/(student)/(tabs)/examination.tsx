@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   BackHandler,
   Modal,
@@ -34,6 +33,7 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { exportAdmitCardPdf, exportReportCardPdf } from '@/utils/pdfExport';
 import {
@@ -444,12 +444,7 @@ export default function StudentExaminationScreen() {
         )}
 
         {isLoading ? (
-          <View style={styles.emptyStateCard}>
-            <ActivityIndicator size="small" color="#0066FF" />
-            <Text style={styles.emptyStateDesc}>
-              Loading verified examination records...
-            </Text>
-          </View>
+          <SkeletonList count={3} />
         ) : !hasAssignedClass ? (
           <View style={styles.emptyStateCard}>
             <GraduationCap size={36} color="#94A3B8" />

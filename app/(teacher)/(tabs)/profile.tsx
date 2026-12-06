@@ -32,6 +32,7 @@ import {
   ChevronRight,
   Edit3,
   FileText,
+  Fingerprint,
   GraduationCap,
   KeyRound,
   LogOut,
@@ -50,6 +51,12 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import {
+  authenticateWithBiometrics,
+  getBiometricLockEnabled,
+  isBiometricAvailable,
+  setBiometricLockEnabled,
+} from '@/utils/biometricLock';
 import { haptics } from '@/utils/haptics';
 
 if (
@@ -106,6 +113,40 @@ export default function TeacherProfileScreen() {
   const queryClient = useQueryClient();
 
   const [isEditDossierModalOpen, setIsEditDossierModalOpen] = useState(false);
+  const [biometricLockEnabled, setBiometricLockState] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getBiometricLockEnabled(user?.userId).then((enabled) => {
+      if (active) setBiometricLockState(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.userId]);
+
+  const handleToggleBiometricLock = async (nextValue: boolean) => {
+    if (!nextValue) {
+      await setBiometricLockEnabled(false, user?.userId);
+      setBiometricLockState(false);
+      showSuccessToast('Biometric App Lock disabled');
+      return;
+    }
+    const supported = await isBiometricAvailable();
+    if (!supported) {
+      Alert.alert(
+        'Biometrics Unavailable',
+        'Please enroll Face ID, Touch ID, or Fingerprint in your device settings first.'
+      );
+      return;
+    }
+    const verified = await authenticateWithBiometrics('Confirm biometrics to enable App Lock');
+    if (!verified) return;
+    await setBiometricLockEnabled(true, user?.userId);
+    setBiometricLockState(true);
+    void haptics.success();
+    showSuccessToast('Biometric App Lock enabled');
+  };
   const [editBio, setEditBio] = useState('');
   const [editQualifications, setEditQualifications] = useState('');
   const [editAddress, setEditAddress] = useState('');
@@ -649,14 +690,31 @@ export default function TeacherProfileScreen() {
 
                   {/* Change Password Button */}
                   <Text style={styles.sectionHeader}>Security & Passwords</Text>
-                  <Pressable
-                    onPress={() => router.push('/(auth)/change-password')}
-                    style={styles.changePasswordBtn}
-                  >
-                    <KeyRound size={17} color="#059669" />
-                    <Text style={styles.changePasswordText}>Change Account Password</Text>
-                    <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
-                  </Pressable>
+                  <View style={{ gap: 8 }}>
+                    <View style={styles.changePasswordBtn}>
+                      <Fingerprint size={17} color="#059669" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.changePasswordText}>Biometric App Lock</Text>
+                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                          Require Face ID / Fingerprint on resume
+                        </Text>
+                      </View>
+                      <Switch
+                        value={biometricLockEnabled}
+                        onValueChange={(val) => void handleToggleBiometricLock(val)}
+                        trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
+                        thumbColor={biometricLockEnabled ? '#059669' : '#F8FAFC'}
+                      />
+                    </View>
+                    <Pressable
+                      onPress={() => router.push('/(auth)/change-password')}
+                      style={styles.changePasswordBtn}
+                    >
+                      <KeyRound size={17} color="#059669" />
+                      <Text style={styles.changePasswordText}>Change Account Password</Text>
+                      <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
+                    </Pressable>
+                  </View>
 
                   {/* Legal & Data Governance */}
                   <Text style={styles.sectionHeader}>Legal &amp; Privacy</Text>

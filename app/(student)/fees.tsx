@@ -39,6 +39,7 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { exportFeeReceiptPdf } from '@/utils/pdfExport';
 import {
@@ -548,10 +549,7 @@ export default function FeesScreen() {
           </View>
 
           {isLoading ? (
-            <View style={styles.loadingWrap}>
-              <ActivityIndicator size="small" color="#0066FF" />
-              <Text style={styles.loadingText}>Fetching database payment records...</Text>
-            </View>
+            <SkeletonList count={3} />
           ) : receipts.length === 0 ? (
             <View style={styles.emptyReceiptsWrap}>
               <FileText size={32} color="#94A3B8" strokeWidth={1.8} />

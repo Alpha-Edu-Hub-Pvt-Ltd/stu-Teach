@@ -1,8 +1,9 @@
 import '../global.css';
-import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { Fingerprint } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -13,6 +14,10 @@ import { authService } from '@/services/auth';
 import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
 import { useToastStore } from '@/store/toastStore';
+import {
+  authenticateWithBiometrics,
+  getBiometricLockEnabled,
+} from '@/utils/biometricLock';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,6 +41,46 @@ export default function RootLayout() {
   const setSupabaseClaimToken = useAuthStore((s) => s.setSupabaseClaimToken);
   const toastVisible = useToastStore((s) => s.visible);
   const toastMessage = useToastStore((s) => s.message);
+  const [isBiometricLocked, setIsBiometricLocked] = useState(false);
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
+  const initialLockCheckedRef = useRef(false);
+
+  const triggerBiometricUnlock = useCallback(async () => {
+    const ok = await authenticateWithBiometrics('Unlock Alpha Edu Hub');
+    if (ok) {
+      setIsBiometricLocked(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated || !token || !user?.userId || initialLockCheckedRef.current) return;
+    initialLockCheckedRef.current = true;
+    void getBiometricLockEnabled(user.userId).then((enabled) => {
+      if (enabled) {
+        setIsBiometricLocked(true);
+        void triggerBiometricUnlock();
+      }
+    });
+  }, [isHydrated, token, triggerBiometricUnlock, user?.userId]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prev = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prev === 'background' && nextState === 'active') {
+        const current = useAuthStore.getState();
+        if (current.token && current.user?.userId) {
+          void getBiometricLockEnabled(current.user.userId).then((enabled) => {
+            if (enabled) {
+              setIsBiometricLocked(true);
+              void triggerBiometricUnlock();
+            }
+          });
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [triggerBiometricUnlock]);
 
   useEffect(() => {
     void hydrateSession();
@@ -128,6 +173,77 @@ export default function RootLayout() {
             <Stack.Screen name="(teacher)" />
           </Stack>
           <SuccessToast visible={toastVisible} message={toastMessage} />
+          {isBiometricLocked && Boolean(token) && (
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: '#F8FAFC',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 28,
+                zIndex: 9998,
+              }}
+            >
+              <View
+                style={{
+                  width: 68,
+                  height: 68,
+                  borderRadius: 22,
+                  backgroundColor: '#EFF6FF',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 16,
+                }}
+              >
+                <Fingerprint size={34} color="#0066FF" strokeWidth={2} />
+              </View>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A' }}>
+                Alpha Edu Hub Locked
+              </Text>
+              <Text
+                style={{
+                  fontSize: 13.5,
+                  color: '#64748B',
+                  textAlign: 'center',
+                  marginTop: 6,
+                  marginBottom: 22,
+                }}
+              >
+                Verify your identity to resume your active session.
+              </Text>
+              <Pressable
+                onPress={() => void triggerBiometricUnlock()}
+                style={{
+                  backgroundColor: '#0066FF',
+                  borderRadius: 14,
+                  paddingHorizontal: 24,
+                  paddingVertical: 13,
+                  width: '100%',
+                  maxWidth: 280,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+                  Unlock with Biometrics
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setIsBiometricLocked(false);
+                  void clearSession().then(() => router.replace('/(auth)/login'));
+                }}
+                style={{ marginTop: 14, paddingVertical: 8 }}
+              >
+                <Text style={{ color: '#64748B', fontSize: 13, fontWeight: '600' }}>
+                  Sign in with Password instead
+                </Text>
+              </Pressable>
+            </View>
+          )}
         </QueryClientProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>

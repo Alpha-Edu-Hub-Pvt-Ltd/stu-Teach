@@ -42,6 +42,7 @@ import {
 import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { showSuccessToast } from '@/store/toastStore';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { useAuthStore } from '@/store/authStore';
@@ -1124,10 +1125,7 @@ export default function StudentAcademicScreen() {
               </Text>
             </View>
           ) : timetableQuery.isLoading || studentBundleQuery.isLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color="#0066FF" size="small" />
-              <Text style={styles.loadingText}>Fetching academic schedule...</Text>
-            </View>
+            <SkeletonList count={3} />
           ) : classKeys.length === 0 ? (
             <View style={styles.emptyContainer}>
               <Calendar size={36} color="#94A3B8" />

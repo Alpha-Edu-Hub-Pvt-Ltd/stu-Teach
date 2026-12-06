@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Platform,
   Pressable,
   RefreshControl,
@@ -28,6 +29,7 @@ import {
 } from 'lucide-react-native';
 import { supabaseDataService } from '@/services/supabase';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { markNoticesSeen } from '@/utils/noticeReadState';
 import { useAuthStore } from '@/store/authStore';
@@ -221,43 +223,51 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
       </View>
 
       {/* Notices List */}
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => {
-              void haptics.impact('light');
-              void refetch();
-            }}
-            tintColor={accentColor}
-          />
-        }
-      >
-        {isError && (
-          <QueryErrorBanner
-            onRetry={() => void refetch()}
-            isRetrying={isRefetching}
-          />
-        )}
-
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={accentColor} />
-            <Text style={styles.loadingText}>Fetching database notices...</Text>
-          </View>
-        ) : notices.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Megaphone size={38} color="#94A3B8" strokeWidth={1.8} />
-            <Text style={styles.emptyTitle}>No notices found</Text>
-            <Text style={styles.emptySubtitle}>
-              There are no circulars matching category &quot;{selectedCategory}&quot; or your search
-              query.
-            </Text>
-          </View>
-        ) : (
-          notices.map((notice) => {
+      {isLoading ? (
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          <SkeletonList count={4} />
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={notices}
+          keyExtractor={(item) => item.id}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void haptics.impact('light');
+                void refetch();
+              }}
+              tintColor={accentColor}
+            />
+          }
+          ListHeaderComponent={
+            isError ? (
+              <QueryErrorBanner
+                onRetry={() => void refetch()}
+                isRetrying={isRefetching}
+              />
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Megaphone size={38} color="#94A3B8" strokeWidth={1.8} />
+              <Text style={styles.emptyTitle}>No notices found</Text>
+              <Text style={styles.emptySubtitle}>
+                There are no circulars matching category &quot;{selectedCategory}&quot; or your
+                search query.
+              </Text>
+            </View>
+          }
+          renderItem={({ item: notice }) => {
             const isExpanded = expandedId === notice.id;
             const theme = getCategoryTheme(notice.category);
             const { date, time } = formatNoticeDateTime(notice.created_at);
@@ -265,7 +275,6 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
 
             return (
               <Pressable
-                key={notice.id}
                 onPress={() => toggleExpand(notice.id)}
                 style={[
                   styles.noticeCard,
@@ -347,9 +356,9 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
                 </View>
               </Pressable>
             );
-          })
-        )}
-      </ScrollView>
+          }}
+        />
+      )}
     </View>
   );
 }

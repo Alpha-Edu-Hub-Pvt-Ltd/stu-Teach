@@ -31,6 +31,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Fingerprint,
   GraduationCap,
   KeyRound,
   Lock,
@@ -50,6 +51,13 @@ import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { showSuccessToast } from '@/store/toastStore';
+import {
+  authenticateWithBiometrics,
+  getBiometricLockEnabled,
+  isBiometricAvailable,
+  setBiometricLockEnabled,
+} from '@/utils/biometricLock';
 import { haptics } from '@/utils/haptics';
 
 if (
@@ -112,6 +120,40 @@ export default function StudentProfileScreen() {
 
   // Change Password Modal state
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [biometricLockEnabled, setBiometricLockState] = useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    void getBiometricLockEnabled(user?.userId).then((enabled) => {
+      if (active) setBiometricLockState(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.userId]);
+
+  const handleToggleBiometricLock = async (nextValue: boolean) => {
+    if (!nextValue) {
+      await setBiometricLockEnabled(false, user?.userId);
+      setBiometricLockState(false);
+      showSuccessToast('Biometric App Lock disabled');
+      return;
+    }
+    const supported = await isBiometricAvailable();
+    if (!supported) {
+      Alert.alert(
+        'Biometrics Unavailable',
+        'Please enroll Face ID, Touch ID, or Fingerprint in your device settings first.'
+      );
+      return;
+    }
+    const verified = await authenticateWithBiometrics('Confirm biometrics to enable App Lock');
+    if (!verified) return;
+    await setBiometricLockEnabled(true, user?.userId);
+    setBiometricLockState(true);
+    void haptics.success();
+    showSuccessToast('Biometric App Lock enabled');
+  };
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -684,20 +726,37 @@ export default function StudentProfileScreen() {
 
                   {/* Change Password Trigger */}
                   <Text style={styles.sectionHeader}>Security & Passwords</Text>
-                  <Pressable
-                    onPress={() => setPasswordModalVisible(true)}
-                    style={styles.changePasswordBtn}
-                  >
-                    <KeyRound size={17} color="#0066FF" />
-                    <Text style={styles.changePasswordText}>
-                      Change Account Password
-                    </Text>
-                    <ChevronRight
-                      size={16}
-                      color="#94A3B8"
-                      style={{ marginLeft: 'auto' }}
-                    />
-                  </Pressable>
+                  <View style={{ gap: 8 }}>
+                    <View style={styles.changePasswordBtn}>
+                      <Fingerprint size={17} color="#0066FF" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.changePasswordText}>Biometric App Lock</Text>
+                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                          Require Face ID / Fingerprint on resume
+                        </Text>
+                      </View>
+                      <Switch
+                        value={biometricLockEnabled}
+                        onValueChange={(val) => void handleToggleBiometricLock(val)}
+                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                        thumbColor={biometricLockEnabled ? '#0066FF' : '#F8FAFC'}
+                      />
+                    </View>
+                    <Pressable
+                      onPress={() => setPasswordModalVisible(true)}
+                      style={styles.changePasswordBtn}
+                    >
+                      <KeyRound size={17} color="#0066FF" />
+                      <Text style={styles.changePasswordText}>
+                        Change Account Password
+                      </Text>
+                      <ChevronRight
+                        size={16}
+                        color="#94A3B8"
+                        style={{ marginLeft: 'auto' }}
+                      />
+                    </Pressable>
+                  </View>
 
                   {/* Legal & Data Governance (Play Store Compliance) */}
                   <Text style={styles.sectionHeader}>Legal &amp; Privacy</Text>

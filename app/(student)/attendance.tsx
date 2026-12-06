@@ -29,6 +29,7 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { supabaseDataService, AttendanceRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
@@ -344,10 +345,7 @@ export default function AttendanceScreen() {
 
           {/* Calendar Day Grid */}
           {isLoading ? (
-            <View style={styles.loaderWrap}>
-              <ActivityIndicator size="small" color="#0066FF" />
-              <Text style={styles.loaderText}>Syncing attendance roster...</Text>
-            </View>
+            <SkeletonList count={2} style={{ marginTop: 8 }} />
           ) : (
             <View style={styles.calendarGrid}>
               {/* Empty leading padding slots */}
