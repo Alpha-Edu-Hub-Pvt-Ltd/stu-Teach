@@ -996,9 +996,10 @@ export default function StudentExaminationScreen() {
         <View style={{ height: 110 }} />
       </ScrollView>
 
-      {/* Exam Schedule & Subjects Detail Modal */}
-      <Modal
-        visible={Boolean(selectedExamItem)}
+      {/* Exam Schedule & Subjects Detail Modal (lazy-mounted) */}
+      {Boolean(selectedExamItem) && (
+        <Modal
+          visible={Boolean(selectedExamItem)}
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedExamItem(null)}
@@ -1103,11 +1104,13 @@ export default function StudentExaminationScreen() {
             </ScrollView>
           </View>
         </View>
-      </Modal>
+        </Modal>
+      )}
 
-      {/* Official Report Card Modal */}
-      <Modal
-        visible={Boolean(selectedReport)}
+      {/* Official Report Card Modal (lazy-mounted) */}
+      {Boolean(selectedReport) && (
+        <Modal
+          visible={Boolean(selectedReport)}
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedReport(null)}
@@ -1262,7 +1265,8 @@ export default function StudentExaminationScreen() {
             </AnimatedPressable>
           </View>
         </View>
-      </Modal>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }

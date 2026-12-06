@@ -4,10 +4,8 @@ import {
   Alert,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   LayoutAnimation,
   Linking,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -15,7 +13,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   UIManager,
   View,
 } from 'react-native';
@@ -28,13 +25,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Eye,
-  EyeOff,
   FileText,
   Fingerprint,
   GraduationCap,
   KeyRound,
-  Lock,
   LogOut,
   Mail,
   MapPin,
@@ -51,6 +45,7 @@ import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ChangePasswordModal } from '@/components/student/ChangePasswordModal';
 import { showSuccessToast } from '@/store/toastStore';
 import {
   authenticateWithBiometrics,
@@ -154,13 +149,6 @@ export default function StudentProfileScreen() {
     void haptics.success();
     showSuccessToast('Biometric App Lock enabled');
   };
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   const {
     data: student,
@@ -262,56 +250,6 @@ export default function StudentProfileScreen() {
     subjectFacultyList[0].teacher !== '—'
       ? subjectFacultyList[0].teacher
       : '—');
-
-  const handleChangePasswordSubmit = async () => {
-    setPasswordError(null);
-    setPasswordSuccess(null);
-
-    if (!oldPassword.trim()) {
-      void haptics.error();
-      setPasswordError('Please enter your current password');
-      return;
-    }
-    if (newPassword.length < 8) {
-      void haptics.error();
-      setPasswordError('New password must be at least 8 characters long');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      void haptics.error();
-      setPasswordError('Passwords do not match');
-      return;
-    }
-
-    try {
-      setIsChangingPassword(true);
-      const res = await authService.changePassword({
-        email: user?.email || student?.student_email || '',
-        oldPassword,
-        newPassword,
-      });
-
-      if (res.success) {
-        void haptics.success();
-        setPasswordSuccess('Password changed successfully!');
-        setOldPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
-        setTimeout(() => {
-          setPasswordModalVisible(false);
-          setPasswordSuccess(null);
-        }, 1200);
-      } else {
-        void haptics.error();
-        setPasswordError(res.error || 'Failed to update password.');
-      }
-    } catch {
-      void haptics.error();
-      setPasswordError('Network error. Please try again.');
-    } finally {
-      setIsChangingPassword(false);
-    }
-  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -922,116 +860,14 @@ export default function StudentProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* Change Password Modal */}
-      <Modal
-        visible={passwordModalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setPasswordModalVisible(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}
-        >
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalIconBox}>
-                <Lock size={20} color="#0066FF" />
-              </View>
-              <Text style={styles.modalTitle}>Change Password</Text>
-              <Pressable
-                onPress={() => setPasswordModalVisible(false)}
-                style={styles.modalCloseBtn}
-              >
-                <Text style={styles.modalCloseText}>✕</Text>
-              </Pressable>
-            </View>
-
-            {passwordError && (
-              <View style={styles.modalErrorBox}>
-                <Text style={styles.modalErrorText}>{passwordError}</Text>
-              </View>
-            )}
-
-            {passwordSuccess && (
-              <View style={styles.modalSuccessBox}>
-                <Text style={styles.modalSuccessText}>{passwordSuccess}</Text>
-              </View>
-            )}
-
-            <View style={styles.modalInputs}>
-              <Text style={styles.inputLabel}>Current Password</Text>
-              <View style={styles.passwordInputWrapper}>
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Enter current password"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry={!showPassword}
-                  value={oldPassword}
-                  onChangeText={setOldPassword}
-                  autoCapitalize="none"
-                />
-                <Pressable
-                  onPress={() => setShowPassword((p) => !p)}
-                  style={styles.eyeBtn}
-                >
-                  {showPassword ? (
-                    <Eye size={18} color="#64748B" />
-                  ) : (
-                    <EyeOff size={18} color="#64748B" />
-                  )}
-                </Pressable>
-              </View>
-
-              <Text style={styles.inputLabel}>New Password (min 8 characters)</Text>
-              <View style={styles.passwordInputWrapper}>
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Enter new password"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry={!showPassword}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  autoCapitalize="none"
-                />
-              </View>
-
-              <Text style={styles.inputLabel}>Confirm New Password</Text>
-              <View style={styles.passwordInputWrapper}>
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Re-type new password"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry={!showPassword}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  autoCapitalize="none"
-                />
-              </View>
-            </View>
-
-            <View style={styles.modalActionButtons}>
-              <Pressable
-                onPress={() => setPasswordModalVisible(false)}
-                style={styles.cancelBtn}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleChangePasswordSubmit}
-                disabled={isChangingPassword}
-                style={styles.submitBtn}
-              >
-                {isChangingPassword ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Update Password</Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {/* Change Password Modal (lazy-mounted) */}
+      {passwordModalVisible && (
+        <ChangePasswordModal
+          visible={passwordModalVisible}
+          email={user?.email || student?.student_email || ''}
+          onClose={() => setPasswordModalVisible(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }
