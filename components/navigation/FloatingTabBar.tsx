@@ -85,12 +85,20 @@ export function FloatingTabBar({
       ]}
     >
       <View style={styles.floatingBar}>
-        <BlurView
-          intensity={95}
-          tint="light"
-          experimentalBlurMethod="dimezisBlurView"
-          style={StyleSheet.absoluteFill}
-        />
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            intensity={95}
+            tint="light"
+            style={StyleSheet.absoluteFill}
+          />
+        ) : (
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: 'rgba(255, 255, 255, 0.94)' },
+            ]}
+          />
+        )}
 
         {visibleRoutes.map((route) => {
           const descriptor = descriptors[route.key];

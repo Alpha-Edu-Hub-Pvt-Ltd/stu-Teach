@@ -1063,24 +1063,28 @@ function LanyardIdCard({
   const [swingAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    const swingLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(swingAnim, {
-          toValue: 1,
-          duration: 3400,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(swingAnim, {
-          toValue: -1,
-          duration: 3400,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    swingLoop.start();
-    return () => swingLoop.stop();
+    const settle = Animated.sequence([
+      Animated.timing(swingAnim, {
+        toValue: 0.7,
+        duration: 900,
+        easing: Easing.out(Easing.sin),
+        useNativeDriver: true,
+      }),
+      Animated.timing(swingAnim, {
+        toValue: -0.35,
+        duration: 850,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver: true,
+      }),
+      Animated.timing(swingAnim, {
+        toValue: 0,
+        duration: 750,
+        easing: Easing.out(Easing.sin),
+        useNativeDriver: true,
+      }),
+    ]);
+    settle.start();
+    return () => settle.stop();
   }, [swingAnim]);
 
   const rotate = swingAnim.interpolate({

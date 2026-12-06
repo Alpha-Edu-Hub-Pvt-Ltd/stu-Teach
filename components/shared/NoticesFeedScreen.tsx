@@ -237,6 +237,9 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
           showsVerticalScrollIndicator={false}
           refreshControl={

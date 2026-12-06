@@ -79,30 +79,28 @@ export default function TeacherProfileScreen() {
   const swingAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(swingAnim, {
-          toValue: 1,
-          duration: 3600,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(swingAnim, {
-          toValue: -1,
-          duration: 3600,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(swingAnim, {
-          toValue: 0,
-          duration: 1800,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
+    const settle = Animated.sequence([
+      Animated.timing(swingAnim, {
+        toValue: 0.7,
+        duration: 900,
+        easing: Easing.out(Easing.sin),
+        useNativeDriver: true,
+      }),
+      Animated.timing(swingAnim, {
+        toValue: -0.35,
+        duration: 850,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver: true,
+      }),
+      Animated.timing(swingAnim, {
+        toValue: 0,
+        duration: 750,
+        easing: Easing.out(Easing.sin),
+        useNativeDriver: true,
+      }),
+    ]);
+    settle.start();
+    return () => settle.stop();
   }, [swingAnim]);
 
   const rotateInterpolation = swingAnim.interpolate({
