@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -643,6 +643,8 @@ export default function StudentAcademicScreen() {
       Alert.alert('Notice', 'No questions have been attached to this test yet.');
       return;
     }
+    const totalSeconds = Math.max(1, asg.timeLimitMinutes || 20) * 60;
+    setRemainingSeconds(totalSeconds);
     setActiveTestAssignment(asg);
     setActiveQuestionIndex(0);
     setSelectedAnswers({});
@@ -657,6 +659,131 @@ export default function StudentAcademicScreen() {
     }));
   };
 
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const timerActiveForIdRef = useRef<string | null>(null);
+  const hasAutoSubmittedRef = useRef<boolean>(false);
+
+  const finalizeAndSubmitTest = useCallback(() => {
+    if (!activeTestAssignment || !activeTestAssignment.questions) return;
+    const questions = activeTestAssignment.questions;
+
+    // Auto grade objective questions
+    let totalObtained = 0;
+    let correctCount = 0;
+
+    questions.forEach((q) => {
+      const studentAnswer = selectedAnswers[q.id];
+      if (studentAnswer === q.correctOptionIndex) {
+        totalObtained += q.marks;
+        correctCount++;
+      }
+    });
+
+    const max = activeTestAssignment.totalMarks || 20;
+    const percentage = Math.round((totalObtained / max) * 100);
+
+    // Record submission
+    submitAssignmentMutation.mutate({
+      assignmentId: activeTestAssignment.id,
+      studentId: user?.userId || '',
+      studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+      studentCode: student?.student_code || '',
+      rollNumber: student?.roll_number || '',
+      classGrade: studentGrade,
+      section: studentSection,
+      status: 'EVALUATED',
+      submissionType: 'ONLINE_TEST',
+      selectedAnswers,
+      obtainedMarks: totalObtained,
+      maxMarks: max,
+      feedback:
+        percentage >= 80
+          ? 'Excellent analytical accuracy and rapid question resolution!'
+          : 'Good attempt. Review the step-by-step rationales below.',
+      gradedBy: activeTestAssignment.teacherName || 'Faculty',
+      gradedAt: new Date().toISOString(),
+    });
+
+    // Show result dialog with revealed solutions
+    setTestResultSummary({
+      obtainedMarks: totalObtained,
+      maxMarks: max,
+      percentage,
+      correctCount,
+      totalCount: questions.length,
+      assignment: activeTestAssignment,
+      selectedAnswers: { ...selectedAnswers },
+    });
+
+    setActiveTestAssignment(null);
+  }, [
+    activeTestAssignment,
+    selectedAnswers,
+    student?.full_name,
+    student?.roll_number,
+    student?.student_code,
+    studentGrade,
+    studentSection,
+    submitAssignmentMutation,
+    user?.firstName,
+    user?.lastName,
+    user?.userId,
+  ]);
+
+  const finalizeTestRef = useRef(finalizeAndSubmitTest);
+  useEffect(() => {
+    finalizeTestRef.current = finalizeAndSubmitTest;
+  }, [finalizeAndSubmitTest]);
+
+  useEffect(() => {
+    if (!activeTestAssignment) {
+      timerActiveForIdRef.current = null;
+      hasAutoSubmittedRef.current = false;
+      return;
+    }
+
+    timerActiveForIdRef.current = activeTestAssignment.id;
+    hasAutoSubmittedRef.current = false;
+
+    const interval = setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [activeTestAssignment]);
+
+  useEffect(() => {
+    if (
+      activeTestAssignment &&
+      timerActiveForIdRef.current === activeTestAssignment.id &&
+      remainingSeconds === 0 &&
+      !hasAutoSubmittedRef.current
+    ) {
+      hasAutoSubmittedRef.current = true;
+      void haptics.warning();
+      finalizeTestRef.current();
+      Alert.alert(
+        'Time Expired',
+        'Your test time limit reached 00:00 and your answers have been automatically submitted.'
+      );
+    }
+  }, [activeTestAssignment, remainingSeconds]);
+
+  const formatCountdown = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  };
+  const isLowTimeWarning = remainingSeconds > 0 && remainingSeconds <= 60;
+
   // Submit Test Handler
   const handleConfirmSubmitTest = () => {
     if (!activeTestAssignment || !activeTestAssignment.questions) return;
@@ -670,57 +797,7 @@ export default function StudentAcademicScreen() {
         { text: 'Review Answers', style: 'cancel' },
         {
           text: 'Confirm & Submit',
-          onPress: () => {
-            // Auto grade objective questions
-            let totalObtained = 0;
-            let correctCount = 0;
-
-            questions.forEach((q) => {
-              const studentAnswer = selectedAnswers[q.id];
-              if (studentAnswer === q.correctOptionIndex) {
-                totalObtained += q.marks;
-                correctCount++;
-              }
-            });
-
-            const max = activeTestAssignment.totalMarks || 20;
-            const percentage = Math.round((totalObtained / max) * 100);
-
-            // Record submission
-            submitAssignmentMutation.mutate({
-              assignmentId: activeTestAssignment.id,
-              studentId: user?.userId || '',
-              studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-              studentCode: student?.student_code || '',
-              rollNumber: student?.roll_number || '',
-              classGrade: studentGrade,
-              section: studentSection,
-              status: 'EVALUATED',
-              submissionType: 'ONLINE_TEST',
-              selectedAnswers,
-              obtainedMarks: totalObtained,
-              maxMarks: max,
-              feedback:
-                percentage >= 80
-                  ? 'Excellent analytical accuracy and rapid question resolution!'
-                  : 'Good attempt. Review the step-by-step rationales below.',
-              gradedBy: activeTestAssignment.teacherName || 'Faculty',
-              gradedAt: new Date().toISOString(),
-            });
-
-            // Show result dialog with revealed solutions
-            setTestResultSummary({
-              obtainedMarks: totalObtained,
-              maxMarks: max,
-              percentage,
-              correctCount,
-              totalCount: questions.length,
-              assignment: activeTestAssignment,
-              selectedAnswers: { ...selectedAnswers },
-            });
-
-            setActiveTestAssignment(null);
-          },
+          onPress: finalizeAndSubmitTest,
         },
       ]
     );
@@ -1674,10 +1751,10 @@ export default function StudentAcademicScreen() {
                     {activeTestAssignment.title}
                   </Text>
                 </View>
-                <View style={styles.timerBadge}>
-                  <Clock size={11} color="#0066FF" />
-                  <Text style={styles.timerBadgeText}>
-                    {activeTestAssignment.timeLimitMinutes || 20}m
+                <View style={[styles.timerBadge, isLowTimeWarning && styles.timerBadgeWarning]}>
+                  <Clock size={11} color={isLowTimeWarning ? '#DC2626' : '#0066FF'} />
+                  <Text style={[styles.timerBadgeText, isLowTimeWarning && styles.timerBadgeTextWarning]}>
+                    {formatCountdown(remainingSeconds)}
                   </Text>
                 </View>
               </View>
@@ -2792,10 +2869,18 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 8,
   },
+  timerBadgeWarning: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
   timerBadgeText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#0066FF',
+  },
+  timerBadgeTextWarning: {
+    color: '#DC2626',
   },
   progressBarTrack: {
     height: 3,

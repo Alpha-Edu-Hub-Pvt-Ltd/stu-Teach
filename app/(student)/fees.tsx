@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -85,6 +86,8 @@ export default function FeesScreen() {
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [activePaymentSession, setActivePaymentSession] = useState<RazorpayLinkSession | null>(null);
+  const isVerifyingRef = useRef(false);
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
 
   const resolvedInstitutionId =
     studentProfile?.institution_id || user?.tenantId || '';
@@ -191,69 +194,106 @@ export default function FeesScreen() {
     }
   };
 
-  const handleVerifyRazorpayPayment = async () => {
-    if (!activePaymentSession) return;
-    setIsVerifyingPayment(true);
-    try {
-      const verification = await verifyRazorpayPaymentSession(activePaymentSession.paymentLinkId, {
-        studentCode,
-        studentId: studentProfile?.id || feeData?.student_id,
-        institutionId: studentProfile?.institution_id || feeData?.institution_id,
-        amountInRupees: activePaymentSession.amountInRupees,
-        title: `Academic Fee Payment (${studentClassLabel})`,
-      });
-      if (!verification.isPaid) {
-        void haptics.warning();
-        Alert.alert(
-          'Payment Pending',
-          `Current Razorpay status: "${verification.status}". Complete the checkout in your browser, then tap Verify again.`
-        );
-        return;
-      }
-
-      const paidAmount = verification.amountPaidInRupees ?? activePaymentSession.amountInRupees;
-      let receiptNumber = verification.receipt?.receipt_number;
-      let updatedStatus = verification.fee_status;
-
-      if (!receiptNumber) {
-        const result = await supabaseDataService.recordStudentFeePayment({
-          student_code: studentCode,
-          student_id: studentProfile?.id || feeData?.student_id,
-          institution_id: studentProfile?.institution_id || feeData?.institution_id,
-          amount_paid: paidAmount,
-          payment_mode: 'Razorpay Gateway',
-          transaction_id: verification.paymentId || activePaymentSession.paymentLinkId,
+  const handleVerifyRazorpayPayment = useCallback(
+    async (options?: { silentPending?: boolean }) => {
+      if (!activePaymentSession || isVerifyingRef.current) return;
+      isVerifyingRef.current = true;
+      setIsVerifyingPayment(true);
+      try {
+        const verification = await verifyRazorpayPaymentSession(activePaymentSession.paymentLinkId, {
+          studentCode,
+          studentId: studentProfile?.id || feeData?.student_id,
+          institutionId: studentProfile?.institution_id || feeData?.institution_id,
+          amountInRupees: activePaymentSession.amountInRupees,
           title: `Academic Fee Payment (${studentClassLabel})`,
-          breakdown: { 'Institutional Fee Payment': paidAmount },
         });
-        receiptNumber = result.receipt.receipt_number;
-        updatedStatus = result.fee_status;
+        if (!verification.isPaid) {
+          if (!options?.silentPending) {
+            void haptics.warning();
+            Alert.alert(
+              'Payment Pending',
+              `Current Razorpay status: "${verification.status}". Complete the checkout in your browser, then tap Verify again.`
+            );
+          }
+          return;
+        }
+
+        const paidAmount = verification.amountPaidInRupees ?? activePaymentSession.amountInRupees;
+        let receiptNumber = verification.receipt?.receipt_number;
+        let updatedStatus = verification.fee_status;
+
+        if (!receiptNumber) {
+          const result = await supabaseDataService.recordStudentFeePayment({
+            student_code: studentCode,
+            student_id: studentProfile?.id || feeData?.student_id,
+            institution_id: studentProfile?.institution_id || feeData?.institution_id,
+            amount_paid: paidAmount,
+            payment_mode: 'Razorpay Gateway',
+            transaction_id: verification.paymentId || activePaymentSession.paymentLinkId,
+            title: `Academic Fee Payment (${studentClassLabel})`,
+            breakdown: { 'Institutional Fee Payment': paidAmount },
+          });
+          receiptNumber = result.receipt.receipt_number;
+          updatedStatus = result.fee_status;
+        }
+
+        void haptics.success();
+        setIsPayModalOpen(false);
+        setActivePaymentSession(null);
+        setPayStage('DETAILS');
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['student-fee-overview'] }),
+          queryClient.invalidateQueries({ queryKey: ['student-profile'] }),
+          queryClient.invalidateQueries({ queryKey: ['student-bundle'] }),
+        ]);
+
+        Alert.alert(
+          'Payment Successful',
+          `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nUpdated Status: ${(updatedStatus || 'paid').toUpperCase()}`
+        );
+      } catch (err: any) {
+        if (!options?.silentPending) {
+          void haptics.error();
+          Alert.alert(
+            'Verification Error',
+            err?.response?.data?.error || err?.message || 'Unable to verify payment status right now.'
+          );
+        }
+      } finally {
+        isVerifyingRef.current = false;
+        setIsVerifyingPayment(false);
       }
+    },
+    [
+      activePaymentSession,
+      feeData,
+      queryClient,
+      studentClassLabel,
+      studentCode,
+      studentProfile,
+    ]
+  );
 
-      void haptics.success();
-      setIsPayModalOpen(false);
-      setActivePaymentSession(null);
-      setPayStage('DETAILS');
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['student-fee-overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['student-profile'] }),
-        queryClient.invalidateQueries({ queryKey: ['student-bundle'] }),
-      ]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      const prevAppState = appStateRef.current;
+      appStateRef.current = nextAppState;
 
-      Alert.alert(
-        'Payment Successful',
-        `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nUpdated Status: ${(updatedStatus || 'paid').toUpperCase()}`
-      );
-    } catch (err: any) {
-      void haptics.error();
-      Alert.alert(
-        'Verification Error',
-        err?.response?.data?.error || err?.message || 'Unable to verify payment right now.'
-      );
-    } finally {
-      setIsVerifyingPayment(false);
-    }
-  };
+      if (
+        prevAppState !== 'active' &&
+        nextAppState === 'active' &&
+        isPayModalOpen &&
+        payStage === 'CHECKOUT_OPEN' &&
+        activePaymentSession
+      ) {
+        void handleVerifyRazorpayPayment({ silentPending: true });
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [activePaymentSession, handleVerifyRazorpayPayment, isPayModalOpen, payStage]);
 
   return (
     <View style={styles.screen}>
@@ -703,8 +743,8 @@ export default function FeesScreen() {
                     <Text style={styles.verifyBannerTitle}>Razorpay Checkout Session Active</Text>
                     <Text style={styles.verifyBannerSub}>
                       Complete the payment of{' '}
-                      {formatCurrency(activePaymentSession?.amountInRupees || 0)} in your browser,
-                      then tap Verify below to update your institutional ledger.
+                      {formatCurrency(activePaymentSession?.amountInRupees || 0)} in your browser.
+                      Verification runs automatically when you return, or tap Verify below.
                     </Text>
                   </View>
                 </View>
@@ -720,7 +760,7 @@ export default function FeesScreen() {
                 )}
 
                 <AnimatedPressable
-                  onPress={handleVerifyRazorpayPayment}
+                  onPress={() => void handleVerifyRazorpayPayment()}
                   disabled={isVerifyingPayment}
                   scaleTo={0.97}
                   style={[styles.verifyConfirmBtn, isVerifyingPayment && { opacity: 0.75 }]}
