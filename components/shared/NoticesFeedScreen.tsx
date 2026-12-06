@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -29,6 +29,7 @@ import {
 import { supabaseDataService } from '@/services/supabase';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { fetchWithLocalFallback } from '@/utils/localCache';
+import { markNoticesSeen } from '@/utils/noticeReadState';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -85,6 +86,10 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
   });
 
   const { data: rawNotices = [], isLoading, isError, isRefetching, refetch } = noticesQuery;
+
+  useEffect(() => {
+    void markNoticesSeen(user?.userId, rawNotices);
+  }, [rawNotices, user?.userId]);
 
   const notices = useMemo(() => {
     if (!searchQuery.trim()) return rawNotices;

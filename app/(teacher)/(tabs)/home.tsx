@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -39,6 +39,7 @@ import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
+import { countUnreadNotices, getLastSeenNoticeAt } from '@/utils/noticeReadState';
 
 type TeacherRoute =
   | 'home'
@@ -191,7 +192,24 @@ export default function TeacherHomeScreen() {
   const bundle = facultyBundleQuery.data;
   const dashboard = dashboardQuery.data;
   const noticesData = noticesQuery.data;
-  const notices = noticesData ?? [];
+  const notices = useMemo(() => noticesData ?? [], [noticesData]);
+
+  const [lastSeenNoticeAt, setLastSeenNoticeAt] = useState<number | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void getLastSeenNoticeAt(user?.userId).then((ts) => {
+        if (active) setLastSeenNoticeAt(ts);
+      });
+      return () => {
+        active = false;
+      };
+    }, [user?.userId])
+  );
+  const unreadNoticesCount = useMemo(
+    () => countUnreadNotices(notices, lastSeenNoticeAt),
+    [lastSeenNoticeAt, notices]
+  );
 
   const spotlightBanners = useMemo<SpotlightBanner[]>(() => {
     const list = noticesData ?? [];
@@ -306,7 +324,7 @@ export default function TeacherHomeScreen() {
       {
         key: 'broadcast',
         label: 'Notices',
-        badge: notices.length > 0 ? notices.length : undefined,
+        badge: unreadNoticesCount > 0 ? unreadNoticesCount : undefined,
         icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
         target: 'notices',
       },
@@ -335,7 +353,7 @@ export default function TeacherHomeScreen() {
         target: 'timetable',
       },
     ],
-    [notices.length]
+    [unreadNoticesCount]
   );
 
   const handleQuickAction = useCallback(

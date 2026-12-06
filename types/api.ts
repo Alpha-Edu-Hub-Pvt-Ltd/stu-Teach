@@ -307,6 +307,7 @@ export interface NoticeItem {
   category: string;
   priority: 'High' | 'Medium' | 'Low' | string;
   date: string;
+  createdAt?: string;
   content: string;
 }
 
