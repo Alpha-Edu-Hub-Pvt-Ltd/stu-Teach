@@ -360,8 +360,8 @@ export default function StudentExaminationScreen() {
             <Text style={styles.headerTitle}>Examination</Text>
             <Text style={styles.headerSubtitle}>
               {effectiveGrade && effectiveSection
-                ? `${effectiveGrade} • Section ${effectiveSection}`
-                : 'Academic Examination Portal'}
+                ? `${effectiveGrade} - Section ${effectiveSection} • Campus Portal`
+                : 'Campus Portal'}
             </Text>
           </View>
         </View>
@@ -1279,6 +1279,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 14,
     paddingBottom: 14,
+    minHeight: 72,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
@@ -1290,9 +1291,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerBackCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1321,6 +1322,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
     marginTop: 2,
+    fontWeight: '500',
   },
   verifiedBadge: {
     flexDirection: 'row',
