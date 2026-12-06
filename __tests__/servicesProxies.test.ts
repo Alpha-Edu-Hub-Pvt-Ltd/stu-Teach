@@ -1,5 +1,6 @@
 /// <reference types="jest" />
 import { apiClient } from '@/services/api';
+import { authService } from '@/services/auth';
 import { generate10McqsWithGroq } from '@/services/groq';
 import { dispatchPushNotification } from '@/services/notifications';
 import {
@@ -123,5 +124,33 @@ describe('groq AI service proxy & notifications dispatch', () => {
       expect.objectContaining({ title: 'Exam Datesheet Live', category: 'exam' }),
       { timeout: 8000 }
     );
+  });
+
+  it('normalizes email and calls forgot-password and reset-password endpoints', async () => {
+    const postSpy = jest
+      .spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: { success: true, message: 'OTP sent', cooldownSeconds: 60 } })
+      .mockResolvedValueOnce({ data: { success: true, message: 'Password reset complete' } });
+
+    const otpRes = await authService.requestPasswordResetOtp('  Student@AlphaEduHub.edu ');
+    expect(otpRes.success).toBe(true);
+    expect(otpRes.cooldownSeconds).toBe(60);
+    expect(postSpy).toHaveBeenNthCalledWith(1, '/api/auth/forgot-password', {
+      email: 'student@alphaeduhub.edu',
+    });
+
+    const resetRes = await authService.resetPasswordWithOtp({
+      email: '  Student@AlphaEduHub.edu ',
+      otp: ' 123456 ',
+      newPassword: 'StrongPass1!',
+      confirmPassword: 'StrongPass1!',
+    });
+    expect(resetRes.success).toBe(true);
+    expect(postSpy).toHaveBeenNthCalledWith(2, '/api/auth/reset-password', {
+      email: 'student@alphaeduhub.edu',
+      otp: '123456',
+      newPassword: 'StrongPass1!',
+      confirmPassword: 'StrongPass1!',
+    });
   });
 });

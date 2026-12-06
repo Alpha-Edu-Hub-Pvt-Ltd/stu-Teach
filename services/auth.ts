@@ -71,6 +71,44 @@ export const authService = {
       return null;
     }
   },
+
+  async requestPasswordResetOtp(email: string): Promise<{
+    success: boolean;
+    message?: string;
+    cooldownSeconds?: number;
+    error?: string;
+  }> {
+    const res = await apiClient.post<{
+      success: boolean;
+      message?: string;
+      cooldownSeconds?: number;
+      error?: string;
+    }>('/api/auth/forgot-password', { email: email.trim().toLowerCase() });
+    return res.data;
+  },
+
+  async resetPasswordWithOtp(payload: {
+    email: string;
+    otp: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<{
+    success: boolean;
+    message?: string;
+    error?: string;
+  }> {
+    const res = await apiClient.post<{
+      success: boolean;
+      message?: string;
+      error?: string;
+    }>('/api/auth/reset-password', {
+      email: payload.email.trim().toLowerCase(),
+      otp: payload.otp.trim(),
+      newPassword: payload.newPassword,
+      confirmPassword: payload.confirmPassword,
+    });
+    return res.data;
+  },
 };
 
 export const studentService = {
