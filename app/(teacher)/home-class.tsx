@@ -3,6 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,22 +17,31 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   Bell,
+  CalendarX2,
   Check,
   CheckCircle2,
+  ChevronRight,
   GraduationCap,
+  Megaphone,
+  MessageCircle,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   Users,
+  Wrench,
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import {
+  HomeroomMessageRecord,
   parseClassGradeSection,
   supabaseDataService,
 } from '@/services/supabase';
@@ -39,6 +51,7 @@ import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { haptics } from '@/utils/haptics';
 import { fetchWithLocalFallback } from '@/utils/localCache';
+import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
 
 interface RollCallRowProps {
   id: string;
@@ -124,8 +137,17 @@ export default function TeacherHomeClassScreen() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
 
+  const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'MESSAGES' | 'TOOLS'>('ATTENDANCE');
   const [step, setStep] = useState<1 | 2>(1);
   const [rosterSearch, setRosterSearch] = useState('');
+  const [dmSearch, setDmSearch] = useState('');
+  const [activeDmStudent, setActiveDmStudent] = useState<{
+    id: string;
+    fullName: string;
+    studentCode: string;
+    rollNumber?: string | null;
+  } | null>(null);
+  const [dmDraft, setDmDraft] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<
     Record<string, 'present' | 'absent' | 'late'>
@@ -211,6 +233,148 @@ export default function TeacherHomeClassScreen() {
         st.student_code?.toLowerCase().includes(q)
     );
   }, [rosterSearch, students]);
+
+  const homeroomMessagesQuery = useQuery({
+    queryKey: ['homeroom-messages', resolvedInstitutionId, user?.userId],
+    queryFn: () =>
+      supabaseDataService.getHomeroomMessages({
+        institutionId: resolvedInstitutionId,
+        homeroomTeacherId: user!.userId,
+      }),
+    enabled: Boolean(resolvedInstitutionId && user?.userId && hasHomeroom),
+    refetchInterval: activeTab === 'MESSAGES' || Boolean(activeDmStudent) ? 8000 : false,
+  });
+
+  const allHomeroomMessages = useMemo(
+    () => homeroomMessagesQuery.data ?? [],
+    [homeroomMessagesQuery.data]
+  );
+
+  const unreadDmCount = useMemo(
+    () =>
+      allHomeroomMessages.filter(
+        (m) => m.sender_role === 'STUDENT' && !m.is_read
+      ).length,
+    [allHomeroomMessages]
+  );
+
+  const dmThreads = useMemo(() => {
+    const msgsByStudent = new Map<string, HomeroomMessageRecord[]>();
+    for (const m of allHomeroomMessages) {
+      const list = msgsByStudent.get(m.student_id) ?? [];
+      list.push(m);
+      msgsByStudent.set(m.student_id, list);
+    }
+
+    const q = dmSearch.trim().toLowerCase();
+    const list = students
+      .filter((st) => {
+        if (!q) return true;
+        return (
+          st.full_name?.toLowerCase().includes(q) ||
+          st.roll_number?.toLowerCase().includes(q) ||
+          st.student_code?.toLowerCase().includes(q)
+        );
+      })
+      .map((st) => {
+        const msgs = msgsByStudent.get(st.id) ?? [];
+        const lastMsg = msgs[msgs.length - 1] ?? null;
+        const unread = msgs.filter((m) => m.sender_role === 'STUDENT' && !m.is_read).length;
+        return {
+          student: st,
+          lastMsg,
+          unread,
+          lastTs: lastMsg ? Date.parse(lastMsg.created_at) || 0 : 0,
+        };
+      });
+
+    list.sort((a, b) => {
+      if (a.unread !== b.unread) return b.unread - a.unread;
+      if (a.lastTs !== b.lastTs) return b.lastTs - a.lastTs;
+      return (a.student.full_name || '').localeCompare(b.student.full_name || '');
+    });
+    return list;
+  }, [allHomeroomMessages, dmSearch, students]);
+
+  const activeThreadMessages = useMemo(() => {
+    if (!activeDmStudent) return [];
+    return allHomeroomMessages.filter((m) => m.student_id === activeDmStudent.id);
+  }, [activeDmStudent, allHomeroomMessages]);
+
+  const openDmThread = (st: {
+    id: string;
+    full_name: string;
+    student_code: string;
+    roll_number?: string | null;
+  }) => {
+    void haptics.selection();
+    setActiveDmStudent({
+      id: st.id,
+      fullName: st.full_name,
+      studentCode: st.student_code,
+      rollNumber: st.roll_number,
+    });
+    if (resolvedInstitutionId && user?.userId) {
+      void supabaseDataService
+        .markHomeroomThreadRead({
+          institutionId: resolvedInstitutionId,
+          studentId: st.id,
+          homeroomTeacherId: user.userId,
+          readerRole: 'TEACHER',
+        })
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: ['homeroom-messages'] });
+        });
+    }
+  };
+
+  const teacherDisplayName =
+    staffQuery.data?.full_name ||
+    dashboard?.teacher?.full_name ||
+    `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+    'Homeroom Faculty';
+
+  const sendDmMutation = useMutation({
+    mutationFn: async (text: string) => {
+      if (!activeDmStudent || !resolvedInstitutionId || !user?.userId) {
+        throw new Error('Missing homeroom context.');
+      }
+      return supabaseDataService.sendHomeroomMessage({
+        institution_id: resolvedInstitutionId,
+        class_id: homeroomClassQuery.data?.id ?? null,
+        class_grade: parsedHomeroom.classGrade,
+        section: parsedHomeroom.section,
+        student_id: activeDmStudent.id,
+        student_name: activeDmStudent.fullName,
+        student_code: activeDmStudent.studentCode,
+        homeroom_teacher_id: user.userId,
+        homeroom_teacher_name: teacherDisplayName,
+        sender_role: 'TEACHER',
+        sender_id: user.userId,
+        body: text,
+      });
+    },
+    onSuccess: (msg) => {
+      setDmDraft('');
+      void haptics.success();
+      void queryClient.invalidateQueries({ queryKey: ['homeroom-messages'] });
+      void dispatchPushNotification({
+        institutionId: resolvedInstitutionId,
+        title: `Message from ${teacherDisplayName}`,
+        body: msg.body,
+        category: 'circular',
+        targetRoles: ['STUDENT'],
+        targetUserIds: [msg.student_id],
+        route: '/(student)/homeroom-dm',
+      });
+    },
+    onError: (err: unknown) => {
+      Alert.alert(
+        'Message Failed',
+        err instanceof Error ? err.message : 'Unable to send message right now.'
+      );
+    },
+  });
   const homeroom = hasHomeroom
     ? `${parsedHomeroom.classGrade}-${parsedHomeroom.section}`
     : 'Not assigned';
@@ -300,7 +464,21 @@ export default function TeacherHomeClassScreen() {
           remarks: customRemark || (st === 'late' ? 'Late arrival' : ''),
         };
       });
-      await supabaseDataService.saveHomeroomAttendance(entries);
+      try {
+        await supabaseDataService.saveHomeroomAttendance(entries);
+      } catch (saveErr) {
+        if (isLikelyNetworkError(saveErr)) {
+          await enqueueOfflineMutation({
+            type: 'SAVE_HOMEROOM_ATTENDANCE',
+            payload: entries,
+          });
+          showSuccessToast('Attendance saved offline — will sync when online');
+          setStep(1);
+          router.replace('/(teacher)/(tabs)/home');
+          return;
+        }
+        throw saveErr;
+      }
       void queryClient.invalidateQueries({ queryKey: ['student-attendance'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['student-profile'] });
@@ -344,15 +522,19 @@ export default function TeacherHomeClassScreen() {
           </Pressable>
           <View style={styles.headerTitleTextGroup}>
             <Text style={styles.headerTitle}>
-              {step === 1 ? 'Home Class' : 'Attendance Verification'}
+              {activeTab === 'ATTENDANCE' && step === 2 ? 'Attendance Verification' : 'Home Class'}
             </Text>
             <Text style={styles.headerSubtitle}>
-              Step {step} of 2 • {step === 1 ? `${totalMarked}/${students.length} Marked` : 'Review & Notification'}
+              {activeTab === 'ATTENDANCE'
+                ? `Step ${step} of 2 • ${step === 1 ? `${totalMarked}/${students.length} Marked` : 'Review & Notification'}`
+                : activeTab === 'MESSAGES'
+                ? `Private Homeroom DMs • ${students.length} Students`
+                : `${homeroom || 'Homeroom'} • Faculty Tools`}
             </Text>
           </View>
         </View>
 
-        {hasHomeroom && (step === 1 ? (
+        {hasHomeroom && activeTab === 'ATTENDANCE' && (step === 1 ? (
           <TouchableOpacity
             onPress={() => setStep(2)}
             style={styles.saveBtn}
@@ -409,10 +591,10 @@ export default function TeacherHomeClassScreen() {
           </View>
         ) : null}
 
-        {/* ================= STEP 1: ROLL CALL REGISTRY ================= */}
-        {hasHomeroom && step === 1 && (
+        {/* ================= HOMEROOM HEADER CARD + MODE SWITCHER ================= */}
+        {hasHomeroom && (
           <View style={styles.stepContainer}>
-            {/* Homeroom Info Card */}
+            {/* Consistent Assigned Homeroom Card */}
             <View style={styles.homeroomCard}>
               <View style={styles.homeroomTop}>
                 <View>
@@ -447,6 +629,83 @@ export default function TeacherHomeClassScreen() {
                 </View>
               </View>
             </View>
+
+            {/* Homeroom Mode Switcher (Attendance | Messages | Class Tools) */}
+            <View style={styles.modeTrack}>
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  setActiveTab('ATTENDANCE');
+                }}
+                style={[styles.modeBtn, activeTab === 'ATTENDANCE' && styles.modeBtnActive]}
+              >
+                <CheckCircle2
+                  size={14}
+                  color={activeTab === 'ATTENDANCE' ? '#059669' : '#64748B'}
+                />
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    activeTab === 'ATTENDANCE' && styles.modeBtnTextActive,
+                  ]}
+                >
+                  Attendance
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  setActiveTab('MESSAGES');
+                }}
+                style={[styles.modeBtn, activeTab === 'MESSAGES' && styles.modeBtnActive]}
+              >
+                <MessageCircle
+                  size={14}
+                  color={activeTab === 'MESSAGES' ? '#059669' : '#64748B'}
+                />
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    activeTab === 'MESSAGES' && styles.modeBtnTextActive,
+                  ]}
+                >
+                  DMs
+                </Text>
+                {unreadDmCount > 0 && (
+                  <View style={styles.unreadPill}>
+                    <Text style={styles.unreadPillText}>{unreadDmCount}</Text>
+                  </View>
+                )}
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  setActiveTab('TOOLS');
+                }}
+                style={[styles.modeBtn, activeTab === 'TOOLS' && styles.modeBtnActive]}
+              >
+                <Wrench
+                  size={14}
+                  color={activeTab === 'TOOLS' ? '#059669' : '#64748B'}
+                />
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    activeTab === 'TOOLS' && styles.modeBtnTextActive,
+                  ]}
+                >
+                  Tools
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* ================= STEP 1: ROLL CALL REGISTRY ================= */}
+        {hasHomeroom && activeTab === 'ATTENDANCE' && step === 1 && (
+          <View style={[styles.stepContainer, { marginTop: 14 }]}>
 
             {/* Quick Actions */}
             <View style={styles.quickActionsRow}>
@@ -546,7 +805,7 @@ export default function TeacherHomeClassScreen() {
         )}
 
         {/* ================= STEP 2: VERIFICATION & NOTIFICATION ================= */}
-        {step === 2 && (
+        {hasHomeroom && activeTab === 'ATTENDANCE' && step === 2 && (
           <View style={styles.stepContainer}>
             {/* Live Attendance Metric Hero */}
             <View style={styles.heroAttendanceCard}>
@@ -694,8 +953,294 @@ export default function TeacherHomeClassScreen() {
           </View>
         )}
 
+        {/* ================= TAB 2: INSTAGRAM-STYLE HOMEROOM DMs ================= */}
+        {hasHomeroom && activeTab === 'MESSAGES' && (
+          <View style={[styles.stepContainer, { marginTop: 14 }]}>
+            <View style={styles.searchBarWrap}>
+              <Search size={16} color="#94A3B8" />
+              <TextInput
+                value={dmSearch}
+                onChangeText={setDmSearch}
+                placeholder="Search homeroom student to message..."
+                placeholderTextColor="#94A3B8"
+                style={styles.searchBarInput}
+              />
+              {dmSearch.length > 0 && (
+                <Pressable onPress={() => setDmSearch('')} hitSlop={8}>
+                  <X size={15} color="#64748B" />
+                </Pressable>
+              )}
+            </View>
+
+            <View style={styles.privacyBanner}>
+              <ShieldCheck size={14} color="#059669" />
+              <Text style={styles.privacyBannerText}>
+                Private to you &amp; each student — only you as {homeroom} homeroom faculty can view these messages.
+              </Text>
+            </View>
+
+            {homeroomMessagesQuery.isLoading ? (
+              <SkeletonList count={4} />
+            ) : dmThreads.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <MessageCircle size={32} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Students Found</Text>
+                <Text style={styles.emptyDesc}>
+                  No homeroom students match &quot;{dmSearch}&quot;.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.studentsList}>
+                {dmThreads.map(({ student: st, lastMsg, unread }) => {
+                  const initials = (st.full_name || 'S')
+                    .split(' ')
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase();
+                  return (
+                    <Pressable
+                      key={st.id}
+                      onPress={() => openDmThread(st)}
+                      style={[styles.dmThreadRow, unread > 0 && styles.dmThreadRowUnread]}
+                    >
+                      <View style={styles.dmAvatar}>
+                        <Text style={styles.dmAvatarText}>{initials}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.dmTopRow}>
+                          <Text style={styles.dmName} numberOfLines={1}>
+                            {st.full_name}
+                          </Text>
+                          {lastMsg && (
+                            <Text style={styles.dmTime}>
+                              {new Date(lastMsg.created_at).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </Text>
+                          )}
+                        </View>
+                        <Text
+                          style={[styles.dmPreview, unread > 0 && styles.dmPreviewUnread]}
+                          numberOfLines={1}
+                        >
+                          {lastMsg
+                            ? `${lastMsg.sender_role === 'TEACHER' ? 'You: ' : ''}${lastMsg.body}`
+                            : `Roll ${st.roll_number || '—'} • Tap to start a DM`}
+                        </Text>
+                      </View>
+                      {unread > 0 ? (
+                        <View style={styles.dmUnreadDot}>
+                          <Text style={styles.dmUnreadDotText}>{unread}</Text>
+                        </View>
+                      ) : (
+                        <ChevronRight size={16} color="#94A3B8" />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* ================= TAB 3: HOMEROOM CLASS TOOLS ================= */}
+        {hasHomeroom && activeTab === 'TOOLS' && (
+          <View style={[styles.stepContainer, { marginTop: 14 }]}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Homeroom Faculty Toolkit</Text>
+              <Text style={styles.sectionMeta}>{homeroom}</Text>
+            </View>
+
+            <View style={styles.studentsList}>
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  router.push('/(teacher)/enter-marks');
+                }}
+                style={styles.toolCard}
+              >
+                <View style={[styles.toolIconBox, { backgroundColor: '#ECFDF5' }]}>
+                  <Award size={19} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.toolTitle}>Enter Homeroom Marks</Text>
+                  <Text style={styles.toolSub}>Grade subjects &amp; publish report cards for {homeroom}</Text>
+                </View>
+                <ChevronRight size={17} color="#94A3B8" />
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  router.push('/(teacher)/leave');
+                }}
+                style={styles.toolCard}
+              >
+                <View style={[styles.toolIconBox, { backgroundColor: '#FEF3C7' }]}>
+                  <CalendarX2 size={19} color="#D97706" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.toolTitle}>Student Leave Approvals</Text>
+                  <Text style={styles.toolSub}>Approve or reject leave requests from {homeroom}</Text>
+                </View>
+                <ChevronRight size={17} color="#94A3B8" />
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  router.push('/(teacher)/students');
+                }}
+                style={styles.toolCard}
+              >
+                <View style={[styles.toolIconBox, { backgroundColor: '#EFF6FF' }]}>
+                  <Users size={19} color="#0066FF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.toolTitle}>Student &amp; Parent Directory</Text>
+                  <Text style={styles.toolSub}>View parent phone numbers &amp; academic dossiers</Text>
+                </View>
+                <ChevronRight size={17} color="#94A3B8" />
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  router.push('/(teacher)/notices');
+                }}
+                style={styles.toolCard}
+              >
+                <View style={[styles.toolIconBox, { backgroundColor: '#F3E8FF' }]}>
+                  <Megaphone size={19} color="#7C3AED" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.toolTitle}>Campus Circulars &amp; Notices</Text>
+                  <Text style={styles.toolSub}>Check announcements &amp; faculty broadcasts</Text>
+                </View>
+                <ChevronRight size={17} color="#94A3B8" />
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      {/* ================= INSTAGRAM-STYLE DM THREAD MODAL ================= */}
+      {Boolean(activeDmStudent) && (
+        <Modal
+          visible={Boolean(activeDmStudent)}
+          animationType="slide"
+          onRequestClose={() => setActiveDmStudent(null)}
+        >
+          <SafeAreaView style={styles.dmModalSafe} edges={['top', 'bottom']}>
+            <View style={styles.dmModalHeader}>
+              <Pressable
+                onPress={() => setActiveDmStudent(null)}
+                style={styles.headerBackCircle}
+                hitSlop={10}
+              >
+                <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dmModalTitle} numberOfLines={1}>
+                  {activeDmStudent?.fullName}
+                </Text>
+                <Text style={styles.dmModalSub}>
+                  {homeroom} • Roll {activeDmStudent?.rollNumber || '—'} • Private DM
+                </Text>
+              </View>
+            </View>
+
+            <KeyboardAvoidingView
+              style={{ flex: 1 }}
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={styles.dmChatContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {activeThreadMessages.length === 0 ? (
+                  <View style={styles.dmEmptyChat}>
+                    <MessageCircle size={32} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>Start a private conversation</Text>
+                    <Text style={styles.emptyDesc}>
+                      Messages here are visible only to you and {activeDmStudent?.fullName}.
+                    </Text>
+                  </View>
+                ) : (
+                  activeThreadMessages.map((msg) => {
+                    const isMine = msg.sender_role === 'TEACHER';
+                    return (
+                      <View
+                        key={msg.id}
+                        style={[
+                          styles.dmBubbleWrap,
+                          isMine ? styles.dmBubbleWrapMine : styles.dmBubbleWrapTheirs,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.dmBubble,
+                            isMine ? styles.dmBubbleMine : styles.dmBubbleTheirs,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.dmBubbleText,
+                              isMine ? styles.dmBubbleTextMine : styles.dmBubbleTextTheirs,
+                            ]}
+                          >
+                            {msg.body}
+                          </Text>
+                        </View>
+                        <Text style={styles.dmBubbleTime}>
+                          {new Date(msg.created_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </Text>
+                      </View>
+                    );
+                  })
+                )}
+              </ScrollView>
+
+              <View style={styles.dmComposerBar}>
+                <TextInput
+                  value={dmDraft}
+                  onChangeText={setDmDraft}
+                  placeholder={`Message ${activeDmStudent?.fullName || 'student'}...`}
+                  placeholderTextColor="#94A3B8"
+                  style={styles.dmComposerInput}
+                  multiline
+                  maxLength={1000}
+                />
+                <Pressable
+                  disabled={!dmDraft.trim() || sendDmMutation.isPending}
+                  onPress={() => {
+                    if (!dmDraft.trim()) return;
+                    sendDmMutation.mutate(dmDraft.trim());
+                  }}
+                  style={[
+                    styles.dmSendBtn,
+                    (!dmDraft.trim() || sendDmMutation.isPending) && { opacity: 0.45 },
+                  ]}
+                >
+                  {sendDmMutation.isPending ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Send size={16} color="#FFFFFF" />
+                  )}
+                </Pressable>
+              </View>
+            </KeyboardAvoidingView>
+          </SafeAreaView>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -888,6 +1433,270 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '500',
     color: '#0F172A',
+  },
+  modeTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#ECFDF5',
+    borderRadius: 14,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+  },
+  modeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  modeBtnActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  modeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  modeBtnTextActive: {
+    color: '#059669',
+  },
+  unreadPill: {
+    backgroundColor: '#EF4444',
+    borderRadius: 9,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadPillText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  privacyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  privacyBannerText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#065F46',
+  },
+  dmThreadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#EDF2F7',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  dmThreadRowUnread: {
+    borderColor: '#A7F3D0',
+    backgroundColor: '#F7FEFC',
+  },
+  dmAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dmAvatarText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  dmTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  dmName: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  dmTime: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+  dmPreview: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  dmPreviewUnread: {
+    color: '#0F172A',
+    fontWeight: '700',
+  },
+  dmUnreadDot: {
+    backgroundColor: '#059669',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dmUnreadDotText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  toolCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+  },
+  toolIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  toolSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  dmModalSafe: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  dmModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  dmModalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  dmModalSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  dmChatContent: {
+    padding: 16,
+    gap: 10,
+    flexGrow: 1,
+  },
+  dmEmptyChat: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+    gap: 6,
+  },
+  dmBubbleWrap: {
+    maxWidth: '82%',
+  },
+  dmBubbleWrapMine: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+  },
+  dmBubbleWrapTheirs: {
+    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+  },
+  dmBubble: {
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  dmBubbleMine: {
+    backgroundColor: '#059669',
+    borderBottomRightRadius: 4,
+  },
+  dmBubbleTheirs: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderBottomLeftRadius: 4,
+  },
+  dmBubbleText: {
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  dmBubbleTextMine: {
+    color: '#FFFFFF',
+    fontWeight: '500',
+  },
+  dmBubbleTextTheirs: {
+    color: '#0F172A',
+    fontWeight: '500',
+  },
+  dmBubbleTime: {
+    fontSize: 10,
+    color: '#94A3B8',
+    marginTop: 3,
+  },
+  dmComposerBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  dmComposerInput: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 100,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    fontSize: 13.5,
+    color: '#0F172A',
+  },
+  dmSendBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   studentsList: {
     gap: 8,

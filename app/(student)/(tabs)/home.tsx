@@ -32,6 +32,7 @@ import {
   GraduationCap,
   IndianRupee,
   Megaphone,
+  MessageCircle,
   Sparkles,
   User,
 } from 'lucide-react-native';
@@ -94,7 +95,7 @@ interface QuickActionItem {
   label: string;
   badge?: number;
   icon: React.ReactNode;
-  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave';
+  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave' | 'homeroom-dm';
 }
 
 function formatFeeStatus(status?: string): string {
@@ -364,6 +365,12 @@ export default function StudentHomeScreen() {
         label: 'Leave',
         icon: <DoorOpen size={22} color="#1D6FE8" strokeWidth={2} />,
         target: 'leave',
+      },
+      {
+        key: 'homeroom-dm',
+        label: 'Ask Faculty',
+        icon: <MessageCircle size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'homeroom-dm',
       },
       {
         key: 'profile',

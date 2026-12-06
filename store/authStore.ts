@@ -3,6 +3,7 @@ import { setApiCredentials } from '@/services/api';
 import { setSupabaseClaimToken as setClientSupabaseClaimToken } from '@/services/supabase';
 import { UserSession } from '@/types/api';
 import { clearAllLocalCache } from '@/utils/localCache';
+import { clearOfflineQueue } from '@/utils/offlineQueue';
 import { secureStorage } from '@/utils/storage';
 
 const STORAGE_KEYS = {
@@ -110,6 +111,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       secureStorage.removeItem(STORAGE_KEYS.USER),
       secureStorage.removeItem(STORAGE_KEYS.SUPABASE_CLAIM),
       clearAllLocalCache(),
+      clearOfflineQueue(),
     ]);
   },
 

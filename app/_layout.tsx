@@ -13,11 +13,12 @@ import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
 import { syncPushTokenAndPreferences } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
-import { useToastStore } from '@/store/toastStore';
+import { showSuccessToast, useToastStore } from '@/store/toastStore';
 import {
   authenticateWithBiometrics,
   getBiometricLockEnabled,
 } from '@/utils/biometricLock';
+import { flushOfflineQueue } from '@/utils/offlineQueue';
 import { captureAppError, initTelemetry, wrapWithTelemetry } from '@/utils/telemetry';
 
 initTelemetry();
@@ -47,6 +48,28 @@ function RootLayout() {
   const [isBiometricLocked, setIsBiometricLocked] = useState(false);
   const appStateRef = useRef<string>(AppState.currentState ?? 'active');
   const initialLockCheckedRef = useRef(false);
+  const handledNotificationIdRef = useRef<string | null>(null);
+
+  const navigateFromNotificationResponse = useCallback(
+    (response: Notifications.NotificationResponse | null | undefined) => {
+      if (!response) return;
+      const notifId = response.notification.request.identifier;
+      if (notifId && handledNotificationIdRef.current === notifId) return;
+      const rawRoute = response.notification.request.content.data?.route;
+      if (typeof rawRoute === 'string' && rawRoute.startsWith('/')) {
+        if (notifId) handledNotificationIdRef.current = notifId;
+        const currentRole = useAuthStore.getState().user?.role;
+        const resolvedRoute =
+          rawRoute === '/notices'
+            ? currentRole === 'TEACHER'
+              ? '/(teacher)/notices'
+              : '/(student)/notices'
+            : rawRoute;
+        router.push(resolvedRoute as never);
+      }
+    },
+    []
+  );
 
   const triggerBiometricUnlock = useCallback(async () => {
     const ok = await authenticateWithBiometrics('Unlock Alpha Edu Hub');
@@ -77,6 +100,11 @@ function RootLayout() {
             if (enabled) {
               setIsBiometricLocked(true);
               void triggerBiometricUnlock();
+            }
+          });
+          void flushOfflineQueue().then((res) => {
+            if (res.syncedCount > 0) {
+              showSuccessToast(`Synced ${res.syncedCount} offline update${res.syncedCount === 1 ? '' : 's'}`);
             }
           });
         }
@@ -127,24 +155,24 @@ function RootLayout() {
       institutionId: user.tenantId ?? null,
       userRole: user.role,
     });
+    void flushOfflineQueue().then((res) => {
+      if (res.syncedCount > 0) {
+        showSuccessToast(`Synced ${res.syncedCount} offline update${res.syncedCount === 1 ? '' : 's'}`);
+      }
+    });
   }, [isHydrated, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
 
   useEffect(() => {
+    if (isHydrated && token) {
+      void Notifications.getLastNotificationResponseAsync().then((response) => {
+        navigateFromNotificationResponse(response);
+      });
+    }
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const rawRoute = response.notification.request.content.data?.route;
-      if (typeof rawRoute === 'string' && rawRoute.startsWith('/')) {
-        const currentRole = useAuthStore.getState().user?.role;
-        const resolvedRoute =
-          rawRoute === '/notices'
-            ? currentRole === 'TEACHER'
-              ? '/(teacher)/notices'
-              : '/(student)/notices'
-            : rawRoute;
-        router.push(resolvedRoute as never);
-      }
+      navigateFromNotificationResponse(response);
     });
     return () => sub.remove();
-  }, []);
+  }, [isHydrated, navigateFromNotificationResponse, token]);
 
   if (!isHydrated) {
     return (

@@ -503,6 +503,42 @@ export interface LessonLogRecord {
   created_at?: string;
 }
 
+export interface HomeroomMessageRecord {
+  id: string;
+  institution_id: string;
+  class_id?: string | null;
+  class_grade: string;
+  section: string;
+  student_id: string;
+  student_name: string;
+  student_code: string;
+  homeroom_teacher_id: string;
+  homeroom_teacher_name: string;
+  sender_role: 'STUDENT' | 'TEACHER';
+  sender_id: string;
+  body: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface HomeroomMessageRecord {
+  id: string;
+  institution_id: string;
+  class_id?: string | null;
+  class_grade: string;
+  section: string;
+  student_id: string;
+  student_name: string;
+  student_code: string;
+  homeroom_teacher_id: string;
+  homeroom_teacher_name: string;
+  sender_role: 'STUDENT' | 'TEACHER';
+  sender_id: string;
+  body: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 export interface StudentCompleteBundle {
   student: Record<string, any> | null;
   institution: Record<string, any> | null;
@@ -2017,6 +2053,96 @@ export const supabaseDataService = {
     } catch {
       return null;
     }
+  },
+
+  async getHomeroomByClass(params: {
+    institutionId: string;
+    classGrade: string;
+    section: string;
+  }): Promise<CanonicalClassRecord | null> {
+    if (!params.institutionId || !params.classGrade || !params.section) return null;
+    try {
+      const rows = await supabaseFetch<CanonicalClassRecord[]>(
+        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&limit=1`
+      );
+      return rows?.[0] ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  async getHomeroomMessages(params: {
+    institutionId: string;
+    homeroomTeacherId?: string;
+    studentId?: string;
+  }): Promise<HomeroomMessageRecord[]> {
+    if (!params.institutionId) return [];
+    const filters = [
+      `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
+      'order=created_at.asc',
+    ];
+    if (params.homeroomTeacherId) {
+      filters.push(`homeroom_teacher_id=eq.${encodeURIComponent(params.homeroomTeacherId)}`);
+    }
+    if (params.studentId) {
+      filters.push(`student_id=eq.${encodeURIComponent(params.studentId)}`);
+    }
+    const rows = await supabaseFetch<HomeroomMessageRecord[]>(
+      `homeroom_messages?${filters.join('&')}`
+    );
+    return Array.isArray(rows) ? rows : [];
+  },
+
+  async sendHomeroomMessage(payload: {
+    institution_id: string;
+    class_id?: string | null;
+    class_grade: string;
+    section: string;
+    student_id: string;
+    student_name: string;
+    student_code: string;
+    homeroom_teacher_id: string;
+    homeroom_teacher_name: string;
+    sender_role: 'STUDENT' | 'TEACHER';
+    sender_id: string;
+    body: string;
+  }): Promise<HomeroomMessageRecord> {
+    const rows = await supabaseFetch<HomeroomMessageRecord[]>(
+      'homeroom_messages',
+      {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: {
+          ...payload,
+          body: payload.body.trim(),
+          is_read: false,
+        },
+      }
+    );
+    return Array.isArray(rows) && rows[0]
+      ? rows[0]
+      : {
+          id: `local-${Date.now()}`,
+          ...payload,
+          is_read: false,
+          created_at: new Date().toISOString(),
+        };
+  },
+
+  async markHomeroomThreadRead(params: {
+    institutionId: string;
+    studentId: string;
+    homeroomTeacherId: string;
+    readerRole: 'STUDENT' | 'TEACHER';
+  }): Promise<void> {
+    const targetSenderRole = params.readerRole === 'TEACHER' ? 'STUDENT' : 'TEACHER';
+    await supabaseFetch(
+      `homeroom_messages?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&homeroom_teacher_id=eq.${encodeURIComponent(params.homeroomTeacherId)}&sender_role=eq.${targetSenderRole}&is_read=eq.false`,
+      {
+        method: 'PATCH',
+        body: { is_read: true },
+      }
+    );
   },
 
   /**

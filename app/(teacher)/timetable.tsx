@@ -36,6 +36,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { showSuccessToast } from '@/store/toastStore';
 import { fetchWithLocalFallback } from '@/utils/localCache';
+import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
 import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
 
@@ -219,7 +220,7 @@ export default function TeacherTimetableScreen() {
   ]);
 
   const logLessonMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const instId =
         facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || '';
       const resolvedClassId =
@@ -243,7 +244,7 @@ export default function TeacherTimetableScreen() {
       if (!chapterTitle.trim()) {
         return Promise.reject(new Error('Please enter the chapter or topic covered.'));
       }
-      return supabaseDataService.createLessonLog({
+      const payload = {
         institution_id: instId,
         class_id: resolvedClassId,
         subject_id: resolvedSubjectId,
@@ -257,9 +258,24 @@ export default function TeacherTimetableScreen() {
         chapter_title: chapterTitle,
         topic_covered: topicCovered,
         completion_pct: Number(completionPct) || 0,
-      });
+      };
+      try {
+        return await supabaseDataService.createLessonLog(payload);
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineMutation({ type: 'CREATE_LESSON_LOG', payload });
+          return { ...payload, queuedOffline: true } as typeof payload & { queuedOffline: boolean };
+        }
+        throw err;
+      }
     },
     onSuccess: (_data) => {
+      if ((_data as { queuedOffline?: boolean })?.queuedOffline) {
+        showSuccessToast('Lesson log saved offline — will sync when online');
+        setChapterTitle('');
+        setTopicCovered('');
+        return;
+      }
       void dispatchPushNotification({
         institutionId:
           facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
