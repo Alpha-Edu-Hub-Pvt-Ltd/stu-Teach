@@ -22,9 +22,11 @@ import {
   Check,
   CheckCircle2,
   GraduationCap,
+  Search,
   ShieldCheck,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
 import {
@@ -32,6 +34,11 @@ import {
   supabaseDataService,
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showSuccessToast } from '@/store/toastStore';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
+import { haptics } from '@/utils/haptics';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 
 interface RollCallRowProps {
   id: string;
@@ -118,6 +125,7 @@ export default function TeacherHomeClassScreen() {
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<1 | 2>(1);
+  const [rosterSearch, setRosterSearch] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<
     Record<string, 'present' | 'absent' | 'late'>
@@ -176,11 +184,15 @@ export default function TeacherHomeClassScreen() {
       parsedHomeroom.section,
     ],
     queryFn: () =>
-      supabaseDataService.getHomeroomStudents({
-        institutionId: resolvedInstitutionId,
-        classGrade: parsedHomeroom.classGrade,
-        section: parsedHomeroom.section,
-      }),
+      fetchWithLocalFallback(
+        `homeroom-students:${resolvedInstitutionId}:${parsedHomeroom.classGrade}:${parsedHomeroom.section}`,
+        () =>
+          supabaseDataService.getHomeroomStudents({
+            institutionId: resolvedInstitutionId,
+            classGrade: parsedHomeroom.classGrade,
+            section: parsedHomeroom.section,
+          })
+      ),
     enabled: Boolean(resolvedInstitutionId && hasHomeroom),
   });
 
@@ -188,6 +200,17 @@ export default function TeacherHomeClassScreen() {
     () => (hasHomeroom ? (homeroomStudentsQuery.data ?? []) : []),
     [hasHomeroom, homeroomStudentsQuery.data]
   );
+
+  const filteredStudents = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (st) =>
+        st.full_name?.toLowerCase().includes(q) ||
+        st.roll_number?.toLowerCase().includes(q) ||
+        st.student_code?.toLowerCase().includes(q)
+    );
+  }, [rosterSearch, students]);
   const homeroom = hasHomeroom
     ? `${parsedHomeroom.classGrade}-${parsedHomeroom.section}`
     : 'Not assigned';
@@ -228,11 +251,13 @@ export default function TeacherHomeClassScreen() {
   );
 
   const handleMarkAllPresent = () => {
+    void haptics.selection();
     const next: Record<string, 'present' | 'absent' | 'late'> = {};
     students.forEach((s) => {
       next[s.id] = 'present';
     });
     setAttendanceRecords(next);
+    showSuccessToast(`Marked all ${students.length} students Present`);
   };
 
   const handleClearAll = () => {
@@ -443,16 +468,43 @@ export default function TeacherHomeClassScreen() {
             {/* Student List */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Daily Roll Call Roster</Text>
-              <Text style={styles.sectionMeta}>{students.length} Candidates</Text>
+              <Text style={styles.sectionMeta}>
+                {filteredStudents.length === students.length
+                  ? `${students.length} Candidates`
+                  : `${filteredStudents.length} of ${students.length}`}
+              </Text>
             </View>
 
-            {dashboardQuery.isLoading || homeroomStudentsQuery.isLoading ? (
-              <View style={styles.loadingContainer}>
-                <Text style={styles.loadingText}>Fetching homeroom roster...</Text>
+            {students.length > 0 && (
+              <View style={styles.searchBarWrap}>
+                <Search size={16} color="#94A3B8" />
+                <TextInput
+                  value={rosterSearch}
+                  onChangeText={setRosterSearch}
+                  placeholder="Search by student name, roll no, or code..."
+                  placeholderTextColor="#94A3B8"
+                  style={styles.searchBarInput}
+                />
+                {rosterSearch.length > 0 && (
+                  <Pressable onPress={() => setRosterSearch('')} hitSlop={8}>
+                    <X size={15} color="#64748B" />
+                  </Pressable>
+                )}
               </View>
-            ) : students.length > 0 ? (
+            )}
+
+            {homeroomStudentsQuery.isError && (
+              <QueryErrorBanner
+                onRetry={() => void homeroomStudentsQuery.refetch()}
+                isRetrying={homeroomStudentsQuery.isRefetching}
+              />
+            )}
+
+            {dashboardQuery.isLoading || homeroomStudentsQuery.isLoading ? (
+              <SkeletonList count={4} />
+            ) : filteredStudents.length > 0 ? (
               <View style={styles.studentsList}>
-                {students.map((st) => (
+                {filteredStudents.map((st) => (
                   <RollCallRow
                     key={st.id}
                     id={st.id}
@@ -463,6 +515,14 @@ export default function TeacherHomeClassScreen() {
                     onToggle={handleToggleAttendance}
                   />
                 ))}
+              </View>
+            ) : students.length > 0 ? (
+              <View style={styles.emptyContainer}>
+                <Search size={32} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Matching Students</Text>
+                <Text style={styles.emptyDesc}>
+                  No roll-call entries match &quot;{rosterSearch}&quot;.
+                </Text>
               </View>
             ) : (
               <View style={styles.emptyContainer}>
@@ -811,6 +871,23 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 12.5,
     color: '#64748B',
+  },
+  searchBarWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    height: 42,
+  },
+  searchBarInput: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: '#0F172A',
   },
   studentsList: {
     gap: 8,
