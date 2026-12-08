@@ -210,12 +210,15 @@ export default function StudentAcademicScreen() {
     refetchOnReconnect: false,
   });
 
-  const student = profileQuery.data;
+  const student =
+    profileQuery.data ??
+    (studentBundleQuery.data?.student as typeof profileQuery.data);
   const studentGrade =
     studentBundleQuery.data?.homeroom?.class_grade || student?.class_grade || '';
   const studentSection =
     studentBundleQuery.data?.homeroom?.section || student?.section || '';
   const hasActiveClass = Boolean(studentGrade && studentSection);
+  const hasScheduleError = studentBundleQuery.isError && !studentBundleQuery.data;
 
   const assignmentsQuery = useQuery({
     queryKey: ['student-assignments', studentGrade, studentSection, user?.tenantId],
@@ -1106,7 +1109,10 @@ export default function StudentAcademicScreen() {
       {activeTab === 'TIMETABLE' && (
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            hasScheduleError && styles.centeredScrollContent,
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -1118,16 +1124,19 @@ export default function StudentAcademicScreen() {
             />
           }
         >
-          {(timetableQuery.isError || studentBundleQuery.isError) && (
-            <QueryErrorBanner
-              onRetry={() => {
-                void timetableQuery.refetch();
-                void studentBundleQuery.refetch();
-              }}
-              isRetrying={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
-            />
-          )}
-          {!hasActiveClass && !profileQuery.isLoading && !studentBundleQuery.isLoading ? (
+          {studentBundleQuery.isLoading ? (
+            <SkeletonList count={3} />
+          ) : hasScheduleError ? (
+            <View style={styles.centeredErrorContainer}>
+              <QueryErrorBanner
+                onRetry={() => {
+                  void studentBundleQuery.refetch();
+                  void timetableQuery.refetch();
+                }}
+                isRetrying={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+              />
+            </View>
+          ) : !hasActiveClass && !profileQuery.isLoading ? (
             <View style={styles.emptyContainer}>
               <GraduationCap size={36} color="#94A3B8" />
               <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
@@ -1135,8 +1144,6 @@ export default function StudentAcademicScreen() {
                 Your institution administrator will assign your class and section to unlock your class timetable.
               </Text>
             </View>
-          ) : timetableQuery.isLoading || studentBundleQuery.isLoading ? (
-            <SkeletonList count={3} />
           ) : classKeys.length === 0 ? (
             <View style={styles.emptyContainer}>
               <Calendar size={36} color="#94A3B8" />
@@ -2598,6 +2605,14 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 18,
     gap: 14,
+  },
+  centeredScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  centeredErrorContainer: {
+    width: '100%',
+    paddingVertical: 24,
   },
   /* TIMETABLE STYLES */
   loadingContainer: {

@@ -106,7 +106,9 @@ export default function StudentExaminationScreen() {
     refetchOnReconnect: false,
   });
 
-  const profile = profileQuery.data;
+  const profile =
+    profileQuery.data ??
+    (studentBundleQuery.data?.student as typeof profileQuery.data);
   const resolvedInstitutionId =
     profile?.institution_id || user?.tenantId || '';
   const effectiveGrade =
@@ -146,6 +148,13 @@ export default function StudentExaminationScreen() {
     refetchOnMount: false,
     refetchOnReconnect: false,
   });
+
+  const hasExamError =
+    (examBundleQuery.isError && !examBundleQuery.data) ||
+    (studentBundleQuery.isError &&
+      !studentBundleQuery.data &&
+      profileQuery.isError &&
+      !profileQuery.data);
 
   const handleBack = useCallback(() => {
     if (selectedReport) {
@@ -411,7 +420,10 @@ export default function StudentExaminationScreen() {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          hasExamError && styles.centeredScrollContent,
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -428,23 +440,23 @@ export default function StudentExaminationScreen() {
           />
         }
       >
-        {(examBundleQuery.isError || profileQuery.isError) && (
-          <QueryErrorBanner
-            onRetry={() => {
-              void profileQuery.refetch();
-              void studentBundleQuery.refetch();
-              void examBundleQuery.refetch();
-            }}
-            isRetrying={
-              profileQuery.isRefetching ||
-              studentBundleQuery.isRefetching ||
-              examBundleQuery.isRefetching
-            }
-          />
-        )}
-
         {isLoading ? (
           <SkeletonList count={3} />
+        ) : hasExamError ? (
+          <View style={styles.centeredErrorContainer}>
+            <QueryErrorBanner
+              onRetry={() => {
+                void profileQuery.refetch();
+                void studentBundleQuery.refetch();
+                void examBundleQuery.refetch();
+              }}
+              isRetrying={
+                profileQuery.isRefetching ||
+                studentBundleQuery.isRefetching ||
+                examBundleQuery.isRefetching
+              }
+            />
+          </View>
         ) : !hasAssignedClass ? (
           <View style={styles.emptyStateCard}>
             <GraduationCap size={36} color="#94A3B8" />
@@ -1350,6 +1362,14 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 18,
     gap: 16,
+  },
+  centeredScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  centeredErrorContainer: {
+    width: '100%',
+    paddingVertical: 24,
   },
   heroCard: {
     backgroundColor: '#FFFFFF',
