@@ -8,12 +8,8 @@ export default function StudentTabsLayout() {
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        animation: 'shift',
+        animation: 'none',
         sceneStyle: { backgroundColor: '#F8FAFC' },
-        transitionSpec: {
-          animation: 'timing',
-          config: { duration: 160 },
-        },
       }}
     >
       <Tabs.Screen

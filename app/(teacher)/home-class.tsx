@@ -4,8 +4,6 @@ import {
   Alert,
   BackHandler,
   FlatList,
-  KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -18,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   ArrowLeft,
@@ -31,9 +29,7 @@ import {
   ChevronRight,
   GraduationCap,
   Megaphone,
-  MessageCircle,
   Search,
-  Send,
   ShieldCheck,
   Sparkles,
   Users,
@@ -43,7 +39,6 @@ import {
 import { teacherService } from '@/services/auth';
 import { dispatchPushNotification } from '@/services/notifications';
 import {
-  HomeroomMessageRecord,
   parseClassGradeSection,
   supabaseDataService,
 } from '@/services/supabase';
@@ -139,19 +134,10 @@ export default function TeacherHomeClassScreen() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'MESSAGES' | 'TOOLS'>('ATTENDANCE');
+  const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'TOOLS'>('ATTENDANCE');
   const [step, setStep] = useState<1 | 2>(1);
   const [rosterSearch, setRosterSearch] = useState('');
-  const [dmSearch, setDmSearch] = useState('');
   const debouncedRosterSearch = useDebouncedValue(rosterSearch, 250);
-  const debouncedDmSearch = useDebouncedValue(dmSearch, 250);
-  const [activeDmStudent, setActiveDmStudent] = useState<{
-    id: string;
-    fullName: string;
-    studentCode: string;
-    rollNumber?: string | null;
-  } | null>(null);
-  const [dmDraft, setDmDraft] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<
     Record<string, 'present' | 'absent' | 'late'>
@@ -261,147 +247,6 @@ export default function TeacherHomeClassScreen() {
     );
   }, [debouncedRosterSearch, students]);
 
-  const homeroomMessagesQuery = useQuery({
-    queryKey: ['homeroom-messages', resolvedInstitutionId, user?.userId],
-    queryFn: () =>
-      supabaseDataService.getHomeroomMessages({
-        institutionId: resolvedInstitutionId,
-        homeroomTeacherId: user!.userId,
-      }),
-    enabled: Boolean(resolvedInstitutionId && user?.userId && hasHomeroom),
-    refetchInterval: activeTab === 'MESSAGES' || Boolean(activeDmStudent) ? 8000 : false,
-  });
-
-  const allHomeroomMessages = useMemo(
-    () => homeroomMessagesQuery.data ?? [],
-    [homeroomMessagesQuery.data]
-  );
-
-  const unreadDmCount = useMemo(
-    () =>
-      allHomeroomMessages.filter(
-        (m) => m.sender_role === 'STUDENT' && !m.is_read
-      ).length,
-    [allHomeroomMessages]
-  );
-
-  const dmThreads = useMemo(() => {
-    const msgsByStudent = new Map<string, HomeroomMessageRecord[]>();
-    for (const m of allHomeroomMessages) {
-      const list = msgsByStudent.get(m.student_id) ?? [];
-      list.push(m);
-      msgsByStudent.set(m.student_id, list);
-    }
-
-    const q = debouncedDmSearch.trim().toLowerCase();
-    const list = students
-      .filter((st) => {
-        if (!q) return true;
-        return (
-          st.full_name?.toLowerCase().includes(q) ||
-          st.roll_number?.toLowerCase().includes(q) ||
-          st.student_code?.toLowerCase().includes(q)
-        );
-      })
-      .map((st) => {
-        const msgs = msgsByStudent.get(st.id) ?? [];
-        const lastMsg = msgs[msgs.length - 1] ?? null;
-        const unread = msgs.filter((m) => m.sender_role === 'STUDENT' && !m.is_read).length;
-        return {
-          student: st,
-          lastMsg,
-          unread,
-          lastTs: lastMsg ? Date.parse(lastMsg.created_at) || 0 : 0,
-        };
-      });
-
-    list.sort((a, b) => {
-      if (a.unread !== b.unread) return b.unread - a.unread;
-      if (a.lastTs !== b.lastTs) return b.lastTs - a.lastTs;
-      return (a.student.full_name || '').localeCompare(b.student.full_name || '');
-    });
-    return list;
-  }, [allHomeroomMessages, debouncedDmSearch, students]);
-
-  const activeThreadMessages = useMemo(() => {
-    if (!activeDmStudent) return [];
-    return allHomeroomMessages.filter((m) => m.student_id === activeDmStudent.id);
-  }, [activeDmStudent, allHomeroomMessages]);
-
-  const openDmThread = (st: {
-    id: string;
-    full_name: string;
-    student_code: string;
-    roll_number?: string | null;
-  }) => {
-    void haptics.selection();
-    setActiveDmStudent({
-      id: st.id,
-      fullName: st.full_name,
-      studentCode: st.student_code,
-      rollNumber: st.roll_number,
-    });
-    if (resolvedInstitutionId && user?.userId) {
-      void supabaseDataService
-        .markHomeroomThreadRead({
-          institutionId: resolvedInstitutionId,
-          studentId: st.id,
-          homeroomTeacherId: user.userId,
-          readerRole: 'TEACHER',
-        })
-        .then(() => {
-          void queryClient.invalidateQueries({ queryKey: ['homeroom-messages'] });
-        });
-    }
-  };
-
-  const teacherDisplayName =
-    staffQuery.data?.full_name ||
-    dashboard?.teacher?.full_name ||
-    `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
-    'Homeroom Faculty';
-
-  const sendDmMutation = useMutation({
-    mutationFn: async (text: string) => {
-      if (!activeDmStudent || !resolvedInstitutionId || !user?.userId) {
-        throw new Error('Missing homeroom context.');
-      }
-      return supabaseDataService.sendHomeroomMessage({
-        institution_id: resolvedInstitutionId,
-        class_id: homeroomClassQuery.data?.id ?? null,
-        class_grade: parsedHomeroom.classGrade,
-        section: parsedHomeroom.section,
-        student_id: activeDmStudent.id,
-        student_name: activeDmStudent.fullName,
-        student_code: activeDmStudent.studentCode,
-        homeroom_teacher_id: user.userId,
-        homeroom_teacher_name: teacherDisplayName,
-        sender_role: 'TEACHER',
-        sender_id: user.userId,
-        body: text,
-      });
-    },
-    onSuccess: (msg) => {
-      setDmDraft('');
-      void haptics.success();
-      void queryClient.invalidateQueries({ queryKey: ['homeroom-messages'] });
-      void dispatchPushNotification({
-        institutionId: resolvedInstitutionId,
-        title: `Message from ${teacherDisplayName}`,
-        body: msg.body,
-        category: 'circular',
-        targetRoles: ['STUDENT'],
-        targetUserIds: [msg.student_id],
-        route: '/(student)/homeroom-dm',
-      });
-    },
-    onError: (err: unknown) => {
-      Alert.alert(
-        'Message Failed',
-        err instanceof Error ? err.message : 'Unable to send message right now.'
-      );
-    },
-  });
   const homeroom = hasHomeroom
     ? `${parsedHomeroom.classGrade}-${parsedHomeroom.section}`
     : 'Not assigned';
@@ -570,8 +415,6 @@ export default function TeacherHomeClassScreen() {
             <Text style={styles.headerSubtitle}>
               {activeTab === 'ATTENDANCE'
                 ? `Step ${step} of 2 • ${step === 1 ? `${totalMarked}/${students.length} Marked` : 'Review & Notification'}`
-                : activeTab === 'MESSAGES'
-                ? `Private Homeroom DMs • ${students.length} Students`
                 : `${homeroom || 'Homeroom'} • Faculty Tools`}
             </Text>
           </View>
@@ -609,10 +452,17 @@ export default function TeacherHomeClassScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching || homeroomStudentsQuery.isRefetching}
+            refreshing={
+              facultyBundleQuery.isRefetching ||
+              dashboardQuery.isRefetching ||
+              homeroomStudentsQuery.isRefetching
+            }
             onRefresh={() => {
-              void dashboardQuery.refetch();
-              void staffQuery.refetch();
+              void facultyBundleQuery.refetch();
+              if (!hasBundleHomeroom) {
+                void dashboardQuery.refetch();
+                void staffQuery.refetch();
+              }
               void homeroomStudentsQuery.refetch();
             }}
           />
@@ -620,6 +470,7 @@ export default function TeacherHomeClassScreen() {
       >
         {/* ================= HOMEROOM GUARD ================= */}
         {!hasHomeroom &&
+        !facultyBundleQuery.isLoading &&
         !dashboardQuery.isLoading &&
         !staffQuery.isLoading &&
         !homeroomClassQuery.isLoading ? (
@@ -673,7 +524,7 @@ export default function TeacherHomeClassScreen() {
               </View>
             </View>
 
-            {/* Homeroom Mode Switcher (Attendance | Messages | Class Tools) */}
+            {/* Homeroom Mode Switcher (Attendance | Class Tools) */}
             <View style={styles.modeTrack}>
               <Pressable
                 onPress={() => {
@@ -694,32 +545,6 @@ export default function TeacherHomeClassScreen() {
                 >
                   Attendance
                 </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  void haptics.selection();
-                  setActiveTab('MESSAGES');
-                }}
-                style={[styles.modeBtn, activeTab === 'MESSAGES' && styles.modeBtnActive]}
-              >
-                <MessageCircle
-                  size={14}
-                  color={activeTab === 'MESSAGES' ? '#059669' : '#64748B'}
-                />
-                <Text
-                  style={[
-                    styles.modeBtnText,
-                    activeTab === 'MESSAGES' && styles.modeBtnTextActive,
-                  ]}
-                >
-                  DMs
-                </Text>
-                {unreadDmCount > 0 && (
-                  <View style={styles.unreadPill}>
-                    <Text style={styles.unreadPillText}>{unreadDmCount}</Text>
-                  </View>
-                )}
               </Pressable>
 
               <Pressable
@@ -802,7 +627,9 @@ export default function TeacherHomeClassScreen() {
               />
             )}
 
-            {dashboardQuery.isLoading || homeroomStudentsQuery.isLoading ? (
+            {facultyBundleQuery.isLoading ||
+            dashboardQuery.isLoading ||
+            homeroomStudentsQuery.isLoading ? (
               <SkeletonList count={4} />
             ) : filteredStudents.length > 0 ? (
               <FlatList
@@ -1003,99 +830,7 @@ export default function TeacherHomeClassScreen() {
           </View>
         )}
 
-        {/* ================= TAB 2: INSTAGRAM-STYLE HOMEROOM DMs ================= */}
-        {hasHomeroom && activeTab === 'MESSAGES' && (
-          <View style={[styles.stepContainer, { marginTop: 14 }]}>
-            <View style={styles.searchBarWrap}>
-              <Search size={16} color="#94A3B8" />
-              <TextInput
-                value={dmSearch}
-                onChangeText={setDmSearch}
-                placeholder="Search homeroom student to message..."
-                placeholderTextColor="#94A3B8"
-                style={styles.searchBarInput}
-              />
-              {dmSearch.length > 0 && (
-                <Pressable onPress={() => setDmSearch('')} hitSlop={8}>
-                  <X size={15} color="#64748B" />
-                </Pressable>
-              )}
-            </View>
-
-            <View style={styles.privacyBanner}>
-              <ShieldCheck size={14} color="#059669" />
-              <Text style={styles.privacyBannerText}>
-                Private to you &amp; each student — only you as {homeroom} homeroom faculty can view these messages.
-              </Text>
-            </View>
-
-            {homeroomMessagesQuery.isLoading ? (
-              <SkeletonList count={4} />
-            ) : dmThreads.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <MessageCircle size={32} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>No Students Found</Text>
-                <Text style={styles.emptyDesc}>
-                  No homeroom students match &quot;{dmSearch}&quot;.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.studentsList}>
-                {dmThreads.map(({ student: st, lastMsg, unread }) => {
-                  const initials = (st.full_name || 'S')
-                    .split(' ')
-                    .slice(0, 2)
-                    .map((p) => p[0])
-                    .join('')
-                    .toUpperCase();
-                  return (
-                    <Pressable
-                      key={st.id}
-                      onPress={() => openDmThread(st)}
-                      style={[styles.dmThreadRow, unread > 0 && styles.dmThreadRowUnread]}
-                    >
-                      <View style={styles.dmAvatar}>
-                        <Text style={styles.dmAvatarText}>{initials}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={styles.dmTopRow}>
-                          <Text style={styles.dmName} numberOfLines={1}>
-                            {st.full_name}
-                          </Text>
-                          {lastMsg && (
-                            <Text style={styles.dmTime}>
-                              {new Date(lastMsg.created_at).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </Text>
-                          )}
-                        </View>
-                        <Text
-                          style={[styles.dmPreview, unread > 0 && styles.dmPreviewUnread]}
-                          numberOfLines={1}
-                        >
-                          {lastMsg
-                            ? `${lastMsg.sender_role === 'TEACHER' ? 'You: ' : ''}${lastMsg.body}`
-                            : `Roll ${st.roll_number || '—'} • Tap to start a DM`}
-                        </Text>
-                      </View>
-                      {unread > 0 ? (
-                        <View style={styles.dmUnreadDot}>
-                          <Text style={styles.dmUnreadDotText}>{unread}</Text>
-                        </View>
-                      ) : (
-                        <ChevronRight size={16} color="#94A3B8" />
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* ================= TAB 3: HOMEROOM CLASS TOOLS ================= */}
+        {/* ================= HOMEROOM CLASS TOOLS ================= */}
         {hasHomeroom && activeTab === 'TOOLS' && (
           <View style={[styles.stepContainer, { marginTop: 14 }]}>
             <View style={styles.sectionHeaderRow}>
@@ -1177,120 +912,6 @@ export default function TeacherHomeClassScreen() {
 
         <View style={{ height: 110 }} />
       </ScrollView>
-
-      {/* ================= INSTAGRAM-STYLE DM THREAD MODAL ================= */}
-      {Boolean(activeDmStudent) && (
-        <Modal
-          visible={Boolean(activeDmStudent)}
-          animationType="slide"
-          onRequestClose={() => setActiveDmStudent(null)}
-        >
-          <SafeAreaView style={styles.dmModalSafe} edges={['top', 'bottom']}>
-            <View style={styles.dmModalHeader}>
-              <Pressable
-                onPress={() => setActiveDmStudent(null)}
-                style={styles.headerBackCircle}
-                hitSlop={10}
-              >
-                <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.dmModalTitle} numberOfLines={1}>
-                  {activeDmStudent?.fullName}
-                </Text>
-                <Text style={styles.dmModalSub}>
-                  {homeroom} • Roll {activeDmStudent?.rollNumber || '—'} • Private DM
-                </Text>
-              </View>
-            </View>
-
-            <KeyboardAvoidingView
-              style={{ flex: 1 }}
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            >
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={styles.dmChatContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {activeThreadMessages.length === 0 ? (
-                  <View style={styles.dmEmptyChat}>
-                    <MessageCircle size={32} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>Start a private conversation</Text>
-                    <Text style={styles.emptyDesc}>
-                      Messages here are visible only to you and {activeDmStudent?.fullName}.
-                    </Text>
-                  </View>
-                ) : (
-                  activeThreadMessages.map((msg) => {
-                    const isMine = msg.sender_role === 'TEACHER';
-                    return (
-                      <View
-                        key={msg.id}
-                        style={[
-                          styles.dmBubbleWrap,
-                          isMine ? styles.dmBubbleWrapMine : styles.dmBubbleWrapTheirs,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.dmBubble,
-                            isMine ? styles.dmBubbleMine : styles.dmBubbleTheirs,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.dmBubbleText,
-                              isMine ? styles.dmBubbleTextMine : styles.dmBubbleTextTheirs,
-                            ]}
-                          >
-                            {msg.body}
-                          </Text>
-                        </View>
-                        <Text style={styles.dmBubbleTime}>
-                          {new Date(msg.created_at).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </Text>
-                      </View>
-                    );
-                  })
-                )}
-              </ScrollView>
-
-              <View style={styles.dmComposerBar}>
-                <TextInput
-                  value={dmDraft}
-                  onChangeText={setDmDraft}
-                  placeholder={`Message ${activeDmStudent?.fullName || 'student'}...`}
-                  placeholderTextColor="#94A3B8"
-                  style={styles.dmComposerInput}
-                  multiline
-                  maxLength={1000}
-                />
-                <Pressable
-                  disabled={!dmDraft.trim() || sendDmMutation.isPending}
-                  onPress={() => {
-                    if (!dmDraft.trim()) return;
-                    sendDmMutation.mutate(dmDraft.trim());
-                  }}
-                  style={[
-                    styles.dmSendBtn,
-                    (!dmDraft.trim() || sendDmMutation.isPending) && { opacity: 0.45 },
-                  ]}
-                >
-                  {sendDmMutation.isPending ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Send size={16} color="#FFFFFF" />
-                  )}
-                </Pressable>
-              </View>
-            </KeyboardAvoidingView>
-          </SafeAreaView>
-        </Modal>
-      )}
     </SafeAreaView>
   );
 }

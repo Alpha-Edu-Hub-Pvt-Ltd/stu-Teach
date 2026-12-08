@@ -35,6 +35,10 @@ import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
+import {
+  enqueueOfflineMutation,
+  isLikelyNetworkError,
+} from '@/utils/offlineQueue';
 
 const LEAVE_TYPES = ['Medical Leave', 'Family Function', 'Personal Leave', 'Sports & Events'] as const;
 
@@ -85,7 +89,7 @@ export default function StudentLeaveScreen() {
   const { data: leaves = [], isLoading, isRefetching, refetch } = leavesQuery;
 
   const applyMutation = useMutation({
-    mutationFn: (payload: {
+    mutationFn: async (payload: {
       applicant_code: string;
       applicant_name: string;
       leave_type: string;
@@ -93,16 +97,34 @@ export default function StudentLeaveScreen() {
       end_date: string;
       days_count: number;
       reason: string;
-    }) =>
-      supabaseDataService.applyStudentLeave({
+    }) => {
+      const sbPayload = {
         ...payload,
         institution_id: resolvedInstitutionId || undefined,
         applicant_id: studentProfile?.id || undefined,
-      }),
-    onSuccess: () => {
+      };
+      try {
+        await supabaseDataService.applyStudentLeave(sbPayload);
+        return { queuedOffline: false };
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineMutation({
+            type: 'APPLY_STUDENT_LEAVE',
+            payload: sbPayload,
+          });
+          return { queuedOffline: true };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (res) => {
       void haptics.success();
       setReason('');
       setShowApplyForm(false);
+      if (res?.queuedOffline) {
+        showSuccessToast('Leave request saved offline — will sync when online');
+        return;
+      }
       void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       showSuccessToast('Leave application sent to your class teacher');

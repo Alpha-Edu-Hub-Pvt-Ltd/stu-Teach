@@ -232,7 +232,11 @@ export default function TeacherProfileScreen() {
   const institutionNicknameQuery = useQuery({
     queryKey: ['institution-app-display-name', user?.tenantId],
     queryFn: () => supabaseDataService.getInstitutionAppDisplayName(user?.tenantId),
-    enabled: Boolean(user?.tenantId),
+    enabled:
+      Boolean(user?.tenantId) &&
+      !facultyBundleQuery.isLoading &&
+      !facultyBundleQuery.data?.institution?.app_display_name,
+    staleTime: 1000 * 60 * 60 * 6,
   });
 
   const updateProfileMutation = useMutation({
@@ -304,7 +308,10 @@ export default function TeacherProfileScreen() {
   const facultyCode = teacher?.staff_code || '—';
   const designation = teacher?.designation || '—';
   const department = teacher?.department || '—';
-  const campus = institutionNicknameQuery.data || '—';
+  const campus =
+    facultyBundleQuery.data?.institution?.app_display_name?.trim() ||
+    institutionNicknameQuery.data ||
+    '—';
   const email = teacher?.email || user?.email || '—';
   const phone = teacher?.phone || '—';
   const address = teacher?.address || '—';
@@ -845,7 +852,8 @@ export default function TeacherProfileScreen() {
       </ScrollView>
 
       {/* Edit Dossier Modal */}
-      <Modal visible={isEditDossierModalOpen} transparent animationType="slide">
+      {isEditDossierModalOpen && (
+      <Modal visible transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
@@ -972,6 +980,7 @@ export default function TeacherProfileScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -1023,14 +1032,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#EDF2F7',
+    borderColor: '#E2E8F0',
     paddingVertical: 20,
     paddingHorizontal: 16,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
     marginBottom: 16,
   },
   avatarCircle: {
@@ -1090,18 +1094,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#EDF2F7',
+    borderColor: '#E2E8F0',
     overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1.5,
   },
   pillCardExpanded: {
     borderColor: '#A7F3D0',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
   },
   pillHeader: {
     flexDirection: 'row',

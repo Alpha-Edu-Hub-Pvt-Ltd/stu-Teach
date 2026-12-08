@@ -1,5 +1,7 @@
 /// <reference types="jest" />
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  clearNoticeReadMemoryCache,
   countUnreadNotices,
   getLastSeenNoticeAt,
   markNoticesSeen,
@@ -21,6 +23,8 @@ jest.mock('expo-secure-store', () => {
 
 describe('noticeReadState', () => {
   beforeEach(async () => {
+    clearNoticeReadMemoryCache();
+    await AsyncStorage.removeItem('alpha_edu_last_seen_notice_at_user-1');
     await secureStorage.removeItem('alpha_edu_last_seen_notice_at_user-1');
   });
 

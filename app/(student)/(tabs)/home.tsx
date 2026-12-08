@@ -32,7 +32,6 @@ import {
   GraduationCap,
   IndianRupee,
   Megaphone,
-  MessageCircle,
   Sparkles,
   User,
 } from 'lucide-react-native';
@@ -95,7 +94,7 @@ interface QuickActionItem {
   label: string;
   badge?: number;
   icon: React.ReactNode;
-  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave' | 'homeroom-dm';
+  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave';
 }
 
 function formatFeeStatus(status?: string): string {
@@ -245,15 +244,36 @@ export default function StudentHomeScreen() {
     }
   };
 
-  const noticesData = noticesQuery.data;
-  const notices = useMemo(() => noticesData ?? [], [noticesData]);
+  const bundleNotices = useMemo(() => {
+    const raw = studentBundleQuery.data?.notices ?? [];
+    return raw.map((n) => {
+      const rawPriority = String(n.priority || '').toLowerCase();
+      const priority =
+        rawPriority === 'high' ? 'High' : rawPriority === 'low' ? 'Low' : 'Medium';
+      return {
+        id: n.id,
+        title: n.title,
+        content: n.content,
+        category: n.category || 'Academic',
+        targetAudience: n.target_audience || 'all',
+        priority,
+        date: n.created_at ? n.created_at.split('T')[0] : '',
+        createdAt: n.created_at,
+      };
+    });
+  }, [studentBundleQuery.data?.notices]);
+
+  const notices = useMemo(
+    () => (bundleNotices.length > 0 ? bundleNotices : (noticesQuery.data ?? [])),
+    [bundleNotices, noticesQuery.data]
+  );
   const unreadNoticesCount = useMemo(
     () => countUnreadNotices(notices, lastSeenNoticeAt),
     [lastSeenNoticeAt, notices]
   );
 
   const spotlightBanners = useMemo<SpotlightBanner[]>(() => {
-    const list = noticesData ?? [];
+    const list = notices;
     if (list.length === 0) {
       return [
         {
@@ -285,7 +305,7 @@ export default function StudentHomeScreen() {
         ...theme,
       };
     });
-  }, [noticesData]);
+  }, [notices]);
 
   const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const contentOffsetX = e.nativeEvent.contentOffset.x;
@@ -385,12 +405,6 @@ export default function StudentHomeScreen() {
         label: 'Leave',
         icon: <DoorOpen size={22} color="#1D6FE8" strokeWidth={2} />,
         target: 'leave',
-      },
-      {
-        key: 'homeroom-dm',
-        label: 'Ask Faculty',
-        icon: <MessageCircle size={22} color="#1D6FE8" strokeWidth={2} />,
-        target: 'homeroom-dm',
       },
       {
         key: 'profile',

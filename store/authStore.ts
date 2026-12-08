@@ -4,6 +4,7 @@ import { setSupabaseClaimToken as setClientSupabaseClaimToken } from '@/services
 import { UserSession } from '@/types/api';
 import { clearAllLocalCache } from '@/utils/localCache';
 import { clearOfflineQueue } from '@/utils/offlineQueue';
+import { clearNoticeReadMemoryCache } from '@/utils/noticeReadState';
 import { assignmentRepo } from '@/features/assignments';
 import { secureStorage } from '@/utils/storage';
 
@@ -104,6 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   clearSession: async () => {
     setApiCredentials(null, null);
     setClientSupabaseClaimToken(null);
+    clearNoticeReadMemoryCache();
     set({ token: null, supabaseClaimToken: null, user: null });
     await Promise.all([
       secureStorage.removeItem(STORAGE_KEYS.TOKEN),

@@ -226,7 +226,8 @@ class AssignmentRepository {
   }
 
   async createAssignment(assignment: Omit<AssignmentItem, 'id' | 'createdAt'>): Promise<AssignmentItem> {
-    const assignments = await this.getAssignments();
+    const institutionId = assignment.institutionId || useAuthStore.getState().user?.tenantId;
+    const assignments = await this.getAssignments(institutionId);
 
     // Synchronize to Supabase institutional_assignments first so we share its real UUID
     const createdInDb = await supabaseDataService.createAssignment({
@@ -271,7 +272,9 @@ class AssignmentRepository {
   }
 
   async submitAssignment(submission: Omit<StudentSubmission, 'id' | 'submittedAt'>): Promise<StudentSubmission> {
+    const institutionId = useAuthStore.getState().user?.tenantId;
     const savedInDb = await supabaseDataService.upsertAssignmentSubmission({
+      institution_id: institutionId,
       assignment_id: submission.assignmentId,
       student_id: submission.studentId,
       student_name: submission.studentName,
@@ -293,7 +296,7 @@ class AssignmentRepository {
       graded_at: submission.gradedAt,
     });
 
-    const submissions = await this.getSubmissions();
+    const submissions = await this.getSubmissions(undefined, institutionId);
     // Check if student already submitted this assignment
     const existingIndex = submissions.findIndex(
       (s) => s.assignmentId === submission.assignmentId && s.studentId === submission.studentId
@@ -314,7 +317,7 @@ class AssignmentRepository {
     await this.persistSubmissions();
 
     // Update assignment submission count
-    const assignments = await this.getAssignments();
+    const assignments = await this.getAssignments(institutionId);
     const asgIndex = assignments.findIndex((a) => a.id === submission.assignmentId);
     if (asgIndex >= 0) {
       const asgSubmissions = this.submissionsCache.filter((s) => s.assignmentId === submission.assignmentId);
@@ -336,7 +339,8 @@ class AssignmentRepository {
     feedback: string,
     gradedBy: string
   ): Promise<StudentSubmission> {
-    const submissions = await this.getSubmissions();
+    const institutionId = useAuthStore.getState().user?.tenantId;
+    const submissions = await this.getSubmissions(undefined, institutionId);
     const index = submissions.findIndex((s) => s.id === submissionId);
     if (index === -1) {
       throw new Error('Submission not found');
@@ -351,7 +355,6 @@ class AssignmentRepository {
       gradedAt: new Date().toISOString(),
     };
 
-    const institutionId = useAuthStore.getState().user?.tenantId;
     void supabaseDataService.gradeSubmissionInDb({
       submissionId,
       assignmentId: updated.assignmentId,
@@ -366,7 +369,7 @@ class AssignmentRepository {
     await this.persistSubmissions();
 
     // Update assignment evaluated count
-    const assignments = await this.getAssignments();
+    const assignments = await this.getAssignments(institutionId);
     const asgIndex = assignments.findIndex((a) => a.id === updated.assignmentId);
     if (asgIndex >= 0) {
       const asgSubmissions = this.submissionsCache.filter((s) => s.assignmentId === updated.assignmentId);

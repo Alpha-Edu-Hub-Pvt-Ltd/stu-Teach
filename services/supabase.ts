@@ -503,24 +503,6 @@ export interface LessonLogRecord {
   created_at?: string;
 }
 
-export interface HomeroomMessageRecord {
-  id: string;
-  institution_id: string;
-  class_id?: string | null;
-  class_grade: string;
-  section: string;
-  student_id: string;
-  student_name: string;
-  student_code: string;
-  homeroom_teacher_id: string;
-  homeroom_teacher_name: string;
-  sender_role: 'STUDENT' | 'TEACHER';
-  sender_id: string;
-  body: string;
-  is_read: boolean;
-  created_at: string;
-}
-
 export interface StudentCompleteBundle {
   student: Record<string, any> | null;
   institution: Record<string, any> | null;
@@ -738,7 +720,7 @@ export const supabaseDataService = {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
     const effectiveRecords = await supabaseFetch<AttendanceRecord[]>(
-      `institutional_attendance_records?${filters.join('&')}&order=date.desc`
+      `institutional_attendance_records?${filters.join('&')}&select=id,institution_id,student_id,student_code,date,status,session,remarks&order=date.desc&limit=365`
     );
 
     // Compute statistics
@@ -773,8 +755,9 @@ export const supabaseDataService = {
     audience?: 'STUDENT' | 'TEACHER'
   ): Promise<NoticeRecord[]> {
     const filters: string[] = [
-      'select=*',
+      'select=id,institution_id,title,content,target_audience,priority,category,author,is_pinned,attachment_url,created_at',
       'order=is_pinned.desc.nullslast,created_at.desc',
+      'limit=100',
     ];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
@@ -941,7 +924,12 @@ export const supabaseDataService = {
     institutionId?: string,
     studentId?: string
   ): Promise<LeaveApplicationRecord[]> {
-    const filters: string[] = ['applicant_type=eq.STUDENT', 'order=start_date.desc'];
+    const filters: string[] = [
+      'applicant_type=eq.STUDENT',
+      'select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,created_at',
+      'order=start_date.desc',
+      'limit=100',
+    ];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
@@ -999,7 +987,12 @@ export const supabaseDataService = {
     institutionId?: string,
     staffId?: string
   ): Promise<LeaveApplicationRecord[]> {
-    const filters: string[] = ['applicant_type=eq.TEACHER', 'order=start_date.desc'];
+    const filters: string[] = [
+      'applicant_type=eq.TEACHER',
+      'select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,created_at',
+      'order=start_date.desc',
+      'limit=100',
+    ];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
@@ -1060,7 +1053,7 @@ export const supabaseDataService = {
     if (!institutionId || studentIds.length === 0) return [];
     const idList = studentIds.map((id) => encodeURIComponent(id)).join(',');
     const rows = await supabaseFetch<LeaveApplicationRecord[]>(
-      `institutional_leave_applications?applicant_type=eq.STUDENT&institution_id=eq.${encodeURIComponent(institutionId)}&applicant_id=in.(${idList})&order=start_date.desc`
+      `institutional_leave_applications?applicant_type=eq.STUDENT&institution_id=eq.${encodeURIComponent(institutionId)}&applicant_id=in.(${idList})&select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,created_at&order=start_date.desc&limit=200`
     );
     return rows ?? [];
   },
@@ -1309,6 +1302,7 @@ export const supabaseDataService = {
    * Persist or update a student's assignment/test submission in Supabase.
    */
   async upsertAssignmentSubmission(payload: {
+    institution_id?: string;
     assignment_id: string;
     student_id: string;
     student_name: string;
@@ -1330,6 +1324,31 @@ export const supabaseDataService = {
     graded_at?: string;
   }): Promise<any> {
     try {
+      const bodyPayload: Record<string, any> = {
+        assignment_id: payload.assignment_id,
+        student_id: payload.student_id,
+        student_name: payload.student_name,
+        student_code: payload.student_code,
+        roll_number: payload.roll_number || '',
+        class_grade: payload.class_grade || '',
+        section: payload.section || '',
+        status: payload.status,
+        submission_type: payload.submission_type,
+        written_answer: payload.written_answer || null,
+        attached_file_name: payload.attached_file_name || null,
+        attached_file_size: payload.attached_file_size || null,
+        attached_file_url: payload.attached_file_url || null,
+        selected_answers: payload.selected_answers || {},
+        obtained_marks: payload.obtained_marks ?? null,
+        max_marks: payload.max_marks,
+        feedback: payload.feedback || null,
+        graded_by: payload.graded_by || null,
+        graded_at: payload.graded_at || null,
+      };
+      if (payload.institution_id) {
+        bodyPayload.institution_id = payload.institution_id;
+      }
+
       const rows = await supabaseFetch<any[]>(
         'institutional_assignment_submissions?on_conflict=assignment_id,student_id',
         {
@@ -1337,37 +1356,22 @@ export const supabaseDataService = {
           headers: {
             Prefer: 'resolution=merge-duplicates,return=representation',
           },
-          body: {
-            assignment_id: payload.assignment_id,
-            student_id: payload.student_id,
-            student_name: payload.student_name,
-            student_code: payload.student_code,
-            roll_number: payload.roll_number || '',
-            class_grade: payload.class_grade || '',
-            section: payload.section || '',
-            status: payload.status,
-            submission_type: payload.submission_type,
-            written_answer: payload.written_answer || null,
-            attached_file_name: payload.attached_file_name || null,
-            attached_file_size: payload.attached_file_size || null,
-            attached_file_url: payload.attached_file_url || null,
-            selected_answers: payload.selected_answers || {},
-            obtained_marks: payload.obtained_marks ?? null,
-            max_marks: payload.max_marks,
-            feedback: payload.feedback || null,
-            graded_by: payload.graded_by || null,
-            graded_at: payload.graded_at || null,
-          },
+          body: bodyPayload,
         }
       );
 
       // Refresh aggregate counts on institutional_assignments
       const { totalSubmissions, evaluatedCount } = await this.getAssignmentSubmissionCounts(
-        payload.assignment_id
+        payload.assignment_id,
+        payload.institution_id
       );
       if (totalSubmissions > 0) {
+        const asgFilters = [`id=eq.${encodeURIComponent(payload.assignment_id)}`];
+        if (payload.institution_id) {
+          asgFilters.push(`institution_id=eq.${encodeURIComponent(payload.institution_id)}`);
+        }
         await supabaseFetch(
-          `institutional_assignments?id=eq.${encodeURIComponent(payload.assignment_id)}`,
+          `institutional_assignments?${asgFilters.join('&')}`,
           {
             method: 'PATCH',
             body: {
@@ -1546,7 +1550,7 @@ export const supabaseDataService = {
       ? `institution_id=eq.${encodeURIComponent(institutionId)}&`
       : '';
     return supabaseFetch<ExamRecord[]>(
-      `institutional_examinations?${filter}order=start_date.desc.nullslast,created_at.desc`
+      `institutional_examinations?${filter}order=start_date.desc.nullslast,created_at.desc&limit=50`
     );
   },
 
@@ -1676,7 +1680,7 @@ export const supabaseDataService = {
       filters.push(`subject=eq.${encodeURIComponent(params.subject)}`);
     }
     return supabaseFetch<ExamMarkRecord[]>(
-      `institutional_exam_marks?${filters.join('&')}&order=subject.asc,student_name.asc`
+      `institutional_exam_marks?${filters.join('&')}&select=id,institution_id,exam_id,student_id,student_code,student_name,class_grade,section,subject,paper_code,marks_obtained,max_marks,is_absent,grade,grade_point,remarks,status,published_at,entered_by,updated_at&order=subject.asc,student_name.asc&limit=500`
     );
   },
 
@@ -2117,80 +2121,6 @@ export const supabaseDataService = {
     }
   },
 
-  async getHomeroomMessages(params: {
-    institutionId: string;
-    homeroomTeacherId?: string;
-    studentId?: string;
-  }): Promise<HomeroomMessageRecord[]> {
-    if (!params.institutionId) return [];
-    const filters = [
-      `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
-      'order=created_at.asc',
-    ];
-    if (params.homeroomTeacherId) {
-      filters.push(`homeroom_teacher_id=eq.${encodeURIComponent(params.homeroomTeacherId)}`);
-    }
-    if (params.studentId) {
-      filters.push(`student_id=eq.${encodeURIComponent(params.studentId)}`);
-    }
-    const rows = await supabaseFetch<HomeroomMessageRecord[]>(
-      `homeroom_messages?${filters.join('&')}`
-    );
-    return Array.isArray(rows) ? rows : [];
-  },
-
-  async sendHomeroomMessage(payload: {
-    institution_id: string;
-    class_id?: string | null;
-    class_grade: string;
-    section: string;
-    student_id: string;
-    student_name: string;
-    student_code: string;
-    homeroom_teacher_id: string;
-    homeroom_teacher_name: string;
-    sender_role: 'STUDENT' | 'TEACHER';
-    sender_id: string;
-    body: string;
-  }): Promise<HomeroomMessageRecord> {
-    const rows = await supabaseFetch<HomeroomMessageRecord[]>(
-      'homeroom_messages',
-      {
-        method: 'POST',
-        headers: { Prefer: 'return=representation' },
-        body: {
-          ...payload,
-          body: payload.body.trim(),
-          is_read: false,
-        },
-      }
-    );
-    return Array.isArray(rows) && rows[0]
-      ? rows[0]
-      : {
-          id: `local-${Date.now()}`,
-          ...payload,
-          is_read: false,
-          created_at: new Date().toISOString(),
-        };
-  },
-
-  async markHomeroomThreadRead(params: {
-    institutionId: string;
-    studentId: string;
-    homeroomTeacherId: string;
-    readerRole: 'STUDENT' | 'TEACHER';
-  }): Promise<void> {
-    const targetSenderRole = params.readerRole === 'TEACHER' ? 'STUDENT' : 'TEACHER';
-    await supabaseFetch(
-      `homeroom_messages?institution_id=eq.${encodeURIComponent(params.institutionId)}&student_id=eq.${encodeURIComponent(params.studentId)}&homeroom_teacher_id=eq.${encodeURIComponent(params.homeroomTeacherId)}&sender_role=eq.${targetSenderRole}&is_read=eq.false`,
-      {
-        method: 'PATCH',
-        body: { is_read: true },
-      }
-    );
-  },
-
   /**
    * Fetch all data linked to a single Student UUID in one atomic PostgreSQL RPC call:
    * profile, institution, homeroom class, period slots, timetable, attendance, fees,
@@ -2385,6 +2315,16 @@ export const supabaseDataService = {
 
     const asgMap = new Map(teacherAssignments.map((a) => [a.id, a]));
     const idsFilter = teacherAssignments.map((a) => encodeURIComponent(a.id)).join(',');
+    const subFilters = [
+      'select=id,assignment_id,student_name,student_code,submitted_at,status,max_marks',
+      `assignment_id=in.(${idsFilter})`,
+      'status=eq.SUBMITTED',
+      'order=submitted_at.asc',
+      'limit=200',
+    ];
+    if (institutionId) {
+      subFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+    }
     const submissions = await supabaseFetch<
       Array<{
         id: string;
@@ -2395,9 +2335,7 @@ export const supabaseDataService = {
         status: string;
         max_marks?: number;
       }>
-    >(
-      `institutional_assignment_submissions?assignment_id=in.(${idsFilter})&status=eq.SUBMITTED&order=submitted_at.asc`
-    );
+    >(`institutional_assignment_submissions?${subFilters.join('&')}`);
 
     return submissions.map((s) => {
       const asg = asgMap.get(s.assignment_id);

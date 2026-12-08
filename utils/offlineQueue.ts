@@ -18,6 +18,27 @@ export type OfflineMutation =
       payload: Parameters<typeof supabaseDataService.createLessonLog>[0];
       createdAt: number;
       retryCount?: number;
+    }
+  | {
+      id: string;
+      type: 'UPSERT_EXAM_MARKS';
+      payload: Parameters<typeof supabaseDataService.upsertExamMarks>[0];
+      createdAt: number;
+      retryCount?: number;
+    }
+  | {
+      id: string;
+      type: 'APPLY_STUDENT_LEAVE';
+      payload: Parameters<typeof supabaseDataService.applyStudentLeave>[0];
+      createdAt: number;
+      retryCount?: number;
+    }
+  | {
+      id: string;
+      type: 'APPLY_TEACHER_LEAVE';
+      payload: Parameters<typeof supabaseDataService.applyTeacherLeave>[0];
+      createdAt: number;
+      retryCount?: number;
     };
 
 let queueLock: Promise<void> = Promise.resolve();
@@ -88,6 +109,18 @@ export async function enqueueOfflineMutation(
         type: 'CREATE_LESSON_LOG';
         payload: Parameters<typeof supabaseDataService.createLessonLog>[0];
       }
+    | {
+        type: 'UPSERT_EXAM_MARKS';
+        payload: Parameters<typeof supabaseDataService.upsertExamMarks>[0];
+      }
+    | {
+        type: 'APPLY_STUDENT_LEAVE';
+        payload: Parameters<typeof supabaseDataService.applyStudentLeave>[0];
+      }
+    | {
+        type: 'APPLY_TEACHER_LEAVE';
+        payload: Parameters<typeof supabaseDataService.applyTeacherLeave>[0];
+      }
 ): Promise<number> {
   return withQueueLock(async () => {
     const current = await readOfflineQueue();
@@ -133,6 +166,12 @@ export async function flushOfflineQueue(): Promise<{
             await supabaseDataService.saveHomeroomAttendance(item.payload);
           } else if (item.type === 'CREATE_LESSON_LOG') {
             await supabaseDataService.createLessonLog(item.payload);
+          } else if (item.type === 'UPSERT_EXAM_MARKS') {
+            await supabaseDataService.upsertExamMarks(item.payload);
+          } else if (item.type === 'APPLY_STUDENT_LEAVE') {
+            await supabaseDataService.applyStudentLeave(item.payload);
+          } else if (item.type === 'APPLY_TEACHER_LEAVE') {
+            await supabaseDataService.applyTeacherLeave(item.payload);
           }
           succeededIds.add(item.id);
         } catch (err) {

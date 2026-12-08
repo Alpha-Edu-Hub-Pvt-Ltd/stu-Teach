@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -41,6 +42,91 @@ import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
 
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+interface TimetableSlotRowProps {
+  slot: FacultyTimetableSlot & { classId?: string | null; subjectId?: string | null };
+  onSelect: (
+    slot: FacultyTimetableSlot & { classId?: string | null; subjectId?: string | null }
+  ) => void;
+}
+
+const TimetableSlotRow = React.memo(function TimetableSlotRow({
+  slot,
+  onSelect,
+}: TimetableSlotRowProps) {
+  const isMuted = Boolean(slot.isBreak || slot.isFreePeriod);
+  return (
+    <TouchableOpacity
+      style={[
+        styles.slotCard,
+        slot.isBreak && styles.slotBreakCard,
+        slot.isFreePeriod && styles.slotFreeCard,
+      ]}
+      activeOpacity={isMuted ? 1 : 0.75}
+      disabled={isMuted}
+      onPress={() => onSelect(slot)}
+    >
+      <View style={styles.slotTimeRow}>
+        <View
+          style={[
+            styles.timeTag,
+            slot.isBreak && styles.timeBreakTag,
+            slot.isFreePeriod && styles.timeFreeTag,
+          ]}
+        >
+          <Clock
+            size={13}
+            color={slot.isBreak ? '#B45309' : slot.isFreePeriod ? '#64748B' : '#059669'}
+            strokeWidth={2.2}
+          />
+          <Text
+            style={[
+              styles.timeTagText,
+              slot.isBreak && styles.timeBreakTagText,
+              slot.isFreePeriod && styles.timeFreeTagText,
+            ]}
+          >
+            {slot.timeRange ||
+              (slot.startTime && slot.endTime
+                ? `${slot.startTime} - ${slot.endTime}`
+                : `Period ${slot.periodNumber}`)}
+          </Text>
+        </View>
+        {!isMuted && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={styles.roomTag}>
+              <MapPin size={12} color="#64748B" />
+              <Text style={styles.roomTagText}>{slot.room || '—'}</Text>
+            </View>
+            <ChevronRight size={14} color="#94A3B8" />
+          </View>
+        )}
+      </View>
+
+      <View style={styles.slotBody}>
+        <View
+          style={[
+            styles.subjectIconBox,
+            slot.isBreak && styles.subjectBreakIconBox,
+            slot.isFreePeriod && styles.subjectFreeIconBox,
+          ]}
+        >
+          <BookOpen
+            size={20}
+            color={slot.isBreak ? '#B45309' : slot.isFreePeriod ? '#64748B' : '#059669'}
+            strokeWidth={2.2}
+          />
+        </View>
+        <View style={styles.subjectInfoCol}>
+          <Text style={[styles.subjectTitle, isMuted && styles.mutedSlotTitle]}>
+            {slot.subject}
+          </Text>
+          <Text style={styles.subjectClassMeta}>{slot.classTitle || '—'}</Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 export default function TeacherTimetableScreen() {
   const router = useRouter();
@@ -396,83 +482,17 @@ export default function TeacherTimetableScreen() {
             <Text style={styles.loadingText}>Loading schedule...</Text>
           </View>
         ) : facultySlots.length > 0 ? (
-          <View style={styles.slotsList}>
-            {facultySlots.map((slot, idx) => {
-              const isMuted = Boolean(slot.isBreak || slot.isFreePeriod);
-              return (
-                <TouchableOpacity
-                  key={slot.id || `${slot.subject}-${slot.periodNumber}-${idx}`}
-                  style={[
-                    styles.slotCard,
-                    slot.isBreak && styles.slotBreakCard,
-                    slot.isFreePeriod && styles.slotFreeCard,
-                  ]}
-                  activeOpacity={isMuted ? 1 : 0.75}
-                  disabled={isMuted}
-                  onPress={() => setSelectedSlot(slot)}
-                >
-                  <View style={styles.slotTimeRow}>
-                    <View
-                      style={[
-                        styles.timeTag,
-                        slot.isBreak && styles.timeBreakTag,
-                        slot.isFreePeriod && styles.timeFreeTag,
-                      ]}
-                    >
-                      <Clock
-                        size={13}
-                        color={slot.isBreak ? '#B45309' : slot.isFreePeriod ? '#64748B' : '#059669'}
-                        strokeWidth={2.2}
-                      />
-                      <Text
-                        style={[
-                          styles.timeTagText,
-                          slot.isBreak && styles.timeBreakTagText,
-                          slot.isFreePeriod && styles.timeFreeTagText,
-                        ]}
-                      >
-                        {slot.timeRange ||
-                          (slot.startTime && slot.endTime
-                            ? `${slot.startTime} - ${slot.endTime}`
-                            : `Period ${slot.periodNumber}`)}
-                      </Text>
-                    </View>
-                    {!isMuted && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View style={styles.roomTag}>
-                          <MapPin size={12} color="#64748B" />
-                          <Text style={styles.roomTagText}>{slot.room || '—'}</Text>
-                        </View>
-                        <ChevronRight size={14} color="#94A3B8" />
-                      </View>
-                    )}
-                  </View>
-
-                  <View style={styles.slotBody}>
-                    <View
-                      style={[
-                        styles.subjectIconBox,
-                        slot.isBreak && styles.subjectBreakIconBox,
-                        slot.isFreePeriod && styles.subjectFreeIconBox,
-                      ]}
-                    >
-                      <BookOpen
-                        size={20}
-                        color={slot.isBreak ? '#B45309' : slot.isFreePeriod ? '#64748B' : '#059669'}
-                        strokeWidth={2.2}
-                      />
-                    </View>
-                    <View style={styles.subjectInfoCol}>
-                      <Text style={[styles.subjectTitle, isMuted && styles.mutedSlotTitle]}>
-                        {slot.subject}
-                      </Text>
-                      <Text style={styles.subjectClassMeta}>{slot.classTitle || '—'}</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <FlatList
+            data={facultySlots}
+            scrollEnabled={false}
+            contentContainerStyle={styles.slotsList}
+            keyExtractor={(slot, idx) =>
+              slot.id || `${slot.subject}-${slot.periodNumber}-${idx}`
+            }
+            renderItem={({ item }) => (
+              <TimetableSlotRow slot={item} onSelect={setSelectedSlot} />
+            )}
+          />
         ) : (
           <View style={styles.emptyContainer}>
             <Calendar size={38} color="#94A3B8" />

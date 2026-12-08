@@ -123,6 +123,25 @@ function RootLayout() {
     });
   }, [isHydrated, token, triggerBiometricUnlock, user?.userId]);
 
+  const runOfflineFlush = useCallback(() => {
+    void flushOfflineQueue().then((res) => {
+      if (res.syncedCount > 0) {
+        showSuccessToast(
+          `Synced ${res.syncedCount} offline update${res.syncedCount === 1 ? '' : 's'}`
+        );
+        void queryClient.invalidateQueries({ queryKey: ['student-attendance'] });
+        void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+        void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+        void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+        void queryClient.invalidateQueries({ queryKey: ['class-exam-marks'] });
+        void queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] });
+        void queryClient.invalidateQueries({ queryKey: ['student-leaves'] });
+        void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
+        void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
+      }
+    });
+  }, []);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
@@ -136,16 +155,12 @@ function RootLayout() {
               void triggerBiometricUnlock();
             }
           });
-          void flushOfflineQueue().then((res) => {
-            if (res.syncedCount > 0) {
-              showSuccessToast(`Synced ${res.syncedCount} offline update${res.syncedCount === 1 ? '' : 's'}`);
-            }
-          });
+          runOfflineFlush();
         }
       }
     });
     return () => sub.remove();
-  }, [triggerBiometricUnlock]);
+  }, [runOfflineFlush, triggerBiometricUnlock]);
 
   useEffect(() => {
     void hydrateSession();
@@ -192,12 +207,8 @@ function RootLayout() {
       institutionId: user.tenantId ?? null,
       userRole: user.role,
     });
-    void flushOfflineQueue().then((res) => {
-      if (res.syncedCount > 0) {
-        showSuccessToast(`Synced ${res.syncedCount} offline update${res.syncedCount === 1 ? '' : 's'}`);
-      }
-    });
-  }, [isHydrated, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
+    runOfflineFlush();
+  }, [isHydrated, runOfflineFlush, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
 
   useEffect(() => {
     if (!isHydrated || !token) return;

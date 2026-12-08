@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BackHandler,
+  FlatList,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -91,6 +94,7 @@ export default function TeacherAssignedClassesScreen() {
 
   const [selectedClassIndex, setSelectedClassIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
   const [selectedStudent, setSelectedStudent] = useState<(typeof students)[0] | null>(null);
 
   const handleBack = useCallback(() => {
@@ -118,21 +122,23 @@ export default function TeacherAssignedClassesScreen() {
 
   const activeClass = classes[selectedClassIndex];
 
-  const q = (searchQuery || '').trim().toLowerCase();
-  const filteredStudents = students.filter((s) => {
-    const matchesClass = activeClass
-      ? (!activeClass.class_grade ||
-          (s.class_grade || '').toLowerCase() === activeClass.class_grade.toLowerCase()) &&
-        (!activeClass.section ||
-          (s.section || '').toUpperCase() === activeClass.section.toUpperCase())
-      : true;
-    if (!matchesClass) return false;
-    if (!q) return true;
-    const matchesSearch =
-      (s.full_name || '').toLowerCase().includes(q) ||
-      (s.student_code || '').toLowerCase().includes(q);
-    return matchesSearch;
-  });
+  const filteredStudents = useMemo(() => {
+    const q = (debouncedSearchQuery || '').trim().toLowerCase();
+    return students.filter((s) => {
+      const matchesClass = activeClass
+        ? (!activeClass.class_grade ||
+            (s.class_grade || '').toLowerCase() === activeClass.class_grade.toLowerCase()) &&
+          (!activeClass.section ||
+            (s.section || '').toUpperCase() === activeClass.section.toUpperCase())
+        : true;
+      if (!matchesClass) return false;
+      if (!q) return true;
+      return (
+        (s.full_name || '').toLowerCase().includes(q) ||
+        (s.student_code || '').toLowerCase().includes(q)
+      );
+    });
+  }, [activeClass, debouncedSearchQuery, students]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -320,10 +326,17 @@ export default function TeacherAssignedClassesScreen() {
             </View>
 
             {filteredStudents.length > 0 ? (
-              <View style={styles.studentList}>
-                {filteredStudents.map((student) => (
+              <FlatList
+                data={filteredStudents}
+                keyExtractor={(item) => item.id}
+                scrollEnabled={false}
+                initialNumToRender={12}
+                maxToRenderPerBatch={10}
+                windowSize={5}
+                removeClippedSubviews={Platform.OS === 'android'}
+                contentContainerStyle={styles.studentList}
+                renderItem={({ item: student }) => (
                   <AnimatedPressable
-                    key={student.id}
                     onPress={() => {
                       void haptics.selection();
                       setSelectedStudent(student);
@@ -355,8 +368,8 @@ export default function TeacherAssignedClassesScreen() {
                       <ChevronRight size={16} color="#94A3B8" />
                     </View>
                   </AnimatedPressable>
-                ))}
-              </View>
+                )}
+              />
             ) : (
               <View style={styles.emptyBox}>
                 <UserCheck size={32} color="#94A3B8" />
@@ -381,8 +394,9 @@ export default function TeacherAssignedClassesScreen() {
       </ScrollView>
 
       {/* STUDENT PROFILE & ACADEMIC DOSSIER MODAL */}
+      {Boolean(selectedStudent) && (
       <Modal
-        visible={Boolean(selectedStudent)}
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedStudent(null)}
@@ -551,6 +565,7 @@ export default function TeacherAssignedClassesScreen() {
           </View>
         </View>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }

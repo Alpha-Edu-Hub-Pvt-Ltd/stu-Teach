@@ -29,6 +29,10 @@ import {
   resolveExamGradingScale,
   supabaseDataService,
 } from '../../services/supabase';
+import {
+  enqueueOfflineMutation,
+  isLikelyNetworkError,
+} from '../../utils/offlineQueue';
 import { TeacherDashboardResponse } from '../../types/api';
 
 interface HomeroomMarksEntryProps {
@@ -462,9 +466,22 @@ export function HomeroomMarksEntry({
   }, [subjects, existingMarks, students.length]);
 
   const upsertMutation = useMutation({
-    mutationFn: (payload: { status: 'draft' | 'published'; entries: ExamMarkRecord[] }) =>
-      supabaseDataService.upsertExamMarks(payload.entries),
-    onSuccess: (_data, variables) => {
+    mutationFn: async (payload: { status: 'draft' | 'published'; entries: ExamMarkRecord[] }) => {
+      try {
+        await supabaseDataService.upsertExamMarks(payload.entries);
+        return { queuedOffline: false };
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineMutation({
+            type: 'UPSERT_EXAM_MARKS',
+            payload: payload.entries,
+          });
+          return { queuedOffline: true };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (res, variables) => {
       const savedSubjectPrefix = selectedSubject
         ? `${activeExamId}::${selectedSubject.subject.toLowerCase()}::`
         : '';
@@ -478,6 +495,14 @@ export function HomeroomMarksEntry({
           }
           return next;
         });
+      }
+      if (res?.queuedOffline) {
+        Alert.alert(
+          'Marks Saved Offline',
+          `${variables.entries.length} mark record(s) for ${selectedSubject?.subject} queued offline and will sync automatically when connectivity returns.`
+        );
+        onSavedSuccess?.();
+        return;
       }
       queryClient.invalidateQueries({ queryKey: ['class-exam-marks'] });
       queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] });

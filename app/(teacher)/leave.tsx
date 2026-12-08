@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -41,6 +42,11 @@ import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { showSuccessToast } from '@/store/toastStore';
 import { haptics } from '@/utils/haptics';
+import {
+  enqueueOfflineMutation,
+  isLikelyNetworkError,
+} from '@/utils/offlineQueue';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 export default function TeacherLeaveScreen() {
   const router = useRouter();
@@ -50,6 +56,7 @@ export default function TeacherLeaveScreen() {
   const [leaveTab, setLeaveTab] = useState<'MY_LEAVE' | 'STUDENT_LEAVES'>('MY_LEAVE');
   const [studentSubTab, setStudentSubTab] = useState<'PENDING' | 'HISTORY'>('PENDING');
   const [studentSearch, setStudentSearch] = useState('');
+  const debouncedStudentSearch = useDebouncedValue(studentSearch, 250);
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [applyStep, setApplyStep] = useState<1 | 2>(1);
   const [selectedApplication, setSelectedApplication] = useState<any>(null);
@@ -92,7 +99,10 @@ export default function TeacherLeaveScreen() {
   });
 
   const leaveData = leaveQuery.data;
-  const leaveBalance = leaveData?.leave_balance ?? dashboardQuery.data?.teacher?.leave_balance;
+  const leaveBalance =
+    leaveData?.leave_balance ??
+    facultyBundleQuery.data?.teacher?.leave_balance ??
+    dashboardQuery.data?.teacher?.leave_balance;
   const resolvedInstitutionId =
     facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId || '';
   const teacherFullName =
@@ -161,7 +171,7 @@ export default function TeacherLeaveScreen() {
 
   const visibleStudentLeaves = useMemo(() => {
     const base = studentSubTab === 'PENDING' ? pendingStudentLeaves : historyStudentLeaves;
-    const q = studentSearch.trim().toLowerCase();
+    const q = debouncedStudentSearch.trim().toLowerCase();
     if (!q) return base;
     return base.filter(
       (sl) =>
@@ -170,7 +180,7 @@ export default function TeacherLeaveScreen() {
         sl.reason?.toLowerCase().includes(q) ||
         sl.leave_type?.toLowerCase().includes(q)
     );
-  }, [historyStudentLeaves, pendingStudentLeaves, studentSearch, studentSubTab]);
+  }, [debouncedStudentSearch, historyStudentLeaves, pendingStudentLeaves, studentSubTab]);
 
   const teacherApplications = useMemo(() => {
     const sbRows =
@@ -208,7 +218,7 @@ export default function TeacherLeaveScreen() {
       reason: string;
     }) => {
       if (resolvedInstitutionId) {
-        return supabaseDataService.applyTeacherLeave({
+        const sbPayload = {
           institution_id: resolvedInstitutionId,
           applicant_id: user?.userId,
           applicant_code: teacherCode,
@@ -218,22 +228,42 @@ export default function TeacherLeaveScreen() {
           end_date: payload.end_date,
           days_count: payload.days_count,
           reason: payload.reason,
-        });
+        };
+        try {
+          await supabaseDataService.applyTeacherLeave(sbPayload);
+          return { queuedOffline: false };
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            await enqueueOfflineMutation({
+              type: 'APPLY_TEACHER_LEAVE',
+              payload: sbPayload,
+            });
+            return { queuedOffline: true };
+          }
+          throw err;
+        }
       }
-      return teacherService.applyLeave(payload);
+      await teacherService.applyLeave(payload);
+      return { queuedOffline: false };
     },
-    onSuccess: () => {
-      showSuccessToast('Leave application submitted to administration');
+    onSuccess: (res) => {
+      showSuccessToast(
+        res?.queuedOffline
+          ? 'Leave application saved offline — will sync when online'
+          : 'Leave application submitted to administration'
+      );
       setIsApplyModalOpen(false);
       setApplyStep(1);
       setReason('');
       setStartDate('');
       setEndDate('');
       setDutyHandover('');
-      void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
-      void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
-      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
-      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+      if (!res?.queuedOffline) {
+        void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
+        void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
+        void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+        void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+      }
     },
     onError: (err: unknown) => {
       Alert.alert(
@@ -524,14 +554,21 @@ export default function TeacherLeaveScreen() {
             {leaveQuery.isLoading && sbTeacherLeavesQuery.isLoading ? (
               <SkeletonList count={3} />
             ) : teacherApplications.length > 0 ? (
-              <View style={styles.appsList}>
-                {teacherApplications.map((app, idx) => {
+              <FlatList
+                data={teacherApplications}
+                keyExtractor={(app, idx) => app.id || `leave-${idx}`}
+                scrollEnabled={false}
+                initialNumToRender={10}
+                maxToRenderPerBatch={10}
+                windowSize={5}
+                removeClippedSubviews={Platform.OS === 'android'}
+                contentContainerStyle={styles.appsList}
+                renderItem={({ item: app }) => {
                   const normalizedStatus = String(app.status || 'PENDING').toUpperCase();
                   const isApproved = normalizedStatus === 'APPROVED';
                   const isRejected = normalizedStatus === 'REJECTED';
                   return (
                     <TouchableOpacity
-                      key={app.id || idx}
                       style={styles.appCard}
                       activeOpacity={0.75}
                       onPress={() => setSelectedApplication(app)}
@@ -580,8 +617,8 @@ export default function TeacherLeaveScreen() {
                       )}
                     </TouchableOpacity>
                   );
-                })}
-              </View>
+                }}
+              />
             ) : (
               <View style={styles.emptyCardBox}>
                 <CalendarX2 size={32} color="#94A3B8" />
@@ -676,13 +713,21 @@ export default function TeacherLeaveScreen() {
                 {homeroomAllLeavesQuery.isLoading && facultyBundleQuery.isLoading ? (
                   <SkeletonList count={3} />
                 ) : visibleStudentLeaves.length > 0 ? (
-                  <View style={styles.appsList}>
-                    {visibleStudentLeaves.map((sl) => {
+                  <FlatList
+                    data={visibleStudentLeaves}
+                    keyExtractor={(sl) => sl.id}
+                    scrollEnabled={false}
+                    initialNumToRender={10}
+                    maxToRenderPerBatch={10}
+                    windowSize={5}
+                    removeClippedSubviews={Platform.OS === 'android'}
+                    contentContainerStyle={styles.appsList}
+                    renderItem={({ item: sl }) => {
                       const normalized = String(sl.status || 'PENDING').toUpperCase();
                       const isPending = normalized === 'PENDING';
                       const isApproved = normalized === 'APPROVED';
                       return (
-                        <View key={sl.id} style={styles.approvalCard}>
+                        <View style={styles.approvalCard}>
                           <View style={styles.approvalHeaderRow}>
                             <View style={{ flex: 1 }}>
                               <Text style={styles.approvalStudentName}>
@@ -766,8 +811,8 @@ export default function TeacherLeaveScreen() {
                           )}
                         </View>
                       );
-                    })}
-                  </View>
+                    }}
+                  />
                 ) : (
                   <View style={styles.emptyCardBox}>
                     <CheckCircle2 size={32} color="#059669" />

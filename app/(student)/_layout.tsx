@@ -34,7 +34,6 @@ export default function StudentLayout() {
       <Stack.Screen name="notices" />
       <Stack.Screen name="fees" />
       <Stack.Screen name="leave" />
-      <Stack.Screen name="homeroom-dm" />
     </Stack>
   );
 }

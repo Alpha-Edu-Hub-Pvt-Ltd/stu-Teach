@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  FlatList,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -120,7 +121,8 @@ export default function TeacherMaterialsScreen() {
     queryKey: ['teacher-sb-materials', user?.userId, resolvedInstitutionId],
     queryFn: () =>
       supabaseDataService.getStudyMaterialsByTeacher(user!.userId, resolvedInstitutionId),
-    enabled: Boolean(user?.userId),
+    enabled: Boolean(user?.userId && (resolvedInstitutionId || !facultyBundleQuery.isLoading)),
+    staleTime: 1000 * 60 * 10,
   });
 
   const materialsQuery = useQuery({
@@ -453,10 +455,17 @@ export default function TeacherMaterialsScreen() {
             <Text style={styles.loadingText}>Fetching study materials...</Text>
           </View>
         ) : materials.length > 0 ? (
-          <View style={styles.materialsList}>
-            {materials.map((mat, idx) => (
+          <FlatList
+            data={materials}
+            keyExtractor={(item, idx) => item.id || `mat-${idx}`}
+            scrollEnabled={false}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+            contentContainerStyle={styles.materialsList}
+            renderItem={({ item: mat }) => (
               <TouchableOpacity
-                key={mat.id || `mat-${idx}`}
                 style={styles.materialCard}
                 activeOpacity={0.75}
                 onPress={() => setSelectedMaterial(mat)}
@@ -506,8 +515,8 @@ export default function TeacherMaterialsScreen() {
                   </View>
                 </View>
               </TouchableOpacity>
-            ))}
-          </View>
+            )}
+          />
         ) : (
           <View style={styles.emptyContainer}>
             <UploadCloud size={38} color="#94A3B8" />
