@@ -27,7 +27,9 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   FileCheck2,
   FileText,
@@ -1362,7 +1364,10 @@ export default function StudentAcademicScreen() {
       {activeTab === 'MATERIALS' && (
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            hasScheduleError && styles.centeredScrollContent,
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -1373,7 +1378,16 @@ export default function StudentAcademicScreen() {
             />
           }
         >
-          {!hasActiveClass && !studentBundleQuery.isLoading ? (
+          {studentBundleQuery.isLoading ? (
+            <SkeletonList count={3} />
+          ) : hasScheduleError ? (
+            <View style={styles.centeredErrorContainer}>
+              <QueryErrorBanner
+                onRetry={() => void studentBundleQuery.refetch()}
+                isRetrying={studentBundleQuery.isRefetching}
+              />
+            </View>
+          ) : !hasActiveClass ? (
             <View style={styles.emptyContainer}>
               <FolderOpen size={36} color="#94A3B8" />
               <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
@@ -1381,8 +1395,6 @@ export default function StudentAcademicScreen() {
                 Your institution administrator will assign your class to unlock class study materials.
               </Text>
             </View>
-          ) : studentBundleQuery.isLoading ? (
-            <SkeletonList count={3} />
           ) : subjectMaterialGroups.length > 0 ? (
             <View style={styles.tasksList}>
               {subjectMaterialGroups.map((group) => {
@@ -1423,21 +1435,28 @@ export default function StudentAcademicScreen() {
                           {group.materials.length === 1 ? "material" : "materials"}
                         </Text>
                       </View>
-                      <View
-                        style={[
-                          styles.subjectMaterialCountBadge,
-                          group.materials.length === 0 && styles.subjectMaterialCountEmpty,
-                        ]}
-                      >
-                        <Text
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View
                           style={[
-                            styles.subjectMaterialCountText,
-                            group.materials.length === 0 &&
-                              styles.subjectMaterialCountTextEmpty,
+                            styles.subjectMaterialCountBadge,
+                            group.materials.length === 0 && styles.subjectMaterialCountEmpty,
                           ]}
                         >
-                          {group.materials.length}
-                        </Text>
+                          <Text
+                            style={[
+                              styles.subjectMaterialCountText,
+                              group.materials.length === 0 &&
+                                styles.subjectMaterialCountTextEmpty,
+                            ]}
+                          >
+                            {group.materials.length}
+                          </Text>
+                        </View>
+                        {isCollapsed ? (
+                          <ChevronDown size={16} color="#64748B" />
+                        ) : (
+                          <ChevronUp size={16} color="#64748B" />
+                        )}
                       </View>
                     </Pressable>
 
@@ -1453,8 +1472,8 @@ export default function StudentAcademicScreen() {
                         ) : (
                           group.materials.map((item: any) => (
                             <View key={item.id} style={styles.materialCard}>
-                              <View style={styles.materialTopRow}>
-                                <Text style={styles.taskTitle} numberOfLines={2}>
+                              <View style={[styles.materialTopRow, { gap: 8 }]}>
+                                <Text style={[styles.taskTitle, { flex: 1 }]} numberOfLines={2}>
                                   {item.title}
                                 </Text>
                                 {Boolean(item.file_type) && (

@@ -664,31 +664,39 @@ export default function TeacherMaterialsScreen() {
                 <Text style={styles.inputLabel}>Target Class Allocation</Text>
                 {classes.length > 0 && (
                   <View style={styles.classPillRow}>
-                    {classes.map((cls, idx) => (
-                      <TouchableOpacity
-                        key={`${cls.name}-${idx}`}
-                        onPress={() => {
-                          setMaterialClass(cls.class_grade || cls.name);
-                          setMaterialSection(
-                            cls.section || parseClassGradeSection(cls.name).section
-                          );
-                          if (!materialSubject) setMaterialSubject(cls.subject);
-                        }}
-                        style={[
-                          styles.classPill,
-                          materialClass === cls.name && styles.classPillActive,
-                        ]}
-                      >
-                        <Text
+                    {classes.map((cls, idx) => {
+                      const clsGrade = cls.class_grade || cls.name;
+                      const clsSection =
+                        cls.section || parseClassGradeSection(cls.name).section;
+                      const isClassActive =
+                        materialClass === clsGrade &&
+                        (!clsSection || materialSection === clsSection);
+                      return (
+                        <TouchableOpacity
+                          key={`${cls.name}-${idx}`}
+                          onPress={() => {
+                            setMaterialClass(clsGrade);
+                            setMaterialSection(clsSection);
+                            if (!materialSubject.trim() && cls.subject) {
+                              setMaterialSubject(cls.subject);
+                            }
+                          }}
                           style={[
-                            styles.classPillText,
-                            materialClass === cls.name && styles.classPillTextActive,
+                            styles.classPill,
+                            isClassActive && styles.classPillActive,
                           ]}
                         >
-                          {cls.name}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                          <Text
+                            style={[
+                              styles.classPillText,
+                              isClassActive && styles.classPillTextActive,
+                            ]}
+                          >
+                            {cls.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 )}
 
