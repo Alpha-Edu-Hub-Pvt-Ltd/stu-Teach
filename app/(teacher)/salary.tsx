@@ -49,6 +49,7 @@ export default function TeacherSalaryScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [selectedSlip, setSelectedSlip] = useState<any>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
@@ -478,7 +479,10 @@ export default function TeacherSalaryScreen() {
 
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => {
+              disabled={isExporting}
+              onPress={async () => {
+                if (isExporting) return;
+                setIsExporting(true);
                 const cycle = selectedSlip?.cycle || 'Billing Cycle';
                 const teacherLabel =
                   facultyBundleQuery.data?.teacher?.full_name ||
@@ -488,27 +492,33 @@ export default function TeacherSalaryScreen() {
                 const instName =
                   facultyBundleQuery.data?.institution?.app_display_name?.trim() ||
                   'Alpha Edu Hub';
-                void exportSalarySlipPdf({
-                  institutionName: instName,
-                  cycle,
-                  teacherName: teacherLabel,
-                  grossSalary: Number(selectedSlip?.grossSalary ?? 0),
-                  basicPay: Number(selectedSlip?.basicPay ?? 0),
-                  hra: Number(selectedSlip?.hra ?? 0),
-                  specialAllowance: Number(selectedSlip?.specialAllowance ?? 0),
-                  pfDeduction: Number(selectedSlip?.pfDeduction ?? 0),
-                  taxDeduction: Number(selectedSlip?.taxDeduction ?? 0),
-                  netSalary: Number(selectedSlip?.netSalary ?? 0),
-                  paymentStatus: selectedSlip?.paymentStatus || 'Disbursed',
-                  transactionRef: selectedSlip?.transactionRef || undefined,
-                }).catch(() =>
-                  Alert.alert('Export Error', 'Unable to generate or share salary slip PDF.')
-                );
+                try {
+                  await exportSalarySlipPdf({
+                    institutionName: instName,
+                    cycle,
+                    teacherName: teacherLabel,
+                    grossSalary: Number(selectedSlip?.grossSalary ?? 0),
+                    basicPay: Number(selectedSlip?.basicPay ?? 0),
+                    hra: Number(selectedSlip?.hra ?? 0),
+                    specialAllowance: Number(selectedSlip?.specialAllowance ?? 0),
+                    pfDeduction: Number(selectedSlip?.pfDeduction ?? 0),
+                    taxDeduction: Number(selectedSlip?.taxDeduction ?? 0),
+                    netSalary: Number(selectedSlip?.netSalary ?? 0),
+                    paymentStatus: selectedSlip?.paymentStatus || 'Disbursed',
+                    transactionRef: selectedSlip?.transactionRef || undefined,
+                  });
+                } catch {
+                  Alert.alert('Export Error', 'Unable to generate or share salary slip PDF.');
+                } finally {
+                  setIsExporting(false);
+                }
               }}
-              style={styles.invoiceDownloadBtn}
+              style={[styles.invoiceDownloadBtn, isExporting && { opacity: 0.7 }]}
             >
               <Download size={16} color="#FFFFFF" strokeWidth={2.5} />
-              <Text style={styles.invoiceDownloadBtnText}>Share / Export Statement</Text>
+              <Text style={styles.invoiceDownloadBtnText}>
+                {isExporting ? 'Generating PDF...' : 'Share / Export Statement'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>

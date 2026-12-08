@@ -4,7 +4,6 @@ import {
   Alert,
   Animated,
   Easing,
-  LayoutAnimation,
   Linking,
   Platform,
   Pressable,
@@ -13,7 +12,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  UIManager,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -54,13 +52,6 @@ import {
   setBiometricLockEnabled,
 } from '@/utils/biometricLock';
 import { haptics } from '@/utils/haptics';
-
-if (
-  Platform.OS === 'android' &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 const BARCODE_BARS = [
   3, 1, 2, 4, 1, 3, 1, 2, 4, 2, 1, 3, 1, 4, 2, 1, 3, 2, 1, 4, 1, 2, 3, 1, 2,
@@ -192,7 +183,6 @@ export default function StudentProfileScreen() {
 
   const togglePill = (key: string) => {
     void haptics.selection();
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedPill((prev) => (prev === key ? null : key));
   };
 

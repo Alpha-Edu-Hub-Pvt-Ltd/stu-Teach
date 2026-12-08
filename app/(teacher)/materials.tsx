@@ -529,7 +529,8 @@ export default function TeacherMaterialsScreen() {
       </ScrollView>
 
       {/* 2-Step Upload Material Modal */}
-      <Modal visible={isUploadModalOpen} transparent animationType="slide">
+      {isUploadModalOpen && (
+      <Modal visible transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
@@ -764,10 +765,12 @@ export default function TeacherMaterialsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
 
       {/* Material Document Viewer & Metadata Dossier Modal */}
+      {Boolean(selectedMaterial) && (
       <Modal
-        visible={Boolean(selectedMaterial)}
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedMaterial(null)}
@@ -876,6 +879,7 @@ export default function TeacherMaterialsScreen() {
           </View>
         </View>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }

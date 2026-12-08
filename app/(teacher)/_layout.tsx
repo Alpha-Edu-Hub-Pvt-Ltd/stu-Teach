@@ -25,6 +25,8 @@ export default function TeacherLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
+        animationDuration: 200,
+        contentStyle: { backgroundColor: '#F8FAFC' },
       }}
     >
       <Stack.Screen name="(tabs)" />

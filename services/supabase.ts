@@ -830,52 +830,80 @@ export const supabaseDataService = {
       studentFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
 
-    const students = await supabaseFetch<
-      {
-        id: string;
-        institution_id?: string;
-        student_code: string;
-        full_name: string;
-        student_email?: string;
-        parent_phone?: string;
-        emergency_contact?: string;
-        class_grade: string;
-        section?: string;
-        fee_status: 'paid' | 'due' | 'partial';
-        fee_amount_paid: number;
-        fee_amount_due: number;
-      }[]
-    >(`institutional_students?${studentFilters.join('&')}&limit=1`);
+    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due&limit=1`;
+
+    let students: {
+      id: string;
+      institution_id?: string;
+      student_code: string;
+      full_name: string;
+      student_email?: string;
+      parent_phone?: string;
+      emergency_contact?: string;
+      class_grade: string;
+      section?: string;
+      fee_status: 'paid' | 'due' | 'partial';
+      fee_amount_paid: number;
+      fee_amount_due: number;
+    }[];
+    let structures: FeeStructureRecord[];
+    let receipts: FeeReceiptRecord[];
+
+    if (institutionId) {
+      // Institution ID is known upfront — run student, fee structure, and receipts in parallel
+      const structureFilters = [
+        'order=total_annual_fee.desc',
+        'limit=10',
+        `institution_id=eq.${encodeURIComponent(institutionId)}`,
+      ];
+      const receiptFilters: string[] = [
+        'order=payment_date.desc',
+        `institution_id=eq.${encodeURIComponent(institutionId)}`,
+        studentId
+          ? `student_id=eq.${encodeURIComponent(studentId)}`
+          : `student_code=eq.${encodeURIComponent(studentCode)}`,
+      ];
+      [students, structures, receipts] = await Promise.all([
+        supabaseFetch<typeof students>(studentUrl),
+        supabaseFetch<FeeStructureRecord[]>(
+          `institutional_fee_structures?${structureFilters.join('&')}`
+        ),
+        supabaseFetch<FeeReceiptRecord[]>(
+          `institutional_fee_receipts?${receiptFilters.join('&')}`
+        ),
+      ]);
+    } else {
+      students = await supabaseFetch<typeof students>(studentUrl);
+      const effInstId = students[0]?.institution_id;
+      const structureFilters = ['order=total_annual_fee.desc', 'limit=10'];
+      if (effInstId) {
+        structureFilters.push(`institution_id=eq.${encodeURIComponent(effInstId)}`);
+      }
+      const receiptFilters: string[] = ['order=payment_date.desc'];
+      if (effInstId) {
+        receiptFilters.push(`institution_id=eq.${encodeURIComponent(effInstId)}`);
+      }
+      if (students[0]?.id) {
+        receiptFilters.push(`student_id=eq.${encodeURIComponent(students[0].id)}`);
+      } else {
+        receiptFilters.push(`student_code=eq.${encodeURIComponent(studentCode)}`);
+      }
+      [structures, receipts] = await Promise.all([
+        supabaseFetch<FeeStructureRecord[]>(
+          `institutional_fee_structures?${structureFilters.join('&')}`
+        ),
+        supabaseFetch<FeeReceiptRecord[]>(
+          `institutional_fee_receipts?${receiptFilters.join('&')}`
+        ),
+      ]);
+    }
 
     const student = students[0];
     const grade = student?.class_grade || classGrade;
     const effectiveInstitutionId = institutionId || student?.institution_id;
-
-    // 2. Fetch fee structure strictly for the student's institution
-    const structureFilters = ['order=total_annual_fee.desc', 'limit=10'];
-    if (effectiveInstitutionId) {
-      structureFilters.push(`institution_id=eq.${encodeURIComponent(effectiveInstitutionId)}`);
-    }
-    const structures = await supabaseFetch<FeeStructureRecord[]>(
-      `institutional_fee_structures?${structureFilters.join('&')}`
-    );
     const structure =
       structures.find((s) => grade && s.class_grade.toLowerCase() === grade.toLowerCase()) ||
       null;
-
-    // 3. Fetch past paid receipts scoped to institution & student
-    const receiptFilters: string[] = ['order=payment_date.desc'];
-    if (effectiveInstitutionId) {
-      receiptFilters.push(`institution_id=eq.${encodeURIComponent(effectiveInstitutionId)}`);
-    }
-    if (student?.id) {
-      receiptFilters.push(`student_id=eq.${encodeURIComponent(student.id)}`);
-    } else {
-      receiptFilters.push(`student_code=eq.${encodeURIComponent(studentCode)}`);
-    }
-    const receipts = await supabaseFetch<FeeReceiptRecord[]>(
-      `institutional_fee_receipts?${receiptFilters.join('&')}`
-    );
 
     const amountPaid =
       student?.fee_amount_paid !== undefined
@@ -1108,7 +1136,11 @@ export const supabaseDataService = {
    * Fetch active institutional assignments scoped by institution & class target.
    */
   async getAssignments(classTarget?: string, institutionId?: string): Promise<any[]> {
-    const filters: string[] = ['select=*', 'order=created_at.desc'];
+    const filters: string[] = [
+      'select=id,institution_id,teacher_id,title,description,class_target,class_grade,section,subject,subject_id,assignment_type,due_date,max_marks,time_limit_minutes,total_students,total_submissions,evaluated_count,status,teacher_name,questions,created_at,updated_at',
+      'order=created_at.desc',
+      'limit=100',
+    ];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
@@ -1204,6 +1236,24 @@ export const supabaseDataService = {
     }
   },
 
+  async getAssignmentSubmissionCounts(
+    assignmentId: string,
+    institutionId?: string
+  ): Promise<{ totalSubmissions: number; evaluatedCount: number }> {
+    const filters = [
+      'select=status',
+      `assignment_id=eq.${encodeURIComponent(assignmentId)}`,
+    ];
+    if (institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+    }
+    const rows = await supabaseFetch<Array<{ status: string }>>(
+      `institutional_assignment_submissions?${filters.join('&')}`
+    );
+    const evaluatedCount = rows.filter((s) => s.status === 'EVALUATED').length;
+    return { totalSubmissions: rows.length, evaluatedCount };
+  },
+
   /**
    * Finalizes evaluated count and marks assignment gradebook status as GRADED in Supabase.
    */
@@ -1211,8 +1261,10 @@ export const supabaseDataService = {
     assignmentId: string,
     institutionId?: string
   ): Promise<{ evaluatedCount: number }> {
-    const submissions = await this.getAssignmentSubmissions(assignmentId, institutionId);
-    const evaluatedCount = submissions.filter((s) => s.status === 'EVALUATED').length;
+    const { totalSubmissions, evaluatedCount } = await this.getAssignmentSubmissionCounts(
+      assignmentId,
+      institutionId
+    );
     const filters = [`id=eq.${encodeURIComponent(assignmentId)}`];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
@@ -1223,7 +1275,7 @@ export const supabaseDataService = {
         method: 'PATCH',
         body: {
           evaluated_count: evaluatedCount,
-          total_submissions: submissions.length,
+          total_submissions: totalSubmissions,
           status: evaluatedCount > 0 ? 'GRADED' : 'ACTIVE',
           updated_at: new Date().toISOString(),
         },
@@ -1239,7 +1291,11 @@ export const supabaseDataService = {
     assignmentId?: string,
     institutionId?: string
   ): Promise<any[]> {
-    const filters = ['select=*', 'order=submitted_at.desc'];
+    const filters = [
+      'select=id,assignment_id,institution_id,student_id,student_name,student_code,roll_number,class_grade,section,submitted_at,status,submission_type,written_answer,attached_file_name,attached_file_size,attached_file_url,selected_answers,obtained_marks,max_marks,feedback,graded_by,graded_at',
+      'order=submitted_at.desc',
+      'limit=200',
+    ];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
@@ -1306,16 +1362,17 @@ export const supabaseDataService = {
       );
 
       // Refresh aggregate counts on institutional_assignments
-      const allForAsg = await this.getAssignmentSubmissions(payload.assignment_id);
-      if (allForAsg.length > 0) {
-        const evalCount = allForAsg.filter((s) => s.status === 'EVALUATED').length;
+      const { totalSubmissions, evaluatedCount } = await this.getAssignmentSubmissionCounts(
+        payload.assignment_id
+      );
+      if (totalSubmissions > 0) {
         await supabaseFetch(
           `institutional_assignments?id=eq.${encodeURIComponent(payload.assignment_id)}`,
           {
             method: 'PATCH',
             body: {
-              total_submissions: allForAsg.length,
-              evaluated_count: evalCount,
+              total_submissions: totalSubmissions,
+              evaluated_count: evaluatedCount,
             },
           }
         ).catch(() => {});
@@ -1358,11 +1415,10 @@ export const supabaseDataService = {
         }
       );
       if (payload.assignmentId) {
-        const allForAsg = await this.getAssignmentSubmissions(
+        const { totalSubmissions, evaluatedCount } = await this.getAssignmentSubmissionCounts(
           payload.assignmentId,
           payload.institutionId
         );
-        const evalCount = allForAsg.filter((s) => s.status === 'EVALUATED').length;
         const asgFilters = [`id=eq.${encodeURIComponent(payload.assignmentId)}`];
         if (payload.institutionId) {
           asgFilters.push(`institution_id=eq.${encodeURIComponent(payload.institutionId)}`);
@@ -1372,8 +1428,8 @@ export const supabaseDataService = {
           {
             method: 'PATCH',
             body: {
-              total_submissions: allForAsg.length,
-              evaluated_count: evalCount,
+              total_submissions: totalSubmissions,
+              evaluated_count: evaluatedCount,
             },
           }
         ).catch(() => {});
@@ -1513,53 +1569,57 @@ export const supabaseDataService = {
       }
     };
 
-    // 1. Exam papers explicitly scheduled for (institution, exam, class_grade, section)
-    if (params.examId) {
-      const papers = await supabaseFetch<ExamPaperRecord[]>(
-        `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(params.examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast,subject.asc`
-      );
-      for (const p of papers ?? []) {
-        addSubject({
-          subject: p.subject,
-          paperCode: p.paper_code ?? null,
-          maxMarks: Number(p.max_marks) || 100,
-          passingMarks: Number(p.passing_marks) || 33,
-          examDate: p.exam_date,
-          source: 'paper',
-        });
-      }
-
-      // 2. Also include exam-level configured subjects matching target grade (or all if unspecified)
-      const exams = await supabaseFetch<ExamRecord[]>(
-        `institutional_examinations?id=eq.${encodeURIComponent(params.examId)}&institution_id=eq.${encodeURIComponent(params.institutionId)}&limit=1`
-      );
-      const exam = exams?.[0];
-      if (exam?.subjects?.length) {
-        const targets = exam.target_grades ?? [];
-        const matchesGrade =
-          targets.length === 0 ||
-          targets.some((g) => g.toLowerCase() === params.classGrade.toLowerCase());
-        if (matchesGrade) {
-          for (const s of exam.subjects) {
-            if (!s?.name) continue;
-            addSubject({
-              subject: s.name,
-              paperCode: s.code ?? null,
-              maxMarks: Number(s.max_marks) || 100,
-              passingMarks: Number(s.passing_marks) || 33,
-              source: 'exam',
-            });
-          }
-        }
-      }
-    }
-
-    // 3. Timetable subjects taught in this exact homeroom class & section
-    const timetableRows = await supabaseFetch<
+    const timetablePromise = supabaseFetch<
       Array<{ subject?: string | null; is_break?: boolean }>
     >(
       `institutional_timetable_master?institution_id=eq.${encodeURIComponent(params.institutionId)}&grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&is_break=eq.false&select=subject`
     );
+
+    const [papers, exams, timetableRows] = await Promise.all([
+      params.examId
+        ? supabaseFetch<ExamPaperRecord[]>(
+            `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(params.examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast,subject.asc`
+          )
+        : Promise.resolve([] as ExamPaperRecord[]),
+      params.examId
+        ? supabaseFetch<ExamRecord[]>(
+            `institutional_examinations?id=eq.${encodeURIComponent(params.examId)}&institution_id=eq.${encodeURIComponent(params.institutionId)}&limit=1`
+          )
+        : Promise.resolve([] as ExamRecord[]),
+      timetablePromise,
+    ]);
+
+    for (const p of papers ?? []) {
+      addSubject({
+        subject: p.subject,
+        paperCode: p.paper_code ?? null,
+        maxMarks: Number(p.max_marks) || 100,
+        passingMarks: Number(p.passing_marks) || 33,
+        examDate: p.exam_date,
+        source: 'paper',
+      });
+    }
+
+    const exam = exams?.[0];
+    if (exam?.subjects?.length) {
+      const targets = exam.target_grades ?? [];
+      const matchesGrade =
+        targets.length === 0 ||
+        targets.some((g) => g.toLowerCase() === params.classGrade.toLowerCase());
+      if (matchesGrade) {
+        for (const s of exam.subjects) {
+          if (!s?.name) continue;
+          addSubject({
+            subject: s.name,
+            paperCode: s.code ?? null,
+            maxMarks: Number(s.max_marks) || 100,
+            passingMarks: Number(s.passing_marks) || 33,
+            source: 'exam',
+          });
+        }
+      }
+    }
+
     for (const row of timetableRows ?? []) {
       if (row.subject && row.subject.trim()) {
         addSubject({
@@ -2569,9 +2629,10 @@ export const supabaseDataService = {
 
     const targetSet = new Set(params.subjectIds.filter(Boolean));
     const toDelete = existing.filter((row) => !targetSet.has(row.subject_id));
-    for (const row of toDelete) {
+    if (toDelete.length > 0) {
+      const idsFilter = toDelete.map((r) => encodeURIComponent(r.id)).join(',');
       await supabaseFetch(
-        `institutional_staff_subjects?id=eq.${encodeURIComponent(row.id)}`,
+        `institutional_staff_subjects?id=in.(${idsFilter})&institution_id=eq.${encodeURIComponent(params.institutionId)}`,
         { method: 'DELETE' }
       ).catch(() => {});
     }

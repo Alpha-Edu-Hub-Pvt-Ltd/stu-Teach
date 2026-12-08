@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -43,6 +45,157 @@ interface StudentMarkDraft {
   isAbsent: boolean;
   remarks: string;
 }
+
+interface StudentMarkRowProps {
+  student: {
+    id: string;
+    full_name: string;
+    roll_number?: string | null;
+    student_code: string;
+  };
+  existingRow?: ExamMarkRecord;
+  edit?: Partial<StudentMarkDraft>;
+  maxMarks: number;
+  passingMarks: number;
+  isExamLocked: boolean;
+  activeGradingScale: ReturnType<typeof resolveExamGradingScale>;
+  onUpdateDraft: (studentId: string, patch: Partial<StudentMarkDraft>) => void;
+}
+
+const StudentMarkRow = React.memo(function StudentMarkRow({
+  student,
+  existingRow,
+  edit,
+  maxMarks,
+  passingMarks,
+  isExamLocked,
+  activeGradingScale,
+  onUpdateDraft,
+}: StudentMarkRowProps) {
+  const draft: StudentMarkDraft = {
+    marks:
+      edit?.marks !== undefined
+        ? edit.marks
+        : existingRow &&
+            existingRow.marks_obtained !== null &&
+            existingRow.marks_obtained !== undefined
+          ? String(existingRow.marks_obtained)
+          : '',
+    isAbsent:
+      edit?.isAbsent !== undefined ? edit.isAbsent : Boolean(existingRow?.is_absent),
+    remarks: edit?.remarks !== undefined ? edit.remarks : (existingRow?.remarks ?? ''),
+  };
+
+  const numeric = Number(draft.marks);
+  const hasValidNum =
+    !draft.isAbsent &&
+    draft.marks.trim() !== '' &&
+    !Number.isNaN(numeric) &&
+    numeric >= 0 &&
+    numeric <= (maxMarks || 100);
+  const pct = hasValidNum
+    ? Math.round((numeric / (maxMarks || 100)) * 1000) / 10
+    : null;
+  const gradeInfo =
+    pct !== null ? computeGradeFromPercentage(pct, activeGradingScale) : null;
+
+  return (
+    <View style={styles.studentMarkCard}>
+      <View style={styles.studentCardTop}>
+        <View style={{ flex: 1 }}>
+          <View style={styles.studentNameRow}>
+            <Text style={styles.studentName}>{student.full_name}</Text>
+            {existingRow?.status === 'published' && (
+              <View style={styles.publishedTag}>
+                <Text style={styles.publishedTagText}>PUBLISHED</Text>
+              </View>
+            )}
+          </View>
+          <Text style={styles.studentSub}>
+            Roll {student.roll_number || '—'} • {student.student_code}
+          </Text>
+        </View>
+
+        <Pressable
+          disabled={isExamLocked}
+          onPress={() =>
+            onUpdateDraft(student.id, {
+              isAbsent: !draft.isAbsent,
+              marks: !draft.isAbsent ? '' : draft.marks,
+            })
+          }
+          style={[
+            styles.absentBtn,
+            draft.isAbsent && styles.absentBtnActive,
+            isExamLocked && styles.disabledControl,
+          ]}
+        >
+          <Text
+            style={[
+              styles.absentBtnText,
+              draft.isAbsent && styles.absentBtnTextActive,
+            ]}
+          >
+            {draft.isAbsent ? 'ABSENT' : 'Mark AB'}
+          </Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.entryRow}>
+        <View style={styles.scoreInputWrap}>
+          <TextInput
+            value={draft.isAbsent ? 'AB' : draft.marks}
+            onChangeText={(txt) =>
+              onUpdateDraft(student.id, {
+                marks: txt.replace(/[^0-9.]/g, ''),
+                isAbsent: false,
+              })
+            }
+            editable={!isExamLocked && !draft.isAbsent}
+            keyboardType="decimal-pad"
+            placeholder={`0 - ${maxMarks}`}
+            placeholderTextColor="#94A3B8"
+            style={[
+              styles.scoreInput,
+              draft.isAbsent && styles.scoreInputDisabled,
+            ]}
+          />
+          <Text style={styles.maxMarksSuffix}>/ {maxMarks}</Text>
+        </View>
+
+        <View style={styles.liveEvalBadge}>
+          {draft.isAbsent ? (
+            <Text style={[styles.liveGradeText, { color: '#DC2626' }]}>
+              AB • 0%
+            </Text>
+          ) : gradeInfo ? (
+            <Text
+              style={[
+                styles.liveGradeText,
+                {
+                  color: numeric >= (passingMarks || 33) ? '#059669' : '#DC2626',
+                },
+              ]}
+            >
+              {gradeInfo.grade} • {pct}%
+            </Text>
+          ) : (
+            <Text style={styles.liveGradeMuted}>Pending</Text>
+          )}
+        </View>
+      </View>
+
+      <TextInput
+        value={draft.remarks}
+        editable={!isExamLocked}
+        onChangeText={(txt) => onUpdateDraft(student.id, { remarks: txt })}
+        placeholder="Optional remarks for report card..."
+        placeholderTextColor="#94A3B8"
+        style={styles.remarksInput}
+      />
+    </View>
+  );
+});
 
 export function HomeroomMarksEntry({
   userId,
@@ -117,6 +270,7 @@ export function HomeroomMarksEntry({
     queryKey: ['grading-scales', resolvedInstitutionId],
     queryFn: () => supabaseDataService.getGradingScales(resolvedInstitutionId),
     enabled: Boolean(resolvedInstitutionId && hasHomeroom),
+    staleTime: 1000 * 60 * 60 * 6,
   });
 
   const activeGradingScale = useMemo(
@@ -162,6 +316,7 @@ export function HomeroomMarksEntry({
         section: parsedHomeroom.section,
       }),
     enabled: Boolean(resolvedInstitutionId && activeExamId && hasHomeroom),
+    staleTime: 1000 * 60 * 30,
   });
 
   const classMarksQuery = useQuery({
@@ -193,10 +348,11 @@ export function HomeroomMarksEntry({
   });
 
   const classSubjectsMetaQuery = useQuery({
-    queryKey: ['homeroom-class-subjects-meta', resolvedInstitutionId, homeroomClassQuery.data?.id],
+    queryKey: ['faculty-bundle', userId, resolvedInstitutionId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(userId!, resolvedInstitutionId),
     enabled: Boolean(userId && resolvedInstitutionId && hasHomeroom),
+    staleTime: 1000 * 60 * 30,
   });
 
   const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
@@ -240,25 +396,39 @@ export function HomeroomMarksEntry({
     [classMarksQuery.data]
   );
 
+  const existingMarksMap = useMemo(() => {
+    const map = new Map<string, ExamMarkRecord>();
+    for (const m of existingMarks) {
+      map.set(`${m.student_id}::${m.subject.toLowerCase()}`, m);
+    }
+    return map;
+  }, [existingMarks]);
+
   const [editsByKey, setEditsByKey] = useState<
     Record<string, Partial<StudentMarkDraft>>
   >({});
 
+  const prevDirtyRef = useRef(false);
   useEffect(() => {
-    onDirtyChange?.(Object.keys(editsByKey).length > 0);
+    const isDirty = Object.keys(editsByKey).length > 0;
+    if (prevDirtyRef.current !== isDirty) {
+      prevDirtyRef.current = isDirty;
+      onDirtyChange?.(isDirty);
+    }
   }, [editsByKey, onDirtyChange]);
 
-  const getDraftKey = (studentId: string, subjName: string) =>
-    `${activeExamId}::${subjName.toLowerCase()}::${studentId}`;
+  const getDraftKey = useCallback(
+    (studentId: string, subjName: string) =>
+      `${activeExamId}::${subjName.toLowerCase()}::${studentId}`,
+    [activeExamId]
+  );
 
   const getEffectiveDraft = (studentId: string): StudentMarkDraft => {
     if (!selectedSubject) {
       return { marks: '', isAbsent: false, remarks: '' };
     }
-    const existing = existingMarks.find(
-      (m) =>
-        m.student_id === studentId &&
-        m.subject.toLowerCase() === selectedSubject.subject.toLowerCase()
+    const existing = existingMarksMap.get(
+      `${studentId}::${selectedSubject.subject.toLowerCase()}`
     );
     const base: StudentMarkDraft = {
       marks:
@@ -327,17 +497,20 @@ export function HomeroomMarksEntry({
     },
   });
 
-  const updateDraft = (studentId: string, patch: Partial<StudentMarkDraft>) => {
-    if (!selectedSubject) return;
-    const key = getDraftKey(studentId, selectedSubject.subject);
-    setEditsByKey((prev) => ({
-      ...prev,
-      [key]: {
-        ...(prev[key] ?? {}),
-        ...patch,
-      },
-    }));
-  };
+  const updateDraft = useCallback(
+    (studentId: string, patch: Partial<StudentMarkDraft>) => {
+      if (!selectedSubject) return;
+      const key = getDraftKey(studentId, selectedSubject.subject);
+      setEditsByKey((prev) => ({
+        ...prev,
+        [key]: {
+          ...(prev[key] ?? {}),
+          ...patch,
+        },
+      }));
+    },
+    [getDraftKey, selectedSubject]
+  );
 
   const handleSaveMarks = (targetStatus: 'draft' | 'published') => {
     if (!activeExamId || !selectedSubject || !resolvedInstitutionId) return;
@@ -679,139 +852,33 @@ export function HomeroomMarksEntry({
                 </View>
               ) : (
                 <View style={{ gap: 10 }}>
-                  {students.map((student) => {
-                    const draft = getEffectiveDraft(student.id);
-                    const numeric = Number(draft.marks);
-                    const hasValidNum =
-                      !draft.isAbsent &&
-                      draft.marks.trim() !== '' &&
-                      !Number.isNaN(numeric) &&
-                      numeric >= 0 &&
-                      numeric <= (selectedSubject.maxMarks || 100);
-                    const pct = hasValidNum
-                      ? Math.round(
-                          (numeric / (selectedSubject.maxMarks || 100)) * 1000
-                        ) / 10
-                      : null;
-                    const gradeInfo =
-                      pct !== null
-                        ? computeGradeFromPercentage(pct, activeGradingScale)
-                        : null;
-                    const existingRow = existingMarks.find(
-                      (m) =>
-                        m.student_id === student.id &&
-                        m.subject.toLowerCase() ===
-                          selectedSubject.subject.toLowerCase()
-                    );
-
-                    return (
-                      <View key={student.id} style={styles.studentMarkCard}>
-                        <View style={styles.studentCardTop}>
-                          <View style={{ flex: 1 }}>
-                            <View style={styles.studentNameRow}>
-                              <Text style={styles.studentName}>
-                                {student.full_name}
-                              </Text>
-                              {existingRow?.status === 'published' && (
-                                <View style={styles.publishedTag}>
-                                  <Text style={styles.publishedTagText}>
-                                    PUBLISHED
-                                  </Text>
-                                </View>
-                              )}
-                            </View>
-                            <Text style={styles.studentSub}>
-                              Roll {student.roll_number || '—'} • {student.student_code}
-                            </Text>
-                          </View>
-
-                          <Pressable
-                            disabled={isExamLocked}
-                            onPress={() =>
-                              updateDraft(student.id, {
-                                isAbsent: !draft.isAbsent,
-                                marks: !draft.isAbsent ? '' : draft.marks,
-                              })
-                            }
-                            style={[
-                              styles.absentBtn,
-                              draft.isAbsent && styles.absentBtnActive,
-                              isExamLocked && styles.disabledControl,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.absentBtnText,
-                                draft.isAbsent && styles.absentBtnTextActive,
-                              ]}
-                            >
-                              {draft.isAbsent ? 'ABSENT' : 'Mark AB'}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        <View style={styles.entryRow}>
-                          <View style={styles.scoreInputWrap}>
-                            <TextInput
-                              value={draft.isAbsent ? 'AB' : draft.marks}
-                              onChangeText={(txt) =>
-                                updateDraft(student.id, {
-                                  marks: txt.replace(/[^0-9.]/g, ''),
-                                  isAbsent: false,
-                                })
-                              }
-                              editable={!isExamLocked && !draft.isAbsent}
-                              keyboardType="decimal-pad"
-                              placeholder={`0 - ${selectedSubject.maxMarks}`}
-                              placeholderTextColor="#94A3B8"
-                              style={[
-                                styles.scoreInput,
-                                draft.isAbsent && styles.scoreInputDisabled,
-                              ]}
-                            />
-                            <Text style={styles.maxMarksSuffix}>
-                              / {selectedSubject.maxMarks}
-                            </Text>
-                          </View>
-
-                          <View style={styles.liveEvalBadge}>
-                            {draft.isAbsent ? (
-                              <Text style={[styles.liveGradeText, { color: '#DC2626' }]}>
-                                AB • 0%
-                              </Text>
-                            ) : gradeInfo ? (
-                              <Text
-                                style={[
-                                  styles.liveGradeText,
-                                  {
-                                    color:
-                                      numeric >= (selectedSubject.passingMarks || 33)
-                                        ? '#059669'
-                                        : '#DC2626',
-                                  },
-                                ]}
-                              >
-                                {gradeInfo.grade} • {pct}%
-                              </Text>
-                            ) : (
-                              <Text style={styles.liveGradeMuted}>Pending</Text>
-                            )}
-                          </View>
-                        </View>
-
-                        <TextInput
-                          value={draft.remarks}
-                          editable={!isExamLocked}
-                          onChangeText={(txt) =>
-                            updateDraft(student.id, { remarks: txt })
-                          }
-                          placeholder="Optional remarks for report card..."
-                          placeholderTextColor="#94A3B8"
-                          style={styles.remarksInput}
+                  <FlatList
+                    data={students}
+                    keyExtractor={(item) => item.id}
+                    scrollEnabled={false}
+                    initialNumToRender={12}
+                    maxToRenderPerBatch={10}
+                    windowSize={5}
+                    removeClippedSubviews={Platform.OS === 'android'}
+                    ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+                    renderItem={({ item: student }) => {
+                      const subjKey = selectedSubject.subject.toLowerCase();
+                      const existingRow = existingMarksMap.get(`${student.id}::${subjKey}`);
+                      const edit = editsByKey[getDraftKey(student.id, selectedSubject.subject)];
+                      return (
+                        <StudentMarkRow
+                          student={student}
+                          existingRow={existingRow}
+                          edit={edit}
+                          maxMarks={selectedSubject.maxMarks}
+                          passingMarks={selectedSubject.passingMarks || 33}
+                          isExamLocked={isExamLocked}
+                          activeGradingScale={activeGradingScale}
+                          onUpdateDraft={updateDraft}
                         />
-                      </View>
-                    );
-                  })}
+                      );
+                    }}
+                  />
 
                   <View style={styles.actionFooter}>
                     <Pressable

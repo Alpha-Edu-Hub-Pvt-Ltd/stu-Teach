@@ -67,17 +67,21 @@ export default function TeacherLeaveScreen() {
     enabled: Boolean(user?.userId),
   });
 
-  const dashboardQuery = useQuery({
-    queryKey: ['teacher-dashboard', user?.userId],
-    queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 30,
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ['teacher-dashboard', user?.userId],
+    queryFn: () => teacherService.getDashboard(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !facultyBundleQuery.isLoading &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const sbTeacherLeavesQuery = useQuery({
@@ -788,7 +792,8 @@ export default function TeacherLeaveScreen() {
       </ScrollView>
 
       {/* 2-Step Apply Leave Modal */}
-      <Modal visible={isApplyModalOpen} transparent animationType="slide">
+      {isApplyModalOpen && (
+      <Modal visible transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
@@ -962,10 +967,12 @@ export default function TeacherLeaveScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
 
       {/* Leave Application Detail & Status Timeline Modal */}
+      {Boolean(selectedApplication) && (
       <Modal
-        visible={Boolean(selectedApplication)}
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedApplication(null)}
@@ -1103,6 +1110,7 @@ export default function TeacherLeaveScreen() {
           </View>
         </View>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }

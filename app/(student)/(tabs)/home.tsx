@@ -157,27 +157,38 @@ export default function StudentHomeScreen() {
     router.push(`/(student)/${target}` as never);
   }, []);
 
+  const studentBundleQuery = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 30,
+  });
+
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
     queryFn: () => studentService.getProfile(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !studentBundleQuery.isLoading &&
+      !studentBundleQuery.data?.student,
+    staleTime: 1000 * 60 * 30,
   });
 
-  const student = profileQuery.data;
+  const student =
+    profileQuery.data ??
+    (studentBundleQuery.data?.student as typeof profileQuery.data);
   const resolvedInstitutionId = student?.institution_id || user?.tenantId || '';
 
   const institutionNicknameQuery = useQuery({
     queryKey: ['institution-app-display-name', resolvedInstitutionId],
     queryFn: () =>
       supabaseDataService.getInstitutionAppDisplayName(resolvedInstitutionId),
-    enabled: Boolean(resolvedInstitutionId),
-  });
-
-  const studentBundleQuery = useQuery({
-    queryKey: ['student-bundle', user?.userId, user?.tenantId],
-    queryFn: () =>
-      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(resolvedInstitutionId) &&
+      !studentBundleQuery.isLoading &&
+      !studentBundleQuery.data?.institution?.app_display_name,
+    staleTime: 1000 * 60 * 60 * 6,
   });
 
   const attendanceQuery = useQuery({
@@ -187,13 +198,21 @@ export default function StudentHomeScreen() {
         student!.student_code,
         student?.institution_id || user?.tenantId
       ),
-    enabled: Boolean(student?.student_code),
+    enabled:
+      Boolean(student?.student_code) &&
+      !studentBundleQuery.isLoading &&
+      !studentBundleQuery.data?.attendance,
+    staleTime: 1000 * 60 * 15,
   });
 
   const noticesQuery = useQuery({
     queryKey: ['campus-notices', user?.tenantId, 'STUDENT'],
     queryFn: () => studentService.getNotices(user?.tenantId, 'STUDENT'),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !studentBundleQuery.isLoading &&
+      !(studentBundleQuery.data?.notices?.length),
+    staleTime: 1000 * 60 * 10,
   });
 
   const [lastSeenNoticeAt, setLastSeenNoticeAt] = useState<number | null>(null);
@@ -217,11 +236,13 @@ export default function StudentHomeScreen() {
     institutionNicknameQuery.isRefetching;
 
   const onRefresh = () => {
-    void profileQuery.refetch();
     void studentBundleQuery.refetch();
-    void attendanceQuery.refetch();
-    void noticesQuery.refetch();
-    void institutionNicknameQuery.refetch();
+    if (!studentBundleQuery.data?.student) void profileQuery.refetch();
+    if (!studentBundleQuery.data?.attendance) void attendanceQuery.refetch();
+    if (!(studentBundleQuery.data?.notices?.length)) void noticesQuery.refetch();
+    if (!studentBundleQuery.data?.institution?.app_display_name) {
+      void institutionNicknameQuery.refetch();
+    }
   };
 
   const noticesData = noticesQuery.data;

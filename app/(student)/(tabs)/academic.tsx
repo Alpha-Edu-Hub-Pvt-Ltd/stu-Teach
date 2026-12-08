@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   BackHandler,
-  KeyboardAvoidingView,
+  FlatList,
   Linking,
   Modal,
   Platform,
@@ -12,11 +11,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OnlineTestModal } from '@/components/student/academic/OnlineTestModal';
+import { HomeworkSubmitModal } from '@/components/student/academic/HomeworkSubmitModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -107,8 +106,6 @@ export default function StudentAcademicScreen() {
 
   // Test Attempt Runner State
   const [activeTestAssignment, setActiveTestAssignment] = useState<AssignmentItem | null>(null);
-  const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [testResultSummary, setTestResultSummary] = useState<{
     obtainedMarks: number;
     maxMarks: number;
@@ -121,14 +118,6 @@ export default function StudentAcademicScreen() {
 
   // Homework Submission Modal State
   const [activeHomeworkAssignment, setActiveHomeworkAssignment] = useState<AssignmentItem | null>(null);
-  const [homeworkAnswerText, setHomeworkAnswerText] = useState('');
-  const [pickedSubmissionFile, setPickedSubmissionFile] = useState<{
-    uri: string;
-    name: string;
-    mimeType?: string;
-    size?: number;
-  } | null>(null);
-  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
 
   // View Submission / Feedback Modal State
   const [reviewSubmission, setReviewSubmission] = useState<{
@@ -141,19 +130,6 @@ export default function StudentAcademicScreen() {
   >({});
 
   // Queries
-  const profileQuery = useQuery({
-    queryKey: ['student-profile', user?.userId],
-    queryFn: () =>
-      fetchWithLocalFallback(
-        `student-profile:${user!.userId}`,
-        () => studentService.getProfile(user!.userId)
-      ),
-    enabled: Boolean(user?.userId),
-    staleTime: 1000 * 60 * 60 * 6,
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-  });
-
   const studentBundleQuery = useQuery({
     queryKey: ['student-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
@@ -167,6 +143,22 @@ export default function StudentAcademicScreen() {
     refetchOnReconnect: false,
   });
 
+  const profileQuery = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () =>
+      fetchWithLocalFallback(
+        `student-profile:${user!.userId}`,
+        () => studentService.getProfile(user!.userId)
+      ),
+    enabled:
+      Boolean(user?.userId) &&
+      !studentBundleQuery.isLoading &&
+      !studentBundleQuery.data?.student,
+    staleTime: 1000 * 60 * 60 * 6,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+  });
+
   const timetableQuery = useQuery({
     queryKey: ['student-timetable', user?.userId],
     queryFn: () =>
@@ -174,6 +166,10 @@ export default function StudentAcademicScreen() {
         `student-timetable:${user?.userId || 'anon'}`,
         () => studentService.getTimetable()
       ),
+    enabled:
+      Boolean(user?.userId) &&
+      !studentBundleQuery.isLoading &&
+      !(studentBundleQuery.data?.timetable?.length),
     staleTime: 1000 * 60 * 60 * 6,
     refetchOnMount: false,
     refetchOnReconnect: false,
@@ -481,48 +477,6 @@ export default function StudentAcademicScreen() {
       setTestResultSummary(null);
       return;
     }
-    if (activeTestAssignment) {
-      Alert.alert(
-        'Exit Test?',
-        'Your test progress will not be saved if you exit before submitting.',
-        [
-          { text: 'Continue Test', style: 'cancel' },
-          {
-            text: 'Exit',
-            style: 'destructive',
-            onPress: () => {
-              setActiveTestAssignment(null);
-              setSelectedAnswers({});
-              setActiveQuestionIndex(0);
-            },
-          },
-        ]
-      );
-      return;
-    }
-    if (activeHomeworkAssignment) {
-      if (homeworkAnswerText.trim().length > 0 || Boolean(pickedSubmissionFile)) {
-        Alert.alert(
-          'Discard Homework Draft?',
-          'Your unsaved response or attached file will be lost if you close now.',
-          [
-            { text: 'Keep Editing', style: 'cancel' },
-            {
-              text: 'Discard',
-              style: 'destructive',
-              onPress: () => {
-                setActiveHomeworkAssignment(null);
-                setHomeworkAnswerText('');
-                setPickedSubmissionFile(null);
-              },
-            },
-          ]
-        );
-        return;
-      }
-      setActiveHomeworkAssignment(null);
-      return;
-    }
     if (reviewSubmission) {
       setReviewSubmission(null);
       return;
@@ -534,20 +488,11 @@ export default function StudentAcademicScreen() {
     if (router.canGoBack()) {
       router.back();
     }
-  }, [
-    activeHomeworkAssignment,
-    activeTestAssignment,
-    homeworkAnswerText,
-    pickedSubmissionFile,
-    reviewSubmission,
-    selectedSlot,
-    testResultSummary,
-    router,
-  ]);
+  }, [reviewSubmission, selectedSlot, testResultSummary, router]);
 
   useEffect(() => {
     const onBackPress = () => {
-      if (testResultSummary || activeTestAssignment || activeHomeworkAssignment || reviewSubmission || selectedSlot) {
+      if (testResultSummary || reviewSubmission || selectedSlot) {
         handleBack();
         return true;
       }
@@ -555,7 +500,7 @@ export default function StudentAcademicScreen() {
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [activeHomeworkAssignment, activeTestAssignment, handleBack, reviewSubmission, selectedSlot, testResultSummary]);
+  }, [handleBack, reviewSubmission, selectedSlot, testResultSummary]);
 
   // Submit Assignment Mutation
   const submitAssignmentMutation = useMutation({
@@ -575,274 +520,124 @@ export default function StudentAcademicScreen() {
   });
 
   // Start Online Test
-  const handleStartTest = (asg: AssignmentItem) => {
+  const handleStartTest = useCallback((asg: AssignmentItem) => {
     void haptics.selection();
     if (!asg.questions || asg.questions.length === 0) {
       Alert.alert('Notice', 'No questions have been attached to this test yet.');
       return;
     }
-    const totalSeconds = Math.max(1, asg.timeLimitMinutes || 20) * 60;
-    setRemainingSeconds(totalSeconds);
     setActiveTestAssignment(asg);
-    setActiveQuestionIndex(0);
-    setSelectedAnswers({});
-  };
+  }, []);
 
-  // Select Option in Test
-  const handleSelectOption = (questionId: string, optionIndex: number) => {
-    void haptics.selection();
-    setSelectedAnswers((prev) => ({
-      ...prev,
-      [questionId]: optionIndex,
-    }));
-  };
-
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
-  const timerActiveForIdRef = useRef<string | null>(null);
-  const hasAutoSubmittedRef = useRef<boolean>(false);
-
-  const finalizeAndSubmitTest = useCallback(() => {
-    if (!activeTestAssignment || !activeTestAssignment.questions) return;
-    const questions = activeTestAssignment.questions;
-
-    // Auto grade objective questions
-    let totalObtained = 0;
-    let correctCount = 0;
-
-    questions.forEach((q) => {
-      const studentAnswer = selectedAnswers[q.id];
-      if (studentAnswer === q.correctOptionIndex) {
-        totalObtained += q.marks;
-        correctCount++;
-      }
-    });
-
-    const max = activeTestAssignment.totalMarks || 20;
-    const percentage = Math.round((totalObtained / max) * 100);
-
-    const submittedAssignment = activeTestAssignment;
-    const submittedAnswers = { ...selectedAnswers };
-
-    // Record submission and only open result summary on success
-    submitAssignmentMutation.mutate(
-      {
-        assignmentId: submittedAssignment.id,
-        studentId: user?.userId || '',
-        studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-        studentCode: student?.student_code || '',
-        rollNumber: student?.roll_number || '',
-        classGrade: studentGrade,
-        section: studentSection,
-        status: 'EVALUATED',
-        submissionType: 'ONLINE_TEST',
-        selectedAnswers: submittedAnswers,
-        obtainedMarks: totalObtained,
-        maxMarks: max,
-        feedback:
-          percentage >= 80
-            ? 'Excellent analytical accuracy and rapid question resolution!'
-            : 'Good attempt. Review the step-by-step rationales below.',
-        gradedBy: submittedAssignment.teacherName || 'Faculty',
-        gradedAt: new Date().toISOString(),
-      },
-      {
-        onSuccess: () => {
-          setTestResultSummary({
-            obtainedMarks: totalObtained,
-            maxMarks: max,
-            percentage,
-            correctCount,
-            totalCount: questions.length,
-            assignment: submittedAssignment,
-            selectedAnswers: submittedAnswers,
-          });
-          setActiveTestAssignment(null);
-        },
-      }
-    );
-  }, [
-    activeTestAssignment,
-    selectedAnswers,
-    student?.full_name,
-    student?.roll_number,
-    student?.student_code,
-    studentGrade,
-    studentSection,
-    submitAssignmentMutation,
-    user?.firstName,
-    user?.lastName,
-    user?.userId,
-  ]);
-
-  const finalizeTestRef = useRef(finalizeAndSubmitTest);
-  useEffect(() => {
-    finalizeTestRef.current = finalizeAndSubmitTest;
-  }, [finalizeAndSubmitTest]);
-
-  useEffect(() => {
-    if (!activeTestAssignment) {
-      timerActiveForIdRef.current = null;
-      hasAutoSubmittedRef.current = false;
-      return;
-    }
-
-    timerActiveForIdRef.current = activeTestAssignment.id;
-    hasAutoSubmittedRef.current = false;
-
-    const interval = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, [activeTestAssignment]);
-
-  useEffect(() => {
-    if (
-      activeTestAssignment &&
-      timerActiveForIdRef.current === activeTestAssignment.id &&
-      remainingSeconds === 0 &&
-      !hasAutoSubmittedRef.current
-    ) {
-      hasAutoSubmittedRef.current = true;
-      void haptics.warning();
-      finalizeTestRef.current();
-      Alert.alert(
-        'Time Expired',
-        'Your test time limit reached 00:00 and your answers have been automatically submitted.'
-      );
-    }
-  }, [activeTestAssignment, remainingSeconds]);
-
-  const formatCountdown = (secs: number) => {
-    const mins = Math.floor(secs / 60);
-    const rem = secs % 60;
-    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-  };
-  const isLowTimeWarning = remainingSeconds > 0 && remainingSeconds <= 60;
-
-  // Submit Test Handler
-  const handleConfirmSubmitTest = () => {
-    if (!activeTestAssignment || !activeTestAssignment.questions) return;
-    const questions = activeTestAssignment.questions;
-    const answeredCount = Object.keys(selectedAnswers).length;
-
-    Alert.alert(
-      'Submit Online Test',
-      `You have answered ${answeredCount} of ${questions.length} questions. Are you ready to submit your test for evaluation?`,
-      [
-        { text: 'Review Answers', style: 'cancel' },
+  const handleTestSubmitFromModal = useCallback(
+    (payload: {
+      assignment: AssignmentItem;
+      selectedAnswers: Record<string, number>;
+      obtainedMarks: number;
+      maxMarks: number;
+      percentage: number;
+      correctCount: number;
+      totalCount: number;
+    }) => {
+      submitAssignmentMutation.mutate(
         {
-          text: 'Confirm & Submit',
-          onPress: finalizeAndSubmitTest,
+          assignmentId: payload.assignment.id,
+          studentId: user?.userId || '',
+          studentName:
+            student?.full_name ||
+            `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+          studentCode: student?.student_code || '',
+          rollNumber: student?.roll_number || '',
+          classGrade: studentGrade,
+          section: studentSection,
+          status: 'EVALUATED',
+          submissionType: 'ONLINE_TEST',
+          selectedAnswers: payload.selectedAnswers,
+          obtainedMarks: payload.obtainedMarks,
+          maxMarks: payload.maxMarks,
+          feedback:
+            payload.percentage >= 80
+              ? 'Excellent analytical accuracy and rapid question resolution!'
+              : 'Good attempt. Review the step-by-step rationales below.',
+          gradedBy: payload.assignment.teacherName || 'Faculty',
+          gradedAt: new Date().toISOString(),
         },
-      ]
-    );
-  };
-
-  // Pick real attachment via DocumentPicker
-  const handlePickHomeworkFile = async () => {
-    try {
-      void haptics.selection();
-      const res = await DocumentPicker.getDocumentAsync({
-        type: [
-          'application/pdf',
-          'image/*',
-          'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ],
-        copyToCacheDirectory: true,
-      });
-      if (!res.canceled && res.assets && res.assets[0]) {
-        const asset = res.assets[0];
-        setPickedSubmissionFile({
-          uri: asset.uri,
-          name: asset.name,
-          mimeType: asset.mimeType,
-          size: asset.size,
-        });
-      }
-    } catch {
-      Alert.alert('File Picker', 'Unable to access device files right now.');
-    }
-  };
-
-  // Submit Homework Handler
-  const handleConfirmSubmitHomework = async () => {
-    if (!activeHomeworkAssignment) return;
-    if (!homeworkAnswerText.trim() && !pickedSubmissionFile) {
-      Alert.alert('Required Content', 'Please provide a written response or attach a solution file.');
-      return;
-    }
-
-    let uploadedUrl: string | undefined;
-    let formattedSize: string | undefined;
-
-    if (pickedSubmissionFile) {
-      try {
-        setIsUploadingAttachment(true);
-        const instId = student?.institution_id || user?.tenantId || 'general';
-        uploadedUrl = await supabaseDataService.uploadStudyMaterialFile({
-          uri: pickedSubmissionFile.uri,
-          fileName: pickedSubmissionFile.name,
-          mimeType: pickedSubmissionFile.mimeType,
-          institutionId: instId,
-          folderPrefix: 'submissions',
-        });
-        if (pickedSubmissionFile.size) {
-          formattedSize =
-            pickedSubmissionFile.size >= 1024 * 1024
-              ? `${(pickedSubmissionFile.size / (1024 * 1024)).toFixed(1)} MB`
-              : `${Math.max(1, Math.round(pickedSubmissionFile.size / 1024))} KB`;
+        {
+          onSuccess: () => {
+            setTestResultSummary({
+              obtainedMarks: payload.obtainedMarks,
+              maxMarks: payload.maxMarks,
+              percentage: payload.percentage,
+              correctCount: payload.correctCount,
+              totalCount: payload.totalCount,
+              assignment: payload.assignment,
+              selectedAnswers: payload.selectedAnswers,
+            });
+            setActiveTestAssignment(null);
+          },
         }
-      } catch (err: any) {
-        Alert.alert(
-          'Attachment Upload Failed',
-          err?.message || 'Unable to upload worksheet attachment. Please try again.'
-        );
-        return;
-      } finally {
-        setIsUploadingAttachment(false);
-      }
-    }
+      );
+    },
+    [
+      student?.full_name,
+      student?.roll_number,
+      student?.student_code,
+      studentGrade,
+      studentSection,
+      submitAssignmentMutation,
+      user?.firstName,
+      user?.lastName,
+      user?.userId,
+    ]
+  );
 
-    const submittingHomework = Boolean(activeHomeworkAssignment);
-    submitAssignmentMutation.mutate(
-      {
-        assignmentId: activeHomeworkAssignment.id,
-        studentId: user?.userId || '',
-        studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-        studentCode: student?.student_code || '',
-        rollNumber: student?.roll_number || '',
-        classGrade: studentGrade,
-        section: studentSection,
-        status: 'SUBMITTED',
-        submissionType: 'HOMEWORK',
-        writtenAnswer: homeworkAnswerText.trim(),
-        attachedFileName: pickedSubmissionFile?.name,
-        attachedFileSize: formattedSize,
-        attachedFileUrl: uploadedUrl,
-        maxMarks: activeHomeworkAssignment.totalMarks || 25,
-      },
-      {
-        onSuccess: () => {
-          if (submittingHomework) {
+  const handleHomeworkSubmitFromModal = useCallback(
+    (payload: {
+      assignment: AssignmentItem;
+      writtenAnswer: string;
+      attachedFileName?: string;
+      attachedFileSize?: string;
+      attachedFileUrl?: string;
+    }) => {
+      submitAssignmentMutation.mutate(
+        {
+          assignmentId: payload.assignment.id,
+          studentId: user?.userId || '',
+          studentName:
+            student?.full_name ||
+            `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+          studentCode: student?.student_code || '',
+          rollNumber: student?.roll_number || '',
+          classGrade: studentGrade,
+          section: studentSection,
+          status: 'SUBMITTED',
+          submissionType: 'HOMEWORK',
+          writtenAnswer: payload.writtenAnswer,
+          attachedFileName: payload.attachedFileName,
+          attachedFileSize: payload.attachedFileSize,
+          attachedFileUrl: payload.attachedFileUrl,
+          maxMarks: payload.assignment.totalMarks || 25,
+        },
+        {
+          onSuccess: () => {
             showSuccessToast('Homework submitted to your subject faculty');
             setActiveHomeworkAssignment(null);
-            setHomeworkAnswerText('');
-            setPickedSubmissionFile(null);
-          }
-        },
-      }
-    );
-  };
+          },
+        }
+      );
+    },
+    [
+      student?.full_name,
+      student?.roll_number,
+      student?.student_code,
+      studentGrade,
+      studentSection,
+      submitAssignmentMutation,
+      user?.firstName,
+      user?.lastName,
+      user?.userId,
+    ]
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -1231,15 +1026,23 @@ export default function StudentAcademicScreen() {
               </Text>
             </View>
           ) : filteredAssignments.length > 0 ? (
-            <View style={styles.tasksList}>
-              {filteredAssignments.map((item) => {
+            <FlatList
+              data={filteredAssignments}
+              keyExtractor={(item) => item.id}
+              scrollEnabled={false}
+              initialNumToRender={8}
+              maxToRenderPerBatch={8}
+              windowSize={5}
+              removeClippedSubviews={Platform.OS === 'android'}
+              contentContainerStyle={styles.tasksList}
+              renderItem={({ item }) => {
                 const sub = submissionsMap.get(item.id);
                 const isTest = item.type === 'ONLINE_TEST';
                 const isGraded = sub?.status === 'EVALUATED';
                 const isSubmitted = Boolean(sub);
 
                 return (
-                  <View key={item.id} style={styles.taskCard}>
+                  <View style={styles.taskCard}>
                     {/* Top Meta */}
                     <View style={styles.taskCardTop}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1336,8 +1139,6 @@ export default function StudentAcademicScreen() {
                           onPress={() => {
                             void haptics.selection();
                             setActiveHomeworkAssignment(item);
-                            setHomeworkAnswerText('');
-                            setPickedSubmissionFile(null);
                           }}
                           style={styles.submitHomeworkBtn}
                         >
@@ -1348,8 +1149,8 @@ export default function StudentAcademicScreen() {
                     </View>
                   </View>
                 );
-              })}
-            </View>
+              }}
+            />
           ) : (
             <View style={styles.emptyContainer}>
               <FileCheck2 size={40} color="#94A3B8" />
@@ -1552,178 +1353,26 @@ export default function StudentAcademicScreen() {
       )}
 
       {/* ============================================================== */}
-      {/* INTERACTIVE TEST RUNNER MODAL                                  */}
-      {/* ============================================================== */}
-      <Modal
-        visible={Boolean(activeTestAssignment)}
-        transparent
-        animationType="slide"
-        onRequestClose={handleBack}
-      >
-        <SafeAreaView style={styles.testModalSafe} edges={['top', 'bottom']}>
-          {activeTestAssignment && activeTestAssignment.questions && (
-            <View style={styles.testContainer}>
-              {/* Test Header */}
-              <View style={styles.testHeader}>
-                <Pressable onPress={handleBack} style={styles.closeTestBtn}>
-                  <X size={18} color="#475569" strokeWidth={2.4} />
-                </Pressable>
-                <View style={{ flex: 1, alignItems: 'center' }}>
-                  <Text style={styles.testSubjectTag}>{activeTestAssignment.subject}</Text>
-                  <Text style={styles.testHeaderTitle} numberOfLines={1}>
-                    {activeTestAssignment.title}
-                  </Text>
-                </View>
-                <View style={[styles.timerBadge, isLowTimeWarning && styles.timerBadgeWarning]}>
-                  <Clock size={11} color={isLowTimeWarning ? '#DC2626' : '#0066FF'} />
-                  <Text style={[styles.timerBadgeText, isLowTimeWarning && styles.timerBadgeTextWarning]}>
-                    {formatCountdown(remainingSeconds)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Progress Bar */}
-              <View style={styles.progressBarTrack}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${Math.round(
-                        ((activeQuestionIndex + 1) / activeTestAssignment.questions.length) * 100
-                      )}%`,
-                    },
-                  ]}
-                />
-              </View>
-
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={styles.testBodyContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {/* Active Question Info */}
-                <View style={styles.questionIndexRow}>
-                  <Text style={styles.questionCountText}>
-                    Question {activeQuestionIndex + 1} of {activeTestAssignment.questions.length}
-                  </Text>
-                  <Text style={styles.questionMarksBadge}>
-                    {activeTestAssignment.questions[activeQuestionIndex].marks} Marks
-                  </Text>
-                </View>
-
-                {/* Question Prompt */}
-                <View style={styles.questionCard}>
-                  <Text style={styles.questionPromptText}>
-                    {activeTestAssignment.questions[activeQuestionIndex].question}
-                  </Text>
-                </View>
-
-                {/* Options List */}
-                <View style={styles.optionsList}>
-                  {activeTestAssignment.questions[activeQuestionIndex].options.map((option, optIdx) => {
-                    const currentQId = activeTestAssignment.questions![activeQuestionIndex].id;
-                    const isSelected = selectedAnswers[currentQId] === optIdx;
-
-                    const optionLetters = ['A', 'B', 'C', 'D'];
-                    const letter = optionLetters[optIdx] || String(optIdx + 1);
-
-                    return (
-                      <Pressable
-                        key={`${currentQId}-opt-${optIdx}`}
-                        onPress={() => handleSelectOption(currentQId, optIdx)}
-                        style={[
-                          styles.optionCard,
-                          isSelected && styles.optionCardSelected,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.optionLetterCircle,
-                            isSelected && styles.optionLetterCircleSelected,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.optionLetterText,
-                              isSelected && styles.optionLetterTextSelected,
-                            ]}
-                          >
-                            {letter}
-                          </Text>
-                        </View>
-                        <Text
-                          style={[
-                            styles.optionContentText,
-                            isSelected && styles.optionContentTextSelected,
-                          ]}
-                        >
-                          {option}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </ScrollView>
-
-              {/* Test Navigation Bar */}
-              <View style={styles.testFooterRow}>
-                <Pressable
-                  onPress={() => {
-                    void haptics.selection();
-                    setActiveQuestionIndex((prev) => Math.max(prev - 1, 0));
-                  }}
-                  disabled={activeQuestionIndex === 0}
-                  style={[
-                    styles.testNavBtn,
-                    activeQuestionIndex === 0 && styles.testNavBtnDisabled,
-                  ]}
-                >
-                  <ArrowLeft size={16} color={activeQuestionIndex === 0 ? '#94A3B8' : '#475569'} />
-                  <Text
-                    style={[
-                      styles.testNavBtnText,
-                      activeQuestionIndex === 0 && { color: '#94A3B8' },
-                    ]}
-                  >
-                    Previous
-                  </Text>
-                </Pressable>
-
-                {activeQuestionIndex < activeTestAssignment.questions.length - 1 ? (
-                  <Pressable
-                    onPress={() => {
-                      void haptics.selection();
-                      setActiveQuestionIndex((prev) => prev + 1);
-                    }}
-                    style={styles.testNextBtn}
-                  >
-                    <Text style={styles.testNextBtnText}>Next Question</Text>
-                    <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.4} />
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    onPress={handleConfirmSubmitTest}
-                    style={styles.testSubmitBtn}
-                  >
-                    <Sparkles size={16} color="#FFFFFF" />
-                    <Text style={styles.testSubmitBtnText}>Submit Test</Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          )}
-        </SafeAreaView>
-      </Modal>
+      {/* INTERACTIVE TEST RUNNER MODAL (isolated timer & selection state) */}
+      {Boolean(activeTestAssignment) && (
+        <OnlineTestModal
+          key={activeTestAssignment!.id}
+          assignment={activeTestAssignment}
+          onClose={() => setActiveTestAssignment(null)}
+          onSubmitTest={handleTestSubmitFromModal}
+        />
+      )}
 
       {/* ============================================================== */}
       {/* TEST RESULT & SCORE BREAKDOWN CELEBRATORY MODAL               */}
       {/* ============================================================== */}
-      <Modal
-        visible={Boolean(testResultSummary)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setTestResultSummary(null)}
-      >
+      {Boolean(testResultSummary) && (
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={() => setTestResultSummary(null)}
+        >
         <View style={styles.modalOverlay}>
           <View style={styles.resultDialogCard}>
             <View style={styles.resultHeader}>
@@ -1866,121 +1515,32 @@ export default function StudentAcademicScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
       {/* ============================================================== */}
-      {/* HOMEWORK SUBMISSION MODAL                                      */}
+      {/* HOMEWORK SUBMISSION MODAL (isolated input & upload state)      */}
       {/* ============================================================== */}
-      <Modal
-        visible={Boolean(activeHomeworkAssignment)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActiveHomeworkAssignment(null)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
-        >
-          <View style={styles.homeworkModalCard}>
-            <View style={styles.modalHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalHeaderTitle}>Submit Assignment</Text>
-                <Text style={styles.modalHeaderSubtitle}>
-                  {activeHomeworkAssignment?.title}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => setActiveHomeworkAssignment(null)}
-                style={styles.closeCircleBtn}
-              >
-                <X size={18} color="#475569" strokeWidth={2.4} />
-              </Pressable>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
-              <View style={{ gap: 12, paddingVertical: 8 }}>
-                <View style={styles.instructionsBox}>
-                  <Text style={styles.instructionsTitle}>Faculty Prompt:</Text>
-                  <Text style={styles.instructionsText}>
-                    {activeHomeworkAssignment?.description}
-                  </Text>
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.inputLabel}>Written Response / Solution Steps *</Text>
-                  <TextInput
-                    style={[styles.textInput, { height: 95, textAlignVertical: 'top' }]}
-                    multiline
-                    placeholder="Type your complete solution or response..."
-                    value={homeworkAnswerText}
-                    onChangeText={setHomeworkAnswerText}
-                  />
-                </View>
-
-                {/* Real Document Picker Attachment */}
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.inputLabel}>Attached Worksheet / File</Text>
-                  {pickedSubmissionFile ? (
-                    <View style={styles.attachedFilePill}>
-                      <FileText size={14} color="#0066FF" />
-                      <Text style={[styles.attachedFilePillText, { flex: 1 }]} numberOfLines={1}>
-                        {pickedSubmissionFile.name}
-                      </Text>
-                      <Pressable onPress={() => setPickedSubmissionFile(null)} hitSlop={8}>
-                        <X size={14} color="#DC2626" />
-                      </Pressable>
-                    </View>
-                  ) : (
-                    <Pressable
-                      onPress={() => void handlePickHomeworkFile()}
-                      style={styles.attachBtn}
-                    >
-                      <FileCheck2 size={15} color="#0066FF" />
-                      <Text style={styles.attachBtnText}>Attach Worksheet (PDF / Image)</Text>
-                    </Pressable>
-                  )}
-                </View>
-              </View>
-            </ScrollView>
-
-            <View style={styles.homeworkActionsRow}>
-              <Pressable
-                onPress={() => setActiveHomeworkAssignment(null)}
-                style={styles.cancelBtn}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => void handleConfirmSubmitHomework()}
-                disabled={isUploadingAttachment || submitAssignmentMutation.isPending}
-                style={[
-                  styles.confirmSubmitBtn,
-                  (isUploadingAttachment || submitAssignmentMutation.isPending) && { opacity: 0.75 },
-                ]}
-              >
-                {isUploadingAttachment || submitAssignmentMutation.isPending ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Send size={15} color="#FFFFFF" />
-                    <Text style={styles.confirmSubmitBtnText}>Submit to Faculty</Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {Boolean(activeHomeworkAssignment) && (
+        <HomeworkSubmitModal
+          key={activeHomeworkAssignment!.id}
+          assignment={activeHomeworkAssignment}
+          institutionId={student?.institution_id || user?.tenantId || 'general'}
+          isSubmitting={submitAssignmentMutation.isPending}
+          onClose={() => setActiveHomeworkAssignment(null)}
+          onSubmit={handleHomeworkSubmitFromModal}
+        />
+      )}
 
       {/* ============================================================== */}
       {/* REVIEW SUBMISSION & FEEDBACK MODAL                             */}
       {/* ============================================================== */}
-      <Modal
-        visible={Boolean(reviewSubmission)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setReviewSubmission(null)}
-      >
+      {Boolean(reviewSubmission) && (
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={() => setReviewSubmission(null)}
+        >
         <View style={styles.modalOverlay}>
           <View style={styles.reviewModalCard}>
             <View style={styles.modalHeaderRow}>
@@ -2073,16 +1633,18 @@ export default function StudentAcademicScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
       {/* ============================================================== */}
       {/* TIMETABLE SLOT DOSSIER MODAL                                   */}
       {/* ============================================================== */}
-      <Modal
-        visible={Boolean(selectedSlot)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedSlot(null)}
-      >
+      {Boolean(selectedSlot) && (
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={() => setSelectedSlot(null)}
+        >
         <View style={styles.modalBackdrop}>
           <Pressable
             style={styles.modalBackdropPressable}
@@ -2156,6 +1718,7 @@ export default function StudentAcademicScreen() {
           </View>
         </View>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }

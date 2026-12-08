@@ -55,7 +55,7 @@ const TAB_LABELS: Record<string, string> = {
   profile: 'Profile',
 };
 
-export function FloatingTabBar({
+export const FloatingTabBar = React.memo(function FloatingTabBar({
   state,
   descriptors,
   activeColor = '#0066FF',
@@ -84,21 +84,22 @@ export function FloatingTabBar({
         },
       ]}
     >
-      <View style={styles.floatingBar}>
-        {Platform.OS === 'ios' ? (
-          <BlurView
-            intensity={95}
-            tint="light"
-            style={StyleSheet.absoluteFill}
-          />
-        ) : (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: 'rgba(255, 255, 255, 0.94)' },
-            ]}
-          />
-        )}
+      <View style={styles.floatingBarShadow}>
+        <View style={styles.floatingBar}>
+          {Platform.OS === 'ios' ? (
+            <BlurView
+              intensity={75}
+              tint="light"
+              style={StyleSheet.absoluteFill}
+            />
+          ) : (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: 'rgba(255, 255, 255, 0.96)' },
+              ]}
+            />
+          )}
 
         {visibleRoutes.map((route) => {
           const descriptor = descriptors[route.key];
@@ -171,10 +172,11 @@ export function FloatingTabBar({
             </AnimatedPressable>
           );
         })}
+        </View>
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   outerContainer: {
@@ -184,9 +186,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 50,
   },
-  floatingBar: {
+  floatingBarShadow: {
     width: '100%',
     maxWidth: 420,
+    borderRadius: 33,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.08,
+          shadowRadius: 12,
+        }
+      : {
+          elevation: 4,
+        }),
+  },
+  floatingBar: {
+    width: '100%',
     height: 66,
     flexDirection: 'row',
     alignItems: 'center',
@@ -195,16 +211,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor:
       Platform.OS === 'ios'
-        ? 'rgba(255, 255, 255, 0.82)'
-        : 'rgba(255, 255, 255, 0.94)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
+        ? 'rgba(255, 255, 255, 0.85)'
+        : 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.9)',
     paddingHorizontal: 10,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 10,
   },
   tabItem: {
     flex: 1,

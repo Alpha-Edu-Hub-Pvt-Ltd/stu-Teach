@@ -6,7 +6,6 @@ import {
   BackHandler,
   Easing,
   KeyboardAvoidingView,
-  LayoutAnimation,
   Linking,
   Modal,
   Platform,
@@ -17,7 +16,6 @@ import {
   Switch,
   Text,
   TextInput,
-  UIManager,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -58,13 +56,6 @@ import {
   setBiometricLockEnabled,
 } from '@/utils/biometricLock';
 import { haptics } from '@/utils/haptics';
-
-if (
-  Platform.OS === 'android' &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 export default function TeacherProfileScreen() {
   const user = useAuthStore((s) => s.user);
@@ -302,7 +293,6 @@ export default function TeacherProfileScreen() {
 
   const togglePill = (key: string) => {
     void haptics.selection();
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedPill((prev) => (prev === key ? null : key));
   };
 

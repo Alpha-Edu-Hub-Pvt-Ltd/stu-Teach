@@ -1,8 +1,9 @@
 import '../global.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { Fingerprint } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +23,7 @@ import { flushOfflineQueue } from '@/utils/offlineQueue';
 import { captureAppError, initTelemetry, wrapWithTelemetry } from '@/utils/telemetry';
 
 initTelemetry();
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -208,14 +210,14 @@ function RootLayout() {
     return () => sub.remove();
   }, [isHydrated, navigateFromNotificationResponse, token]);
 
+  useEffect(() => {
+    if (isHydrated) {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [isHydrated]);
+
   if (!isHydrated) {
-    return (
-      <SafeAreaProvider>
-        <View className="flex-1 items-center justify-center bg-white">
-          <ActivityIndicator size="large" color="#0066FF" />
-        </View>
-      </SafeAreaProvider>
-    );
+    return null;
   }
 
   return (
@@ -227,7 +229,8 @@ function RootLayout() {
             screenOptions={{
               headerShown: false,
               animation: 'fade_from_bottom',
-              animationDuration: 220,
+              animationDuration: 180,
+              contentStyle: { backgroundColor: '#F8FAFC' },
             }}
           >
             <Stack.Screen name="index" />

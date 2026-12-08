@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   ArrowLeft,
   ArrowRight,
@@ -141,6 +143,8 @@ export default function TeacherHomeClassScreen() {
   const [step, setStep] = useState<1 | 2>(1);
   const [rosterSearch, setRosterSearch] = useState('');
   const [dmSearch, setDmSearch] = useState('');
+  const debouncedRosterSearch = useDebouncedValue(rosterSearch, 250);
+  const debouncedDmSearch = useDebouncedValue(dmSearch, 250);
   const [activeDmStudent, setActiveDmStudent] = useState<{
     id: string;
     fullName: string;
@@ -155,10 +159,23 @@ export default function TeacherHomeClassScreen() {
   const [absenceRemarks, setAbsenceRemarks] = useState<Record<string, string>>({});
   const [notifyGuardians, setNotifyGuardians] = useState<Record<string, boolean>>({});
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 30,
+  });
+
+  const hasBundleHomeroom = Boolean(facultyBundleQuery.data?.homeroom);
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !facultyBundleQuery.isLoading &&
+      !hasBundleHomeroom,
   });
 
   const staffQuery = useQuery({
@@ -168,23 +185,33 @@ export default function TeacherHomeClassScreen() {
         staffId: user?.userId,
         institutionId: user?.tenantId,
       }),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !facultyBundleQuery.isLoading &&
+      !hasBundleHomeroom,
   });
 
   const homeroomClassQuery = useQuery({
     queryKey: ['teacher-canonical-homeroom', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getHomeroomByTeacher(user!.userId, user?.tenantId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !facultyBundleQuery.isLoading &&
+      !hasBundleHomeroom,
   });
 
   const dashboard = dashboardQuery.data;
   const resolvedInstitutionId =
     user?.tenantId ||
+    facultyBundleQuery.data?.homeroom?.institution_id ||
     homeroomClassQuery.data?.institution_id ||
     staffQuery.data?.institution_id ||
     '';
   const rawHomeroom =
+    (facultyBundleQuery.data?.homeroom
+      ? `${facultyBundleQuery.data.homeroom.class_grade}-${facultyBundleQuery.data.homeroom.section}`
+      : '') ||
     (homeroomClassQuery.data
       ? `${homeroomClassQuery.data.class_grade}-${homeroomClassQuery.data.section}`
       : '') ||
@@ -224,7 +251,7 @@ export default function TeacherHomeClassScreen() {
   );
 
   const filteredStudents = useMemo(() => {
-    const q = rosterSearch.trim().toLowerCase();
+    const q = debouncedRosterSearch.trim().toLowerCase();
     if (!q) return students;
     return students.filter(
       (st) =>
@@ -232,7 +259,7 @@ export default function TeacherHomeClassScreen() {
         st.roll_number?.toLowerCase().includes(q) ||
         st.student_code?.toLowerCase().includes(q)
     );
-  }, [rosterSearch, students]);
+  }, [debouncedRosterSearch, students]);
 
   const homeroomMessagesQuery = useQuery({
     queryKey: ['homeroom-messages', resolvedInstitutionId, user?.userId],
@@ -266,7 +293,7 @@ export default function TeacherHomeClassScreen() {
       msgsByStudent.set(m.student_id, list);
     }
 
-    const q = dmSearch.trim().toLowerCase();
+    const q = debouncedDmSearch.trim().toLowerCase();
     const list = students
       .filter((st) => {
         if (!q) return true;
@@ -294,7 +321,7 @@ export default function TeacherHomeClassScreen() {
       return (a.student.full_name || '').localeCompare(b.student.full_name || '');
     });
     return list;
-  }, [allHomeroomMessages, dmSearch, students]);
+  }, [allHomeroomMessages, debouncedDmSearch, students]);
 
   const activeThreadMessages = useMemo(() => {
     if (!activeDmStudent) return [];
@@ -778,10 +805,17 @@ export default function TeacherHomeClassScreen() {
             {dashboardQuery.isLoading || homeroomStudentsQuery.isLoading ? (
               <SkeletonList count={4} />
             ) : filteredStudents.length > 0 ? (
-              <View style={styles.studentsList}>
-                {filteredStudents.map((st) => (
+              <FlatList
+                data={filteredStudents}
+                keyExtractor={(item) => item.id}
+                scrollEnabled={false}
+                initialNumToRender={14}
+                maxToRenderPerBatch={10}
+                windowSize={5}
+                removeClippedSubviews={Platform.OS === 'android'}
+                contentContainerStyle={styles.studentsList}
+                renderItem={({ item: st }) => (
                   <RollCallRow
-                    key={st.id}
                     id={st.id}
                     fullName={st.full_name}
                     studentCode={st.student_code}
@@ -789,8 +823,8 @@ export default function TeacherHomeClassScreen() {
                     status={attendanceRecords[st.id] || 'present'}
                     onToggle={handleToggleAttendance}
                   />
-                ))}
-              </View>
+                )}
+              />
             ) : students.length > 0 ? (
               <View style={styles.emptyContainer}>
                 <Search size={32} color="#94A3B8" />

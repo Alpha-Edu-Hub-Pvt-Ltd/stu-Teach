@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -49,6 +50,7 @@ import {
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import {
+  AssignmentItem,
   AssignmentType,
   TestQuestion,
 } from '@/features/assignments';
@@ -661,100 +663,28 @@ export default function TeacherAssignmentsScreen() {
         </View>
 
         {filteredAssignments.length > 0 ? (
-          <View style={styles.assignmentList}>
-            {filteredAssignments.map((item) => {
-              const isTest = item.type === 'ONLINE_TEST';
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.assignmentCard}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    void haptics.selection();
-                    router.push({
-                      pathname: '/(teacher)/assignment-report',
-                      params: { assignmentId: item.id },
-                    });
-                  }}
-                >
-                  {/* Card Header */}
-                  <View style={styles.assignmentCardTop}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <View
-                        style={[
-                          styles.typeBadge,
-                          isTest ? { backgroundColor: '#EFF6FF' } : { backgroundColor: '#F0FDF4' },
-                        ]}
-                      >
-                        {isTest ? (
-                          <PenTool size={11} color="#0066FF" strokeWidth={2.4} />
-                        ) : (
-                          <FileText size={11} color="#059669" strokeWidth={2.4} />
-                        )}
-                        <Text
-                          style={[
-                            styles.typeBadgeText,
-                            isTest ? { color: '#0066FF' } : { color: '#059669' },
-                          ]}
-                        >
-                          {isTest ? 'ONLINE TEST' : 'HOMEWORK'}
-                        </Text>
-                      </View>
-
-                      <View style={styles.classTargetTag}>
-                        <GraduationCap size={11} color="#475569" />
-                        <Text style={styles.classTargetTagText}>{item.targetClass}</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.dueWrap}>
-                      <Calendar size={12} color="#64748B" />
-                      <Text style={styles.dueText}>Due: {item.dueDate}</Text>
-                    </View>
-                  </View>
-
-                  {/* Title & Subject */}
-                  <View style={{ gap: 2 }}>
-                    <Text style={styles.assignmentTitle}>{item.title}</Text>
-                    <Text style={styles.assignmentSubjectText}>{item.subject}</Text>
-                  </View>
-
-                  <Text style={styles.assignmentDesc} numberOfLines={2}>
-                    {item.description}
-                  </Text>
-
-                  {/* Footer Metrics & Action */}
-                  <View style={styles.assignmentFooter}>
-                    <View style={styles.footerStatsRow}>
-                      <View style={styles.footerStatItem}>
-                        <Text style={styles.footerStatLabel}>Max Marks</Text>
-                        <Text style={styles.footerStatVal}>{item.totalMarks}</Text>
-                      </View>
-                      <View style={styles.footerStatDivider} />
-                      <View style={styles.footerStatItem}>
-                        <Text style={styles.footerStatLabel}>Submissions</Text>
-                        <Text style={[styles.footerStatVal, { color: '#0066FF' }]}>
-                          {item.submissionsCount ?? 0}
-                        </Text>
-                      </View>
-                      <View style={styles.footerStatDivider} />
-                      <View style={styles.footerStatItem}>
-                        <Text style={styles.footerStatLabel}>Evaluated</Text>
-                        <Text style={[styles.footerStatVal, { color: '#059669' }]}>
-                          {item.evaluatedCount ?? 0}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.viewResultPill}>
-                      <Text style={styles.viewResultPillText}>View Result</Text>
-                      <ChevronRight size={13} color="#059669" />
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <FlatList
+            data={filteredAssignments}
+            keyExtractor={(item) => item.id}
+            scrollEnabled={false}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+            contentContainerStyle={styles.assignmentList}
+            renderItem={({ item }) => (
+              <TeacherAssignmentCard
+                item={item}
+                onPress={(id) => {
+                  void haptics.selection();
+                  router.push({
+                    pathname: '/(teacher)/assignment-report',
+                    params: { assignmentId: id },
+                  });
+                }}
+              />
+            )}
+          />
         ) : (
           <View style={styles.emptyContainer}>
             <FilePlus2 size={42} color="#94A3B8" />
@@ -800,8 +730,9 @@ export default function TeacherAssignmentsScreen() {
       {/* ================================================================ */}
       {/* AI 10-MCQ GENERATOR MODAL (GROQ API INTEGRATION)                 */}
       {/* ================================================================ */}
+      {isAiModalOpen && (
       <Modal
-        visible={isAiModalOpen}
+        visible
         transparent
         animationType="slide"
         onRequestClose={handleBack}
@@ -1099,11 +1030,13 @@ export default function TeacherAssignmentsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
 
       {/* ================================================================ */}
       {/* MANUAL ASSIGNMENT & ONLINE TEST WIZARD                           */}
       {/* ================================================================ */}
-      <Modal visible={isCreateModalOpen} transparent animationType="slide">
+      {isCreateModalOpen && (
+      <Modal visible transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}
@@ -1575,9 +1508,99 @@ export default function TeacherAssignmentsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }
+
+const TeacherAssignmentCard = React.memo(function TeacherAssignmentCard({
+  item,
+  onPress,
+}: {
+  item: AssignmentItem;
+  onPress: (id: string) => void;
+}) {
+  const isTest = item.type === 'ONLINE_TEST';
+  return (
+    <TouchableOpacity
+      style={styles.assignmentCard}
+      activeOpacity={0.8}
+      onPress={() => onPress(item.id)}
+    >
+      <View style={styles.assignmentCardTop}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View
+            style={[
+              styles.typeBadge,
+              isTest ? { backgroundColor: '#EFF6FF' } : { backgroundColor: '#F0FDF4' },
+            ]}
+          >
+            {isTest ? (
+              <PenTool size={11} color="#0066FF" strokeWidth={2.4} />
+            ) : (
+              <FileText size={11} color="#059669" strokeWidth={2.4} />
+            )}
+            <Text
+              style={[
+                styles.typeBadgeText,
+                isTest ? { color: '#0066FF' } : { color: '#059669' },
+              ]}
+            >
+              {isTest ? 'ONLINE TEST' : 'HOMEWORK'}
+            </Text>
+          </View>
+
+          <View style={styles.classTargetTag}>
+            <GraduationCap size={11} color="#475569" />
+            <Text style={styles.classTargetTagText}>{item.targetClass}</Text>
+          </View>
+        </View>
+
+        <View style={styles.dueWrap}>
+          <Calendar size={12} color="#64748B" />
+          <Text style={styles.dueText}>Due: {item.dueDate}</Text>
+        </View>
+      </View>
+
+      <View style={{ gap: 2 }}>
+        <Text style={styles.assignmentTitle}>{item.title}</Text>
+        <Text style={styles.assignmentSubjectText}>{item.subject}</Text>
+      </View>
+
+      <Text style={styles.assignmentDesc} numberOfLines={2}>
+        {item.description}
+      </Text>
+
+      <View style={styles.assignmentFooter}>
+        <View style={styles.footerStatsRow}>
+          <View style={styles.footerStatItem}>
+            <Text style={styles.footerStatLabel}>Max Marks</Text>
+            <Text style={styles.footerStatVal}>{item.totalMarks}</Text>
+          </View>
+          <View style={styles.footerStatDivider} />
+          <View style={styles.footerStatItem}>
+            <Text style={styles.footerStatLabel}>Submissions</Text>
+            <Text style={[styles.footerStatVal, { color: '#0066FF' }]}>
+              {item.submissionsCount ?? 0}
+            </Text>
+          </View>
+          <View style={styles.footerStatDivider} />
+          <View style={styles.footerStatItem}>
+            <Text style={styles.footerStatLabel}>Evaluated</Text>
+            <Text style={[styles.footerStatVal, { color: '#059669' }]}>
+              {item.evaluatedCount ?? 0}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.viewResultPill}>
+          <Text style={styles.viewResultPillText}>View Result</Text>
+          <ChevronRight size={13} color="#059669" />
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 const styles = StyleSheet.create({
   safeArea: {

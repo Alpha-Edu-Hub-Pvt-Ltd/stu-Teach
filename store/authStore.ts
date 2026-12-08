@@ -52,7 +52,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     const writes: Promise<void>[] = [
       secureStorage.setItem(STORAGE_KEYS.TOKEN, token),
-      secureStorage.setItem(STORAGE_KEYS.TENANT_ID, user.tenantId),
       secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user)),
     ];
     if (supabaseClaimToken) {

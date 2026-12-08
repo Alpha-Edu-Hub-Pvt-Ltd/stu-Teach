@@ -1,3 +1,4 @@
+import { readLocalCache, writeLocalCache } from '@/utils/localCache';
 import { secureStorage } from '@/utils/storage';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
@@ -149,9 +150,9 @@ class AssignmentRepository {
     if (this.assignmentsCache) return this.assignmentsCache;
 
     try {
-      const stored = await secureStorage.getItem(assignmentsKey);
-      if (stored) {
-        this.assignmentsCache = JSON.parse(stored) as AssignmentItem[];
+      const cached = await readLocalCache<AssignmentItem[]>(assignmentsKey);
+      if (cached?.data) {
+        this.assignmentsCache = cached.data;
         return this.assignmentsCache;
       }
     } catch {
@@ -208,9 +209,9 @@ class AssignmentRepository {
     }
 
     try {
-      const stored = await secureStorage.getItem(submissionsKey);
-      if (stored) {
-        this.submissionsCache = JSON.parse(stored) as StudentSubmission[];
+      const cached = await readLocalCache<StudentSubmission[]>(submissionsKey);
+      if (cached?.data) {
+        this.submissionsCache = cached.data;
         return assignmentId
           ? this.submissionsCache.filter((s) => s.assignmentId === assignmentId)
           : this.submissionsCache;
@@ -382,23 +383,15 @@ class AssignmentRepository {
 
   private async persistAssignments(key?: string): Promise<void> {
     if (this.assignmentsCache) {
-      try {
-        const storageKey = key || this.getStorageKeys(this.ensureScope()).assignmentsKey;
-        await secureStorage.setItem(storageKey, JSON.stringify(this.assignmentsCache));
-      } catch {
-        // Ignore
-      }
+      const storageKey = key || this.getStorageKeys(this.ensureScope()).assignmentsKey;
+      await writeLocalCache(storageKey, this.assignmentsCache);
     }
   }
 
   private async persistSubmissions(key?: string): Promise<void> {
     if (this.submissionsCache) {
-      try {
-        const storageKey = key || this.getStorageKeys(this.ensureScope()).submissionsKey;
-        await secureStorage.setItem(storageKey, JSON.stringify(this.submissionsCache));
-      } catch {
-        // Ignore
-      }
+      const storageKey = key || this.getStorageKeys(this.ensureScope()).submissionsKey;
+      await writeLocalCache(storageKey, this.submissionsCache);
     }
   }
 }

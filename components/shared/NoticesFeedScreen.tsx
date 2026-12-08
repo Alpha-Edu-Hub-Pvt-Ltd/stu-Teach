@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   ArrowLeft,
   ChevronDown,
@@ -70,6 +71,7 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
   const insets = useSafeAreaInsets();
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const isTeacher = role === 'TEACHER';
@@ -94,8 +96,8 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
   }, [rawNotices, user?.userId]);
 
   const notices = useMemo(() => {
-    if (!searchQuery.trim()) return rawNotices;
-    const q = searchQuery.toLowerCase();
+    if (!debouncedSearchQuery.trim()) return rawNotices;
+    const q = debouncedSearchQuery.toLowerCase();
     return rawNotices.filter(
       (n) =>
         n.title.toLowerCase().includes(q) ||
@@ -103,7 +105,7 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
         n.author?.toLowerCase().includes(q) ||
         n.category?.toLowerCase().includes(q)
     );
-  }, [rawNotices, searchQuery]);
+  }, [rawNotices, debouncedSearchQuery]);
 
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;

@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   ArrowLeft,
   Calendar,
@@ -41,6 +42,7 @@ export default function TeacherStudentsScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
 
   const handleBack = useCallback(() => {
@@ -97,14 +99,16 @@ export default function TeacherStudentsScreen() {
     return dashboard?.students ?? [];
   }, [bundle, dashboard]);
 
-  const q = (searchQuery || '').trim().toLowerCase();
-  const filteredStudents = students.filter(
-    (s) =>
-      !q ||
-      (s.full_name || '').toLowerCase().includes(q) ||
-      (s.student_code || '').toLowerCase().includes(q) ||
-      (s.class_grade || '').toLowerCase().includes(q)
-  );
+  const filteredStudents = useMemo(() => {
+    const q = (debouncedSearchQuery || '').trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        (s.full_name || '').toLowerCase().includes(q) ||
+        (s.student_code || '').toLowerCase().includes(q) ||
+        (s.class_grade || '').toLowerCase().includes(q)
+    );
+  }, [debouncedSearchQuery, students]);
 
   const renderStudentItem = useCallback(
     ({ item: st }: { item: (typeof students)[0] }) => (
@@ -171,27 +175,12 @@ export default function TeacherStudentsScreen() {
 
   const ListHeader = useMemo(
     () => (
-      <View>
-        {/* Search Bar */}
-        <View style={styles.searchBar}>
-          <Search size={18} color="#94A3B8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search students by name or code..."
-            placeholderTextColor="#94A3B8"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
-
-        {/* Directory List */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Enrolled Students</Text>
-          <Text style={styles.sectionMeta}>{filteredStudents.length} Matching</Text>
-        </View>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle}>Enrolled Students</Text>
+        <Text style={styles.sectionMeta}>{filteredStudents.length} Matching</Text>
       </View>
     ),
-    [filteredStudents.length, searchQuery]
+    [filteredStudents.length]
   );
 
   const isStudentsLoading =
@@ -243,6 +232,20 @@ export default function TeacherStudentsScreen() {
           <Text style={styles.headerCountBadgeText}>
             {students.length} Total
           </Text>
+        </View>
+      </View>
+
+      {/* Search Bar (kept outside FlatList to prevent Android TextInput focus loss) */}
+      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <View style={[styles.searchBar, { marginBottom: 4 }]}>
+          <Search size={18} color="#94A3B8" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search students by name or code..."
+            placeholderTextColor="#94A3B8"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
         </View>
       </View>
 

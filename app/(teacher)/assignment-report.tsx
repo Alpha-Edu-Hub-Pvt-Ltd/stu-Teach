@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -52,6 +53,7 @@ import { showSuccessToast } from '@/store/toastStore';
 import { StudentSubmission } from '@/features/assignments';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 type ReportTab = 'OVERVIEW' | 'STUDENTS' | 'KEY';
 type RosterFilter = 'ALL' | 'EVALUATED' | 'PENDING' | 'NOT_SUBMITTED';
@@ -68,6 +70,7 @@ export default function AssignmentResultReportScreen() {
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('ALL');
   const [sortMode, setSortMode] = useState<SortMode>('ROLL');
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
 
   // Evaluation / Inspection Drawer
   const [inspectSubmission, setInspectSubmission] = useState<StudentSubmission | null>(null);
@@ -367,7 +370,7 @@ export default function AssignmentResultReportScreen() {
 
   // Filtered and sorted roster
   const visibleRoster = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = debouncedSearchQuery.trim().toLowerCase();
     const filtered = classRoster.filter((row) => {
       const matchesSearch =
         !q ||
@@ -396,7 +399,7 @@ export default function AssignmentResultReportScreen() {
       if (!isNaN(rA) && !isNaN(rB)) return rA - rB;
       return a.studentName.localeCompare(b.studentName);
     });
-  }, [classRoster, rosterFilter, searchQuery, sortMode]);
+  }, [classRoster, debouncedSearchQuery, rosterFilter, sortMode]);
 
   const openInspectModal = (sub: StudentSubmission) => {
     void haptics.selection();
@@ -986,147 +989,157 @@ export default function AssignmentResultReportScreen() {
                   </View>
                 </View>
               ) : (
-                visibleRoster.map((row) => {
-                  const sub = row.submission;
-                  const hasSubmitted = Boolean(sub);
-                  const isGraded = sub?.status === 'EVALUATED';
+                <FlatList
+                  data={visibleRoster}
+                  keyExtractor={(item) => item.id}
+                  scrollEnabled={false}
+                  initialNumToRender={12}
+                  maxToRenderPerBatch={10}
+                  windowSize={5}
+                  removeClippedSubviews={Platform.OS === 'android'}
+                  ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+                  renderItem={({ item: row }) => {
+                    const sub = row.submission;
+                    const hasSubmitted = Boolean(sub);
+                    const isGraded = sub?.status === 'EVALUATED';
 
-                  return (
-                    <View key={row.id} style={styles.studentCard}>
-                      <View style={styles.studentCardTop}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    return (
+                      <View style={styles.studentCard}>
+                        <View style={styles.studentCardTop}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                            <View
+                              style={[
+                                styles.rankBadge,
+                                row.rank === 1 && { backgroundColor: '#FEF3C7' },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.rankBadgeText,
+                                  row.rank === 1 && { color: '#D97706' },
+                                ]}
+                              >
+                                {row.rank ? `#${row.rank}` : row.rollNumber}
+                              </Text>
+                            </View>
+
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.studentName}>{row.studentName}</Text>
+                              <Text style={styles.studentMeta}>
+                                Roll {row.rollNumber} • {row.studentCode}
+                              </Text>
+                            </View>
+                          </View>
+
                           <View
                             style={[
-                              styles.rankBadge,
-                              row.rank === 1 && { backgroundColor: '#FEF3C7' },
+                              styles.statusBadge,
+                              isGraded
+                                ? { backgroundColor: '#ECFDF5' }
+                                : hasSubmitted
+                                ? { backgroundColor: '#FEF3C7' }
+                                : { backgroundColor: '#F1F5F9' },
                             ]}
                           >
                             <Text
                               style={[
-                                styles.rankBadgeText,
-                                row.rank === 1 && { color: '#D97706' },
+                                styles.statusBadgeText,
+                                isGraded
+                                  ? { color: '#059669' }
+                                  : hasSubmitted
+                                  ? { color: '#D97706' }
+                                  : { color: '#64748B' },
                               ]}
                             >
-                              {row.rank ? `#${row.rank}` : row.rollNumber}
-                            </Text>
-                          </View>
-
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.studentName}>{row.studentName}</Text>
-                            <Text style={styles.studentMeta}>
-                              Roll {row.rollNumber} • {row.studentCode}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            isGraded
-                              ? { backgroundColor: '#ECFDF5' }
-                              : hasSubmitted
-                              ? { backgroundColor: '#FEF3C7' }
-                              : { backgroundColor: '#F1F5F9' },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.statusBadgeText,
-                              isGraded
-                                ? { color: '#059669' }
+                              {isGraded
+                                ? `${sub?.obtainedMarks}/${sub?.maxMarks} (${row.percentage}%)`
                                 : hasSubmitted
-                                ? { color: '#D97706' }
-                                : { color: '#64748B' },
-                            ]}
-                          >
-                            {isGraded
-                              ? `${sub?.obtainedMarks}/${sub?.maxMarks} (${row.percentage}%)`
-                              : hasSubmitted
-                              ? 'Pending Grade'
-                              : 'Not Submitted'}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {row.percentage !== null && (
-                        <View style={styles.studentScoreTrack}>
-                          <View
-                            style={[
-                              styles.studentScoreFill,
-                              {
-                                width: `${Math.min(100, row.percentage)}%`,
-                                backgroundColor:
-                                  row.percentage >= 75
-                                    ? '#059669'
-                                    : row.percentage >= 40
-                                    ? '#0066FF'
-                                    : '#EF4444',
-                              },
-                            ]}
-                          />
-                        </View>
-                      )}
-
-                      {Boolean(sub?.writtenAnswer) && (
-                        <Text style={styles.writtenPreview} numberOfLines={2}>
-                          &quot;{sub?.writtenAnswer}&quot;
-                        </Text>
-                      )}
-
-                      {Boolean(sub?.attachedFileName) && (
-                        <View style={styles.fileChip}>
-                          <FileText size={12} color="#0066FF" />
-                          <Text style={styles.fileChipText}>
-                            {sub?.attachedFileName} ({sub?.attachedFileSize || 'Document'})
-                          </Text>
-                        </View>
-                      )}
-
-                      {Boolean(sub?.feedback) && (
-                        <View style={styles.feedbackRow}>
-                          <MessageSquare size={12} color="#059669" />
-                          <Text style={styles.feedbackText} numberOfLines={2}>
-                            {sub?.feedback}
-                          </Text>
-                        </View>
-                      )}
-
-                      <View style={styles.studentCardBottom}>
-                        <Text style={styles.timestampText}>
-                          {hasSubmitted && sub?.submittedAt
-                            ? `Submitted ${new Date(sub.submittedAt).toLocaleDateString()}`
-                            : 'Awaiting submission'}
-                        </Text>
-
-                        {hasSubmitted ? (
-                          <Pressable
-                            onPress={() => openInspectModal(sub!)}
-                            style={styles.inspectBtn}
-                          >
-                            <Award size={13} color="#FFFFFF" />
-                            <Text style={styles.inspectBtnText}>
-                              {isGraded ? 'Inspect & Edit' : 'Grade Submission'}
+                                ? 'Pending Grade'
+                                : 'Not Submitted'}
                             </Text>
-                          </Pressable>
-                        ) : (
-                          <Pressable
-                            disabled={remindStudentsMutation.isPending}
-                            onPress={() => {
-                              remindStudentsMutation.mutate({
-                                studentIds: row.id ? [row.id] : undefined,
-                                label: row.studentName,
-                              });
-                            }}
-                            style={[styles.inspectBtn, { backgroundColor: '#0066FF' }]}
-                          >
-                            <Send size={12} color="#FFFFFF" />
-                            <Text style={styles.inspectBtnText}>Remind</Text>
-                          </Pressable>
+                          </View>
+                        </View>
+
+                        {row.percentage !== null && (
+                          <View style={styles.studentScoreTrack}>
+                            <View
+                              style={[
+                                styles.studentScoreFill,
+                                {
+                                  width: `${Math.min(100, row.percentage)}%`,
+                                  backgroundColor:
+                                    row.percentage >= 75
+                                      ? '#059669'
+                                      : row.percentage >= 40
+                                      ? '#0066FF'
+                                      : '#EF4444',
+                                },
+                              ]}
+                            />
+                          </View>
                         )}
+
+                        {Boolean(sub?.writtenAnswer) && (
+                          <Text style={styles.writtenPreview} numberOfLines={2}>
+                            &quot;{sub?.writtenAnswer}&quot;
+                          </Text>
+                        )}
+
+                        {Boolean(sub?.attachedFileName) && (
+                          <View style={styles.fileChip}>
+                            <FileText size={12} color="#0066FF" />
+                            <Text style={styles.fileChipText}>
+                              {sub?.attachedFileName} ({sub?.attachedFileSize || 'Document'})
+                            </Text>
+                          </View>
+                        )}
+
+                        {Boolean(sub?.feedback) && (
+                          <View style={styles.feedbackRow}>
+                            <MessageSquare size={12} color="#059669" />
+                            <Text style={styles.feedbackText} numberOfLines={2}>
+                              {sub?.feedback}
+                            </Text>
+                          </View>
+                        )}
+
+                        <View style={styles.studentCardBottom}>
+                          <Text style={styles.timestampText}>
+                            {hasSubmitted && sub?.submittedAt
+                              ? `Submitted ${new Date(sub.submittedAt).toLocaleDateString()}`
+                              : 'Awaiting submission'}
+                          </Text>
+
+                          {hasSubmitted ? (
+                            <Pressable
+                              onPress={() => openInspectModal(sub!)}
+                              style={styles.inspectBtn}
+                            >
+                              <Award size={13} color="#FFFFFF" />
+                              <Text style={styles.inspectBtnText}>
+                                {isGraded ? 'Inspect & Edit' : 'Grade Submission'}
+                              </Text>
+                            </Pressable>
+                          ) : (
+                            <Pressable
+                              disabled={remindStudentsMutation.isPending}
+                              onPress={() => {
+                                remindStudentsMutation.mutate({
+                                  studentIds: row.id ? [row.id] : undefined,
+                                  label: row.studentName,
+                                });
+                              }}
+                              style={[styles.inspectBtn, { backgroundColor: '#0066FF' }]}
+                            >
+                              <Send size={12} color="#FFFFFF" />
+                              <Text style={styles.inspectBtnText}>Remind</Text>
+                            </Pressable>
+                          )}
+                        </View>
                       </View>
-                    </View>
-                  );
-                })
+                    );
+                  }}
+                />
               )}
             </View>
           )}
@@ -1211,8 +1224,9 @@ export default function AssignmentResultReportScreen() {
       {/* ================================================================== */}
       {/* STUDENT RESPONSE INSPECTION & GRADING SHEET                        */}
       {/* ================================================================== */}
+      {Boolean(inspectSubmission) && (
       <Modal
-        visible={Boolean(inspectSubmission)}
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setInspectSubmission(null)}
@@ -1377,6 +1391,7 @@ export default function AssignmentResultReportScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
     </View>
   );
 }

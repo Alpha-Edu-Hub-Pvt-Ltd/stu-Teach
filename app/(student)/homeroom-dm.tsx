@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,15 +16,92 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MessageCircle, Send, ShieldCheck } from 'lucide-react-native';
 import { dispatchPushNotification } from '@/services/notifications';
-import { supabaseDataService } from '@/services/supabase';
+import { HomeroomMessageRecord, supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { haptics } from '@/utils/haptics';
+
+const MessageBubble = React.memo(function MessageBubble({
+  msg,
+}: {
+  msg: HomeroomMessageRecord;
+}) {
+  const isMine = msg.sender_role === 'STUDENT';
+  return (
+    <View
+      style={[
+        styles.bubbleWrap,
+        isMine ? styles.bubbleWrapMine : styles.bubbleWrapTheirs,
+      ]}
+    >
+      <View
+        style={[
+          styles.bubble,
+          isMine ? styles.bubbleMine : styles.bubbleTheirs,
+        ]}
+      >
+        <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>
+          {msg.body}
+        </Text>
+      </View>
+      <Text style={styles.bubbleTime}>
+        {new Date(msg.created_at).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}
+      </Text>
+    </View>
+  );
+});
+
+const MessageComposer = React.memo(function MessageComposer({
+  teacherName,
+  isSending,
+  onSend,
+}: {
+  teacherName: string;
+  isSending: boolean;
+  onSend: (text: string, clear: () => void) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const handleSend = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    onSend(trimmed, () => setDraft(''));
+  };
+
+  return (
+    <View style={styles.composerBar}>
+      <TextInput
+        value={draft}
+        onChangeText={setDraft}
+        placeholder={`Message ${teacherName}...`}
+        placeholderTextColor="#94A3B8"
+        style={styles.composerInput}
+        multiline
+        maxLength={1000}
+      />
+      <Pressable
+        disabled={!draft.trim() || isSending}
+        onPress={handleSend}
+        style={[
+          styles.sendBtn,
+          (!draft.trim() || isSending) && { opacity: 0.45 },
+        ]}
+      >
+        {isSending ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <Send size={16} color="#FFFFFF" />
+        )}
+      </Pressable>
+    </View>
+  );
+});
 
 export default function StudentHomeroomDmScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const [draft, setDraft] = useState('');
 
   const studentBundleQuery = useQuery({
     queryKey: ['student-bundle', user?.userId, user?.tenantId],
@@ -99,7 +176,6 @@ export default function StudentHomeroomDmScreen() {
       });
     },
     onSuccess: (msg) => {
-      setDraft('');
       void haptics.success();
       void queryClient.invalidateQueries({ queryKey: ['student-homeroom-messages'] });
       void dispatchPushNotification({
@@ -154,94 +230,50 @@ export default function StudentHomeroomDmScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={styles.chatContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {studentBundleQuery.isLoading || messagesQuery.isLoading ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="small" color="#0066FF" />
-            </View>
-          ) : !homeroomTeacherId ? (
-            <View style={styles.centerBox}>
-              <MessageCircle size={34} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>Homeroom Faculty Not Assigned</Text>
-              <Text style={styles.emptyDesc}>
-                Once your institution assigns a homeroom teacher to your class, you can message them directly here.
-              </Text>
-            </View>
-          ) : messages.length === 0 ? (
-            <View style={styles.centerBox}>
-              <MessageCircle size={34} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>Message Your Homeroom Teacher</Text>
-              <Text style={styles.emptyDesc}>
-                Ask questions about attendance, leave, or class updates directly with {homeroomTeacherName}.
-              </Text>
-            </View>
-          ) : (
-            messages.map((msg) => {
-              const isMine = msg.sender_role === 'STUDENT';
-              return (
-                <View
-                  key={msg.id}
-                  style={[
-                    styles.bubbleWrap,
-                    isMine ? styles.bubbleWrapMine : styles.bubbleWrapTheirs,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.bubble,
-                      isMine ? styles.bubbleMine : styles.bubbleTheirs,
-                    ]}
-                  >
-                    <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>
-                      {msg.body}
-                    </Text>
-                  </View>
-                  <Text style={styles.bubbleTime}>
-                    {new Date(msg.created_at).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </Text>
-                </View>
-              );
-            })
-          )}
-        </ScrollView>
+        {studentBundleQuery.isLoading || messagesQuery.isLoading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="small" color="#0066FF" />
+          </View>
+        ) : !homeroomTeacherId ? (
+          <View style={styles.centerBox}>
+            <MessageCircle size={34} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>Homeroom Faculty Not Assigned</Text>
+            <Text style={styles.emptyDesc}>
+              Once your institution assigns a homeroom teacher to your class, you can message them directly here.
+            </Text>
+          </View>
+        ) : messages.length === 0 ? (
+          <View style={styles.centerBox}>
+            <MessageCircle size={34} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>Message Your Homeroom Teacher</Text>
+            <Text style={styles.emptyDesc}>
+              Ask questions about attendance, leave, or class updates directly with {homeroomTeacherName}.
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={messages}
+            keyExtractor={(msg) => msg.id}
+            renderItem={({ item }) => <MessageBubble msg={item} />}
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.chatContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
+          />
+        )}
 
         {Boolean(homeroomTeacherId) && (
-          <View style={styles.composerBar}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={`Message ${homeroomTeacherName}...`}
-              placeholderTextColor="#94A3B8"
-              style={styles.composerInput}
-              multiline
-              maxLength={1000}
-            />
-            <Pressable
-              disabled={!draft.trim() || sendMutation.isPending}
-              onPress={() => {
-                if (!draft.trim()) return;
-                sendMutation.mutate(draft.trim());
-              }}
-              style={[
-                styles.sendBtn,
-                (!draft.trim() || sendMutation.isPending) && { opacity: 0.45 },
-              ]}
-            >
-              {sendMutation.isPending ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Send size={16} color="#FFFFFF" />
-              )}
-            </Pressable>
-          </View>
+          <MessageComposer
+            teacherName={homeroomTeacherName}
+            isSending={sendMutation.isPending}
+            onSend={(text, clear) => {
+              sendMutation.mutate(text, { onSuccess: clear });
+            }}
+          />
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>

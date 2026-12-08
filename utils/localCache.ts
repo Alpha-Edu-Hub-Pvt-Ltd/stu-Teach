@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const CACHE_PREFIX = 'alpha_eduhub_cache_v1:';
+const MAX_CACHE_AGE_MS = 1000 * 60 * 60 * 24; // 24 hours
+const MAX_CACHE_ENTRY_BYTES = 256 * 1024; // 256 KB per entry cap
 
 interface CachedEntry<T> {
   data: T;
@@ -16,6 +18,12 @@ export async function readLocalCache<T>(key: string): Promise<CachedEntry<T> | n
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedEntry<T>;
     if (parsed && typeof parsed === 'object' && 'data' in parsed) {
+      if (
+        typeof parsed.updatedAt === 'number' &&
+        Date.now() - parsed.updatedAt > MAX_CACHE_AGE_MS
+      ) {
+        return null;
+      }
       return parsed;
     }
     return null;
@@ -30,7 +38,11 @@ export async function readLocalCache<T>(key: string): Promise<CachedEntry<T> | n
 export async function writeLocalCache<T>(key: string, data: T): Promise<void> {
   try {
     const payload: CachedEntry<T> = { data, updatedAt: Date.now() };
-    await AsyncStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    if (serialized.length > MAX_CACHE_ENTRY_BYTES) {
+      return;
+    }
+    await AsyncStorage.setItem(`${CACHE_PREFIX}${key}`, serialized);
   } catch {
     // Ignore storage write errors (e.g. private browsing / quota)
   }

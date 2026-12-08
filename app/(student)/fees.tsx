@@ -631,8 +631,9 @@ export default function FeesScreen() {
       </ScrollView>
 
       {/* Razorpay Custom Payment Modal */}
+      {isPayModalOpen && (
       <Modal
-        visible={isPayModalOpen}
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setIsPayModalOpen(false)}
@@ -832,10 +833,12 @@ export default function FeesScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
 
       {/* Official Receipt Voucher Modal */}
+      {Boolean(activeReceipt) && (
       <Modal
-        visible={Boolean(activeReceipt)}
+        visible
         transparent
         animationType="fade"
         onRequestClose={() => setActiveReceipt(null)}
@@ -958,6 +961,7 @@ export default function FeesScreen() {
           </View>
         </View>
       </Modal>
+      )}
     </View>
   );
 }

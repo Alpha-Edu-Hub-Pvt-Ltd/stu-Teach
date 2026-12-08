@@ -126,24 +126,26 @@ export async function flushOfflineQueue(): Promise<{
     const droppedIds = new Set<string>();
     const retryCountUpdates = new Map<string, number>();
 
-    for (const item of queue) {
-      try {
-        if (item.type === 'SAVE_HOMEROOM_ATTENDANCE') {
-          await supabaseDataService.saveHomeroomAttendance(item.payload);
-        } else if (item.type === 'CREATE_LESSON_LOG') {
-          await supabaseDataService.createLessonLog(item.payload);
+    await Promise.allSettled(
+      queue.map(async (item) => {
+        try {
+          if (item.type === 'SAVE_HOMEROOM_ATTENDANCE') {
+            await supabaseDataService.saveHomeroomAttendance(item.payload);
+          } else if (item.type === 'CREATE_LESSON_LOG') {
+            await supabaseDataService.createLessonLog(item.payload);
+          }
+          succeededIds.add(item.id);
+        } catch (err) {
+          const nextRetries = (item.retryCount ?? 0) + 1;
+          // Drop permanent non-network/4xx errors or items that exceed MAX_RETRY_COUNT
+          if (!isLikelyNetworkError(err) || nextRetries >= MAX_RETRY_COUNT) {
+            droppedIds.add(item.id);
+          } else {
+            retryCountUpdates.set(item.id, nextRetries);
+          }
         }
-        succeededIds.add(item.id);
-      } catch (err) {
-        const nextRetries = (item.retryCount ?? 0) + 1;
-        // Drop permanent non-network/4xx errors or items that exceed MAX_RETRY_COUNT
-        if (!isLikelyNetworkError(err) || nextRetries >= MAX_RETRY_COUNT) {
-          droppedIds.add(item.id);
-        } else {
-          retryCountUpdates.set(item.id, nextRetries);
-        }
-      }
-    }
+      })
+    );
 
     const remainingCount = await withQueueLock(async () => {
       const latestQueue = await readOfflineQueue();
