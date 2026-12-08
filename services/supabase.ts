@@ -1084,6 +1084,27 @@ export const supabaseDataService = {
   },
 
   /**
+   * Fetch all student leave applications (pending + approved + rejected history)
+   * for a homeroom's student IDs.
+   */
+  async getHomeroomStudentLeaves(
+    institutionId: string,
+    studentIds: string[]
+  ): Promise<LeaveApplicationRecord[]> {
+    if (!institutionId || studentIds.length === 0) return [];
+    try {
+      const idList = studentIds.map((id) => encodeURIComponent(id)).join(',');
+      const rows = await supabaseFetch<LeaveApplicationRecord[]>(
+        `institutional_leave_applications?applicant_type=eq.STUDENT&institution_id=eq.${encodeURIComponent(institutionId)}&applicant_id=in.(${idList})&order=start_date.desc`
+      );
+      return rows ?? [];
+    } catch (err) {
+      console.warn('Error fetching homeroom student leaves:', err);
+      return [];
+    }
+  },
+
+  /**
    * Approve or reject a student leave application by its homeroom teacher.
    */
   async reviewLeaveApplication(params: {

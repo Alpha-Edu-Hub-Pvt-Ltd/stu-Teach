@@ -27,7 +27,9 @@ import {
   ChevronRight,
   Clock,
   Plus,
+  Search,
   Send,
+  Users,
   X,
   XCircle,
 } from 'lucide-react-native';
@@ -35,13 +37,19 @@ import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { DatePickerField } from '@/components/ui/DatePickerField';
+import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
+import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { showSuccessToast } from '@/store/toastStore';
+import { haptics } from '@/utils/haptics';
 
 export default function TeacherLeaveScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
 
+  const [leaveTab, setLeaveTab] = useState<'MY_LEAVE' | 'STUDENT_LEAVES'>('MY_LEAVE');
+  const [studentSubTab, setStudentSubTab] = useState<'PENDING' | 'HISTORY'>('PENDING');
+  const [studentSearch, setStudentSearch] = useState('');
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [applyStep, setApplyStep] = useState<1 | 2>(1);
   const [selectedApplication, setSelectedApplication] = useState<any>(null);
@@ -98,6 +106,56 @@ export default function TeacherLeaveScreen() {
     () => facultyBundleQuery.data?.homeroom_pending_leaves ?? [],
     [facultyBundleQuery.data?.homeroom_pending_leaves]
   );
+
+  const homeroomStudentIds = useMemo(
+    () => (facultyBundleQuery.data?.roster_students ?? []).map((s) => s.id).filter(Boolean),
+    [facultyBundleQuery.data?.roster_students]
+  );
+
+  const hasHomeroom = Boolean(facultyBundleQuery.data?.homeroom) || homeroomPendingLeaves.length > 0;
+
+  const homeroomAllLeavesQuery = useQuery({
+    queryKey: ['homeroom-student-leaves', resolvedInstitutionId, homeroomStudentIds.join(',')],
+    queryFn: () =>
+      supabaseDataService.getHomeroomStudentLeaves(resolvedInstitutionId, homeroomStudentIds),
+    enabled: Boolean(resolvedInstitutionId && homeroomStudentIds.length > 0),
+  });
+
+  const allStudentLeaves = useMemo(() => {
+    const fetched = homeroomAllLeavesQuery.data ?? [];
+    if (fetched.length > 0) return fetched;
+    return homeroomPendingLeaves;
+  }, [homeroomAllLeavesQuery.data, homeroomPendingLeaves]);
+
+  const pendingStudentLeaves = useMemo(
+    () =>
+      allStudentLeaves.filter(
+        (sl) => String(sl.status || 'PENDING').toUpperCase() === 'PENDING'
+      ),
+    [allStudentLeaves]
+  );
+
+  const historyStudentLeaves = useMemo(
+    () =>
+      allStudentLeaves.filter((sl) => {
+        const st = String(sl.status || '').toUpperCase();
+        return st === 'APPROVED' || st === 'REJECTED';
+      }),
+    [allStudentLeaves]
+  );
+
+  const visibleStudentLeaves = useMemo(() => {
+    const base = studentSubTab === 'PENDING' ? pendingStudentLeaves : historyStudentLeaves;
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (sl) =>
+        sl.applicant_name?.toLowerCase().includes(q) ||
+        sl.applicant_code?.toLowerCase().includes(q) ||
+        sl.reason?.toLowerCase().includes(q) ||
+        sl.leave_type?.toLowerCase().includes(q)
+    );
+  }, [historyStudentLeaves, pendingStudentLeaves, studentSearch, studentSubTab]);
 
   const teacherApplications = useMemo(() => {
     const sbRows =
@@ -184,6 +242,7 @@ export default function TeacherLeaveScreen() {
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-leaves'] });
+      void queryClient.invalidateQueries({ queryKey: ['homeroom-student-leaves'] });
     },
     onError: (err: unknown) => {
       Alert.alert(
@@ -256,17 +315,77 @@ export default function TeacherLeaveScreen() {
             <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
           </Pressable>
           <View style={styles.headerTitleTextGroup}>
-            <Text style={styles.headerTitle}>Leave Quota</Text>
-            <Text style={styles.headerSubtitle}>Entitlements & leave requests</Text>
+            <Text style={styles.headerTitle}>Leave Portal</Text>
+            <Text style={styles.headerSubtitle}>
+              {facultyBundleQuery.data?.homeroom?.class_label
+                ? `${facultyBundleQuery.data.homeroom.class_label} • Faculty & Student Leaves`
+                : 'Admin Requests & Student Approvals'}
+            </Text>
           </View>
         </View>
 
         <Pressable
-          onPress={() => setIsApplyModalOpen(true)}
+          onPress={() => {
+            void haptics.selection();
+            setIsApplyModalOpen(true);
+          }}
           style={styles.headerActionBtn}
         >
           <Plus size={14} color="#FFFFFF" strokeWidth={2.5} />
           <Text style={styles.headerActionBtnText}>Apply</Text>
+        </Pressable>
+      </View>
+
+      {/* Primary Containerized Toggle: My Leave (Admin) | Student Leaves */}
+      <View style={styles.primaryTabContainer}>
+        <Pressable
+          onPress={() => {
+            void haptics.selection();
+            setLeaveTab('MY_LEAVE');
+          }}
+          style={[styles.primaryTabBtn, leaveTab === 'MY_LEAVE' && styles.primaryTabBtnActive]}
+        >
+          <CalendarCheck
+            size={15}
+            color={leaveTab === 'MY_LEAVE' ? '#059669' : '#64748B'}
+          />
+          <Text
+            style={[
+              styles.primaryTabText,
+              leaveTab === 'MY_LEAVE' && styles.primaryTabTextActive,
+            ]}
+          >
+            My Leave (Admin)
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void haptics.selection();
+            setLeaveTab('STUDENT_LEAVES');
+          }}
+          style={[
+            styles.primaryTabBtn,
+            leaveTab === 'STUDENT_LEAVES' && styles.primaryTabBtnActive,
+          ]}
+        >
+          <Users
+            size={15}
+            color={leaveTab === 'STUDENT_LEAVES' ? '#059669' : '#64748B'}
+          />
+          <Text
+            style={[
+              styles.primaryTabText,
+              leaveTab === 'STUDENT_LEAVES' && styles.primaryTabTextActive,
+            ]}
+          >
+            Student Leaves
+          </Text>
+          {pendingStudentLeaves.length > 0 && (
+            <View style={styles.primaryTabBadge}>
+              <Text style={styles.primaryTabBadgeText}>{pendingStudentLeaves.length}</Text>
+            </View>
+          )}
         </Pressable>
       </View>
 
@@ -279,225 +398,373 @@ export default function TeacherLeaveScreen() {
             refreshing={
               leaveQuery.isRefetching ||
               facultyBundleQuery.isRefetching ||
-              sbTeacherLeavesQuery.isRefetching
+              sbTeacherLeavesQuery.isRefetching ||
+              homeroomAllLeavesQuery.isRefetching
             }
             onRefresh={() => {
               void leaveQuery.refetch();
               void facultyBundleQuery.refetch();
               void sbTeacherLeavesQuery.refetch();
+              void homeroomAllLeavesQuery.refetch();
             }}
           />
         }
       >
-        {/* Leave Balance Overview Hero */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroTop}>
-            <View>
-              <Text style={styles.heroLabel}>Total Remaining Balance</Text>
-              <Text style={styles.heroValue}>
-                {leaveData?.quota?.total_remaining_days !== undefined
-                  ? `${leaveData.quota.total_remaining_days} Days`
-                  : leaveBalance !== undefined
-                    ? `${leaveBalance} Days`
-                    : '—'}
-              </Text>
-            </View>
-            <View style={styles.heroIconCircle}>
-              <CalendarCheck size={28} color="#059669" strokeWidth={2} />
-            </View>
-          </View>
-        </View>
+        {(leaveQuery.isError && teacherApplications.length === 0) && (
+          <QueryErrorBanner
+            onRetry={() => {
+              void leaveQuery.refetch();
+              void sbTeacherLeavesQuery.refetch();
+              void facultyBundleQuery.refetch();
+            }}
+            isRetrying={leaveQuery.isRefetching}
+          />
+        )}
 
-        {/* Quota Allocations */}
-        <Text style={styles.sectionTitle}>Official Quota Allocation</Text>
-        <View style={styles.quotaGrid}>
-          <View style={styles.quotaCard}>
-            <Text style={styles.quotaType}>Casual (CL)</Text>
-            <Text style={styles.quotaCount}>
-              {leaveData?.quota?.casual_leave_balance !== undefined &&
-              leaveData?.quota?.casual_leave_quota !== undefined
-                ? `${leaveData.quota.casual_leave_balance} / ${leaveData.quota.casual_leave_quota}`
-                : '—'}
-            </Text>
-            <Text style={styles.quotaSub}>Days remaining</Text>
-          </View>
-
-          <View style={styles.quotaCard}>
-            <Text style={styles.quotaType}>Earned (EL)</Text>
-            <Text style={styles.quotaCount}>
-              {leaveData?.quota?.earned_leave_balance !== undefined &&
-              leaveData?.quota?.earned_leave_quota !== undefined
-                ? `${leaveData.quota.earned_leave_balance} / ${leaveData.quota.earned_leave_quota}`
-                : '—'}
-            </Text>
-            <Text style={styles.quotaSub}>Days remaining</Text>
-          </View>
-
-          <View style={styles.quotaCard}>
-            <Text style={styles.quotaType}>Medical (ML)</Text>
-            <Text style={styles.quotaCount}>
-              {leaveData?.quota?.medical_leave_balance !== undefined &&
-              leaveData?.quota?.medical_leave_quota !== undefined
-                ? `${leaveData.quota.medical_leave_balance} / ${leaveData.quota.medical_leave_quota}`
-                : '—'}
-            </Text>
-            <Text style={styles.quotaSub}>Days remaining</Text>
-          </View>
-        </View>
-
-        {/* Homeroom Student Leave Approvals */}
-        {(Boolean(facultyBundleQuery.data?.homeroom) || homeroomPendingLeaves.length > 0) && (
-          <View style={styles.approvalsSection}>
-            <View style={styles.sectionHeaderInline}>
-              <Text style={styles.sectionTitle}>Student Leave Approvals</Text>
-              {homeroomPendingLeaves.length > 0 && (
-                <View style={styles.pendingCountBadge}>
-                  <Text style={styles.pendingCountText}>
-                    {homeroomPendingLeaves.length} Pending
+        {leaveTab === 'MY_LEAVE' ? (
+          <>
+            {/* Leave Balance Overview Hero */}
+            <View style={styles.heroCard}>
+              <View style={styles.heroTop}>
+                <View>
+                  <Text style={styles.heroLabel}>Total Remaining Balance</Text>
+                  <Text style={styles.heroValue}>
+                    {leaveData?.quota?.total_remaining_days !== undefined
+                      ? `${leaveData.quota.total_remaining_days} Days`
+                      : leaveBalance !== undefined
+                        ? `${leaveBalance} Days`
+                        : '—'}
                   </Text>
                 </View>
-              )}
+                <View style={styles.heroIconCircle}>
+                  <CalendarCheck size={28} color="#059669" strokeWidth={2} />
+                </View>
+              </View>
             </View>
 
-            {homeroomPendingLeaves.length > 0 ? (
+            {/* Quota Allocations */}
+            <Text style={styles.sectionTitle}>Official Quota Allocation</Text>
+            <View style={styles.quotaGrid}>
+              <View style={styles.quotaCard}>
+                <Text style={styles.quotaType}>Casual (CL)</Text>
+                <Text style={styles.quotaCount}>
+                  {leaveData?.quota?.casual_leave_balance !== undefined &&
+                  leaveData?.quota?.casual_leave_quota !== undefined
+                    ? `${leaveData.quota.casual_leave_balance} / ${leaveData.quota.casual_leave_quota}`
+                    : '—'}
+                </Text>
+                <Text style={styles.quotaSub}>Days remaining</Text>
+              </View>
+
+              <View style={styles.quotaCard}>
+                <Text style={styles.quotaType}>Earned (EL)</Text>
+                <Text style={styles.quotaCount}>
+                  {leaveData?.quota?.earned_leave_balance !== undefined &&
+                  leaveData?.quota?.earned_leave_quota !== undefined
+                    ? `${leaveData.quota.earned_leave_balance} / ${leaveData.quota.earned_leave_quota}`
+                    : '—'}
+                </Text>
+                <Text style={styles.quotaSub}>Days remaining</Text>
+              </View>
+
+              <View style={styles.quotaCard}>
+                <Text style={styles.quotaType}>Medical (ML)</Text>
+                <Text style={styles.quotaCount}>
+                  {leaveData?.quota?.medical_leave_balance !== undefined &&
+                  leaveData?.quota?.medical_leave_quota !== undefined
+                    ? `${leaveData.quota.medical_leave_balance} / ${leaveData.quota.medical_leave_quota}`
+                    : '—'}
+                </Text>
+                <Text style={styles.quotaSub}>Days remaining</Text>
+              </View>
+            </View>
+
+            {/* Apply to Admin Shortcut */}
+            <Pressable
+              onPress={() => {
+                void haptics.selection();
+                setIsApplyModalOpen(true);
+              }}
+              style={styles.applyBannerBtn}
+            >
+              <View style={styles.applyBannerIcon}>
+                <Send size={16} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyBannerTitle}>Request Leave from Institution Admin</Text>
+                <Text style={styles.applyBannerSub}>
+                  Submit Casual, Earned, or Medical leave for admin approval
+                </Text>
+              </View>
+              <ChevronRight size={18} color="#059669" />
+            </Pressable>
+
+            {/* Recent Applications */}
+            <Text style={styles.sectionTitle}>My Leave History ({teacherApplications.length})</Text>
+            {leaveQuery.isLoading && sbTeacherLeavesQuery.isLoading ? (
+              <SkeletonList count={3} />
+            ) : teacherApplications.length > 0 ? (
               <View style={styles.appsList}>
-                {homeroomPendingLeaves.map((sl) => (
-                  <View key={sl.id} style={styles.approvalCard}>
-                    <View style={styles.approvalHeaderRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.approvalStudentName}>
-                          {sl.applicant_name || 'Student'}
-                        </Text>
-                        <Text style={styles.approvalMeta}>
-                          {sl.applicant_code || '—'} • {sl.leave_type}
-                        </Text>
+                {teacherApplications.map((app, idx) => {
+                  const normalizedStatus = String(app.status || 'PENDING').toUpperCase();
+                  const isApproved = normalizedStatus === 'APPROVED';
+                  const isRejected = normalizedStatus === 'REJECTED';
+                  return (
+                    <TouchableOpacity
+                      key={app.id || idx}
+                      style={styles.appCard}
+                      activeOpacity={0.75}
+                      onPress={() => setSelectedApplication(app)}
+                    >
+                      <View style={styles.appCardTop}>
+                        <View style={styles.appBadge}>
+                          <Text style={styles.appBadgeText}>
+                            {String(app.leave_type || 'LEAVE').toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View
+                            style={[
+                              styles.statusPill,
+                              isApproved
+                                ? styles.statusApproved
+                                : isRejected
+                                  ? styles.statusRejected
+                                  : styles.statusPending,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusPillText,
+                                isApproved
+                                  ? styles.statusTextApproved
+                                  : isRejected
+                                    ? styles.statusTextRejected
+                                    : styles.statusTextPending,
+                              ]}
+                            >
+                              {app.status}
+                            </Text>
+                          </View>
+                          <ChevronRight size={14} color="#94A3B8" />
+                        </View>
                       </View>
-                      <View style={styles.appBadge}>
-                        <Text style={styles.appBadgeText}>
-                          {sl.days_count} Day{sl.days_count === 1 ? '' : 's'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <Text style={styles.appDates}>
-                      {sl.start_date} to {sl.end_date}
-                    </Text>
-                    {Boolean(sl.reason) && (
-                      <Text style={styles.appReason} numberOfLines={2}>
-                        {sl.reason}
+                      <Text style={styles.appDates}>
+                        {app.start_date} to {app.end_date} • {app.days_count} day
+                        {app.days_count === 1 ? '' : 's'}
                       </Text>
-                    )}
-
-                    <View style={styles.approvalActionsRow}>
-                      <Pressable
-                        disabled={reviewStudentLeaveMutation.isPending}
-                        onPress={() =>
-                          reviewStudentLeaveMutation.mutate({
-                            leaveId: sl.id,
-                            status: 'REJECTED',
-                          })
-                        }
-                        style={styles.rejectBtn}
-                      >
-                        <XCircle size={14} color="#DC2626" />
-                        <Text style={styles.rejectBtnText}>Reject</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={reviewStudentLeaveMutation.isPending}
-                        onPress={() =>
-                          reviewStudentLeaveMutation.mutate({
-                            leaveId: sl.id,
-                            status: 'APPROVED',
-                          })
-                        }
-                        style={styles.approveBtn}
-                      >
-                        <CheckCircle2 size={14} color="#FFFFFF" />
-                        <Text style={styles.approveBtnText}>Approve</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ))}
+                      {Boolean(app.reason) && (
+                        <Text style={styles.appReason} numberOfLines={2}>
+                          {app.reason}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             ) : (
-              <View style={styles.compactEmptyCard}>
-                <CheckCircle2 size={16} color="#059669" />
-                <Text style={styles.compactEmptyText}>
-                  No pending student leave requests for your homeroom.
+              <View style={styles.emptyCardBox}>
+                <CalendarX2 size={32} color="#94A3B8" />
+                <Text style={styles.emptyCardTitle}>No Leave Applications</Text>
+                <Text style={styles.emptyCardText}>
+                  You have not submitted any leave requests yet. Tap &quot;Apply&quot; at the top to submit one.
                 </Text>
               </View>
             )}
-          </View>
-        )}
-
-        {/* Recent Applications */}
-        <Text style={styles.sectionTitle}>Leave Applications</Text>
-        {teacherApplications.length > 0 ? (
-          <View style={styles.appsList}>
-            {teacherApplications.map((app, idx) => {
-              const normalizedStatus = String(app.status || 'PENDING').toUpperCase();
-              const isApproved = normalizedStatus === 'APPROVED';
-              const isRejected = normalizedStatus === 'REJECTED';
-              return (
-                <TouchableOpacity
-                  key={app.id || idx}
-                  style={styles.appCard}
-                  activeOpacity={0.75}
-                  onPress={() => setSelectedApplication(app)}
-                >
-                  <View style={styles.appCardTop}>
-                    <View style={styles.appBadge}>
-                      <Text style={styles.appBadgeText}>
-                        {String(app.leave_type || 'LEAVE').toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <View
-                        style={[
-                          styles.statusPill,
-                          isApproved
-                            ? styles.statusApproved
-                            : isRejected
-                              ? styles.statusRejected
-                              : styles.statusPending,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.statusPillText,
-                            isApproved
-                              ? styles.statusTextApproved
-                              : isRejected
-                                ? styles.statusTextRejected
-                                : styles.statusTextPending,
-                          ]}
-                        >
-                          {app.status}
-                        </Text>
-                      </View>
-                      <ChevronRight size={14} color="#94A3B8" />
-                    </View>
-                  </View>
-                  <Text style={styles.appDates}>
-                    {app.start_date} to {app.end_date} • {app.days_count} day
-                    {app.days_count === 1 ? '' : 's'}
-                  </Text>
-                  {Boolean(app.reason) && (
-                    <Text style={styles.appReason} numberOfLines={2}>
-                      {app.reason}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          </>
         ) : (
-          <View style={styles.emptyCardBox}>
-            <CalendarX2 size={32} color="#94A3B8" />
-            <Text style={styles.emptyCardTitle}>No Leave Applications</Text>
-            <Text style={styles.emptyCardText}>
-              You have not submitted any leave requests yet. Tap &quot;Apply&quot; at the top to submit one.
-            </Text>
+          /* ================= TAB 2: CONTAINERIZED STUDENT LEAVES ================= */
+          <View style={styles.studentLeavesContainer}>
+            {!hasHomeroom ? (
+              <View style={styles.emptyCardBox}>
+                <Users size={34} color="#94A3B8" />
+                <Text style={styles.emptyCardTitle}>Homeroom Faculty Access</Text>
+                <Text style={styles.emptyCardText}>
+                  Student leave approvals and history are linked to your assigned homeroom class.
+                </Text>
+              </View>
+            ) : (
+              <>
+                {/* Sub-Containerized Toggle: Pending vs History */}
+                <View style={styles.studentSubToggleRow}>
+                  <Pressable
+                    onPress={() => {
+                      void haptics.selection();
+                      setStudentSubTab('PENDING');
+                    }}
+                    style={[
+                      styles.studentSubTabBtn,
+                      studentSubTab === 'PENDING' && styles.studentSubTabBtnActive,
+                    ]}
+                  >
+                    <Clock
+                      size={14}
+                      color={studentSubTab === 'PENDING' ? '#059669' : '#64748B'}
+                    />
+                    <Text
+                      style={[
+                        styles.studentSubTabText,
+                        studentSubTab === 'PENDING' && styles.studentSubTabTextActive,
+                      ]}
+                    >
+                      Pending ({pendingStudentLeaves.length})
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      void haptics.selection();
+                      setStudentSubTab('HISTORY');
+                    }}
+                    style={[
+                      styles.studentSubTabBtn,
+                      studentSubTab === 'HISTORY' && styles.studentSubTabBtnActive,
+                    ]}
+                  >
+                    <CheckCircle2
+                      size={14}
+                      color={studentSubTab === 'HISTORY' ? '#059669' : '#64748B'}
+                    />
+                    <Text
+                      style={[
+                        styles.studentSubTabText,
+                        studentSubTab === 'HISTORY' && styles.studentSubTabTextActive,
+                      ]}
+                    >
+                      History ({historyStudentLeaves.length})
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {/* Search Bar */}
+                <View style={styles.searchBarWrap}>
+                  <Search size={15} color="#94A3B8" />
+                  <TextInput
+                    value={studentSearch}
+                    onChangeText={setStudentSearch}
+                    placeholder="Search student name, code, or reason..."
+                    placeholderTextColor="#94A3B8"
+                    style={styles.searchBarInput}
+                  />
+                  {studentSearch.length > 0 && (
+                    <Pressable onPress={() => setStudentSearch('')} hitSlop={8}>
+                      <X size={15} color="#64748B" />
+                    </Pressable>
+                  )}
+                </View>
+
+                {homeroomAllLeavesQuery.isLoading && facultyBundleQuery.isLoading ? (
+                  <SkeletonList count={3} />
+                ) : visibleStudentLeaves.length > 0 ? (
+                  <View style={styles.appsList}>
+                    {visibleStudentLeaves.map((sl) => {
+                      const normalized = String(sl.status || 'PENDING').toUpperCase();
+                      const isPending = normalized === 'PENDING';
+                      const isApproved = normalized === 'APPROVED';
+                      return (
+                        <View key={sl.id} style={styles.approvalCard}>
+                          <View style={styles.approvalHeaderRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.approvalStudentName}>
+                                {sl.applicant_name || 'Student'}
+                              </Text>
+                              <Text style={styles.approvalMeta}>
+                                {sl.applicant_code || '—'} • {sl.leave_type}
+                              </Text>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <View style={styles.appBadge}>
+                                <Text style={styles.appBadgeText}>
+                                  {sl.days_count} Day{sl.days_count === 1 ? '' : 's'}
+                                </Text>
+                              </View>
+                              {!isPending && (
+                                <View
+                                  style={[
+                                    styles.statusPill,
+                                    isApproved ? styles.statusApproved : styles.statusRejected,
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.statusPillText,
+                                      isApproved
+                                        ? styles.statusTextApproved
+                                        : styles.statusTextRejected,
+                                    ]}
+                                  >
+                                    {normalized}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                          </View>
+
+                          <Text style={styles.appDates}>
+                            {sl.start_date} to {sl.end_date}
+                          </Text>
+                          {Boolean(sl.reason) && (
+                            <Text style={styles.appReason} numberOfLines={3}>
+                              {sl.reason}
+                            </Text>
+                          )}
+                          {!isPending && Boolean(sl.reviewed_by) && (
+                            <Text style={styles.reviewedByText}>
+                              Reviewed by {sl.reviewed_by}
+                            </Text>
+                          )}
+
+                          {isPending && (
+                            <View style={styles.approvalActionsRow}>
+                              <Pressable
+                                disabled={reviewStudentLeaveMutation.isPending}
+                                onPress={() =>
+                                  reviewStudentLeaveMutation.mutate({
+                                    leaveId: sl.id,
+                                    status: 'REJECTED',
+                                  })
+                                }
+                                style={styles.rejectBtn}
+                              >
+                                <XCircle size={14} color="#DC2626" />
+                                <Text style={styles.rejectBtnText}>Reject</Text>
+                              </Pressable>
+                              <Pressable
+                                disabled={reviewStudentLeaveMutation.isPending}
+                                onPress={() =>
+                                  reviewStudentLeaveMutation.mutate({
+                                    leaveId: sl.id,
+                                    status: 'APPROVED',
+                                  })
+                                }
+                                style={styles.approveBtn}
+                              >
+                                <CheckCircle2 size={14} color="#FFFFFF" />
+                                <Text style={styles.approveBtnText}>Approve</Text>
+                              </Pressable>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <View style={styles.emptyCardBox}>
+                    <CheckCircle2 size={32} color="#059669" />
+                    <Text style={styles.emptyCardTitle}>
+                      {studentSubTab === 'PENDING'
+                        ? 'All Caught Up'
+                        : 'No Student Leave History'}
+                    </Text>
+                    <Text style={styles.emptyCardText}>
+                      {studentSubTab === 'PENDING'
+                        ? 'No pending student leave requests for your homeroom.'
+                        : 'Approved and rejected student leave requests will appear here.'}
+                    </Text>
+                  </View>
+                )}
+              </>
+            )}
           </View>
         )}
 
@@ -862,6 +1129,144 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 2,
     fontWeight: '500',
+  },
+  primaryTabContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 4,
+    borderRadius: 14,
+    padding: 3,
+    gap: 4,
+  },
+  primaryTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 11,
+  },
+  primaryTabBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  primaryTabText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  primaryTabTextActive: {
+    color: '#059669',
+  },
+  primaryTabBadge: {
+    backgroundColor: '#059669',
+    borderRadius: 9,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryTabBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  applyBannerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+  },
+  applyBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  applyBannerTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  applyBannerSub: {
+    fontSize: 11.5,
+    color: '#047857',
+    marginTop: 2,
+  },
+  studentLeavesContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+    gap: 12,
+  },
+  studentSubToggleRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    gap: 4,
+  },
+  studentSubTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  studentSubTabBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  studentSubTabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  studentSubTabTextActive: {
+    color: '#059669',
+  },
+  searchBarWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  searchBarInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0F172A',
+  },
+  reviewedByText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 4,
   },
   headerActionBtn: {
     flexDirection: 'row',
