@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -132,6 +132,14 @@ export default function FeesScreen() {
   });
 
   const { data: feeData, isLoading, isError, isRefetching, refetch } = feeQuery;
+  const isHeroLoading = (profileQuery.isLoading || isLoading) && !feeData;
+  const hasFeeData = Boolean(feeData);
+
+  const academicSessionLabel = useMemo(() => {
+    const now = new Date();
+    const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    return `ACADEMIC SESSION ${startYear}–${startYear + 1}`;
+  }, []);
 
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
@@ -384,18 +392,26 @@ export default function FeesScreen() {
           >
             <View style={styles.heroTopRow}>
               <View>
-                <Text style={styles.heroLabel}>ACADEMIC SESSION 2025–2026</Text>
-                <Text style={styles.heroAmount}>{formatCurrency(totalAnnual)}</Text>
+                <Text style={styles.heroLabel}>{academicSessionLabel}</Text>
+                <Text style={styles.heroAmount}>
+                  {isHeroLoading || !hasFeeData ? '—' : formatCurrency(totalAnnual)}
+                </Text>
                 <Text style={styles.heroSubtext}>Total annual comprehensive fee</Text>
               </View>
 
               <View
                 style={[
                   styles.statusBadge,
-                  isPaid ? styles.statusBadgePaid : styles.statusBadgeDue,
+                  isHeroLoading || !hasFeeData
+                    ? { backgroundColor: '#F1F5F9' }
+                    : isPaid
+                      ? styles.statusBadgePaid
+                      : styles.statusBadgeDue,
                 ]}
               >
-                {isPaid ? (
+                {isHeroLoading || !hasFeeData ? (
+                  <Clock size={14} color="#64748B" strokeWidth={2.5} />
+                ) : isPaid ? (
                   <CheckCircle2 size={14} color="#059669" strokeWidth={2.5} />
                 ) : (
                   <Clock size={14} color="#D97706" strokeWidth={2.5} />
@@ -403,10 +419,20 @@ export default function FeesScreen() {
                 <Text
                   style={[
                     styles.statusBadgeText,
-                    isPaid ? { color: '#059669' } : { color: '#D97706' },
+                    isHeroLoading || !hasFeeData
+                      ? { color: '#64748B' }
+                      : isPaid
+                        ? { color: '#059669' }
+                        : { color: '#D97706' },
                   ]}
                 >
-                  {isPaid ? 'Fully Paid' : 'Balance Due'}
+                  {isHeroLoading
+                    ? 'Loading...'
+                    : !hasFeeData
+                      ? 'Unavailable'
+                      : isPaid
+                        ? 'Fully Paid'
+                        : 'Balance Due'}
                 </Text>
               </View>
             </View>
@@ -416,7 +442,7 @@ export default function FeesScreen() {
               <View style={styles.metricItem}>
                 <Text style={styles.metricLabel}>Total Amount Paid</Text>
                 <Text style={[styles.metricValue, { color: '#059669' }]}>
-                  {formatCurrency(amountPaid)}
+                  {isHeroLoading || !hasFeeData ? '—' : formatCurrency(amountPaid)}
                 </Text>
               </View>
 
@@ -430,7 +456,7 @@ export default function FeesScreen() {
                     { color: amountDue > 0 ? '#DC2626' : '#64748B' },
                   ]}
                 >
-                  {formatCurrency(amountDue)}
+                  {isHeroLoading || !hasFeeData ? '—' : formatCurrency(amountDue)}
                 </Text>
               </View>
             </View>

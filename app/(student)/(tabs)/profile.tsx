@@ -82,8 +82,9 @@ export default function StudentProfileScreen() {
   }>({});
 
   const notifPrefsQuery = useQuery({
-    queryKey: ['notification-prefs', user?.userId],
-    queryFn: () => supabaseDataService.getUserNotificationPreferences(user!.userId),
+    queryKey: ['notification-prefs', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getUserNotificationPreferences(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 
@@ -184,7 +185,7 @@ export default function StudentProfileScreen() {
   });
 
   const { data: timetable } = useQuery({
-    queryKey: ['student-timetable'],
+    queryKey: ['student-timetable', user?.userId],
     queryFn: () => studentService.getTimetable(),
     enabled: Boolean(user?.userId),
   });
@@ -478,7 +479,7 @@ export default function StudentProfileScreen() {
                   <View style={styles.teacherSpotlightCard}>
                     <View style={styles.teacherAvatar}>
                       <Text style={styles.teacherAvatarText}>
-                        {homeroomTeacher !== 'Not assigned yet'
+                        {homeroomTeacher && homeroomTeacher !== '—' && homeroomTeacher !== 'Not assigned yet'
                           ? homeroomTeacher.charAt(0).toUpperCase()
                           : 'T'}
                       </Text>
@@ -491,7 +492,7 @@ export default function StudentProfileScreen() {
                           : 'Class Teacher'}
                       </Text>
                       <Text style={styles.teacherNote}>
-                        {homeroomTeacher !== 'Not assigned yet'
+                        {homeroomTeacher && homeroomTeacher !== '—' && homeroomTeacher !== 'Not assigned yet'
                           ? 'Available for academic coordination & student leaves'
                           : 'Homeroom faculty assignment for this section is in progress.'}
                       </Text>
@@ -569,7 +570,7 @@ export default function StudentProfileScreen() {
                       value={
                         studentBundle?.institution?.status
                           ? String(studentBundle.institution.status).toUpperCase()
-                          : campusName !== 'Not assigned yet'
+                          : campusName && campusName !== '—' && campusName !== 'Not assigned yet'
                             ? 'ACTIVE'
                             : 'Not specified'
                       }

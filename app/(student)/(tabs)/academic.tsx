@@ -168,7 +168,7 @@ export default function StudentAcademicScreen() {
   });
 
   const timetableQuery = useQuery({
-    queryKey: ['timetable'],
+    queryKey: ['student-timetable', user?.userId],
     queryFn: () =>
       fetchWithLocalFallback(
         `student-timetable:${user?.userId || 'anon'}`,
@@ -620,40 +620,46 @@ export default function StudentAcademicScreen() {
     const max = activeTestAssignment.totalMarks || 20;
     const percentage = Math.round((totalObtained / max) * 100);
 
-    // Record submission
-    submitAssignmentMutation.mutate({
-      assignmentId: activeTestAssignment.id,
-      studentId: user?.userId || '',
-      studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
-      studentCode: student?.student_code || '',
-      rollNumber: student?.roll_number || '',
-      classGrade: studentGrade,
-      section: studentSection,
-      status: 'EVALUATED',
-      submissionType: 'ONLINE_TEST',
-      selectedAnswers,
-      obtainedMarks: totalObtained,
-      maxMarks: max,
-      feedback:
-        percentage >= 80
-          ? 'Excellent analytical accuracy and rapid question resolution!'
-          : 'Good attempt. Review the step-by-step rationales below.',
-      gradedBy: activeTestAssignment.teacherName || 'Faculty',
-      gradedAt: new Date().toISOString(),
-    });
+    const submittedAssignment = activeTestAssignment;
+    const submittedAnswers = { ...selectedAnswers };
 
-    // Show result dialog with revealed solutions
-    setTestResultSummary({
-      obtainedMarks: totalObtained,
-      maxMarks: max,
-      percentage,
-      correctCount,
-      totalCount: questions.length,
-      assignment: activeTestAssignment,
-      selectedAnswers: { ...selectedAnswers },
-    });
-
-    setActiveTestAssignment(null);
+    // Record submission and only open result summary on success
+    submitAssignmentMutation.mutate(
+      {
+        assignmentId: submittedAssignment.id,
+        studentId: user?.userId || '',
+        studentName: student?.full_name || `${user?.firstName ?? 'Student'} ${user?.lastName ?? ''}`.trim(),
+        studentCode: student?.student_code || '',
+        rollNumber: student?.roll_number || '',
+        classGrade: studentGrade,
+        section: studentSection,
+        status: 'EVALUATED',
+        submissionType: 'ONLINE_TEST',
+        selectedAnswers: submittedAnswers,
+        obtainedMarks: totalObtained,
+        maxMarks: max,
+        feedback:
+          percentage >= 80
+            ? 'Excellent analytical accuracy and rapid question resolution!'
+            : 'Good attempt. Review the step-by-step rationales below.',
+        gradedBy: submittedAssignment.teacherName || 'Faculty',
+        gradedAt: new Date().toISOString(),
+      },
+      {
+        onSuccess: () => {
+          setTestResultSummary({
+            obtainedMarks: totalObtained,
+            maxMarks: max,
+            percentage,
+            correctCount,
+            totalCount: questions.length,
+            assignment: submittedAssignment,
+            selectedAnswers: submittedAnswers,
+          });
+          setActiveTestAssignment(null);
+        },
+      }
+    );
   }, [
     activeTestAssignment,
     selectedAnswers,

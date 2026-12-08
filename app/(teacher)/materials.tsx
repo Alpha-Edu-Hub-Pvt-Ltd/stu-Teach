@@ -393,8 +393,18 @@ export default function TeacherMaterialsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={materialsQuery.isRefetching}
-            onRefresh={() => void materialsQuery.refetch()}
+            refreshing={
+              sbMaterialsQuery.isRefetching ||
+              facultyBundleQuery.isRefetching ||
+              materialsQuery.isRefetching
+            }
+            onRefresh={() => {
+              void sbMaterialsQuery.refetch();
+              void facultyBundleQuery.refetch();
+              if ((sbMaterialsQuery.data?.length ?? 0) === 0) {
+                void materialsQuery.refetch();
+              }
+            }}
           />
         }
       >
@@ -436,7 +446,8 @@ export default function TeacherMaterialsScreen() {
           <Text style={styles.sectionMeta}>{materials.length} Documents</Text>
         </View>
 
-        {materialsQuery.isLoading ? (
+        {(sbMaterialsQuery.isLoading && !sbMaterialsQuery.data) ||
+        (materials.length === 0 && materialsQuery.isLoading) ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="small" color="#059669" />
             <Text style={styles.loadingText}>Fetching study materials...</Text>
@@ -561,13 +572,13 @@ export default function TeacherMaterialsScreen() {
                   >
                     {(facultyBundleQuery.data?.staff_subjects?.length
                       ? facultyBundleQuery.data.staff_subjects.map((s) => ({
-                          id: s.subject_id,
-                          name: s.subject_name || '',
-                        }))
+                        id: s.subject_id,
+                        name: s.subject_name || '',
+                      }))
                       : (facultyBundleQuery.data?.subjects_catalog ?? []).map((s) => ({
-                          id: s.id,
-                          name: s.name,
-                        }))
+                        id: s.id,
+                        name: s.name,
+                      }))
                     )
                       .filter((s) => Boolean(s.name))
                       .map((s) => {

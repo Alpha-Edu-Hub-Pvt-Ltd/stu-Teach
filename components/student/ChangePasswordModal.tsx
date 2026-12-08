@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Eye, EyeOff, Lock } from 'lucide-react-native';
 import { authService } from '@/services/auth';
+import { useAuthStore } from '@/store/authStore';
 import { haptics } from '@/utils/haptics';
 
 interface ChangePasswordModalProps {
@@ -25,6 +26,8 @@ export function ChangePasswordModal({
   email,
   onClose,
 }: ChangePasswordModalProps) {
+  const markPasswordChanged = useAuthStore((s) => s.markPasswordChanged);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -32,6 +35,14 @@ export function ChangePasswordModal({
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async () => {
     setPasswordError(null);
@@ -63,11 +74,12 @@ export function ChangePasswordModal({
 
       if (res.success) {
         void haptics.success();
+        await markPasswordChanged();
         setPasswordSuccess('Password changed successfully!');
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        setTimeout(() => {
+        closeTimerRef.current = setTimeout(() => {
           onClose();
           setPasswordSuccess(null);
         }, 1200);

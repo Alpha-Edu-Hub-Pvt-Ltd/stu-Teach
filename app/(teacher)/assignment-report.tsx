@@ -145,6 +145,7 @@ export default function AssignmentResultReportScreen() {
       setGradeFeedback('');
       void queryClient.invalidateQueries({ queryKey: ['assignment-submissions', assignmentId] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-pending-evaluations'] });
       void queryClient.invalidateQueries({ queryKey: ['student-submissions'] });
     },
     onError: () => {
@@ -195,7 +196,7 @@ export default function AssignmentResultReportScreen() {
   const syncGradebookMutation = useMutation({
     mutationFn: async () => {
       if (!assignmentId) throw new Error('Missing assignment identifier.');
-      return supabaseDataService.syncAssignmentGradebook(assignmentId);
+      return supabaseDataService.syncAssignmentGradebook(assignmentId, user?.tenantId);
     },
     onSuccess: (res) => {
       void haptics.success();
@@ -217,9 +218,10 @@ export default function AssignmentResultReportScreen() {
     const matchedStudents = dbStudents.filter((st) => {
       const matchGrade =
         !assignment.classGrade ||
-        st.class_grade.toLowerCase() === assignment.classGrade.toLowerCase();
+        st.class_grade.trim().toUpperCase() === assignment.classGrade.trim().toUpperCase();
       const matchSec =
-        !assignment.section || st.section.toLowerCase() === assignment.section.toLowerCase();
+        !assignment.section ||
+        st.section.trim().toUpperCase() === assignment.section.trim().toUpperCase();
       return matchGrade && matchSec;
     });
 

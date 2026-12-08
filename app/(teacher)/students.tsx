@@ -194,8 +194,12 @@ export default function TeacherStudentsScreen() {
     [filteredStudents.length, searchQuery]
   );
 
+  const isStudentsLoading =
+    (facultyBundleQuery.isLoading && !facultyBundleQuery.data) ||
+    (!facultyBundleQuery.data && dashboardQuery.isLoading);
+
   const ListEmpty = useMemo(() => {
-    if (dashboardQuery.isLoading) {
+    if (isStudentsLoading) {
       return (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="small" color="#059669" />
@@ -214,7 +218,7 @@ export default function TeacherStudentsScreen() {
         </Text>
       </View>
     );
-  }, [dashboardQuery.isLoading, searchQuery]);
+  }, [isStudentsLoading, searchQuery]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -243,7 +247,7 @@ export default function TeacherStudentsScreen() {
       </View>
 
       <FlatList
-        data={dashboardQuery.isLoading ? [] : filteredStudents}
+        data={isStudentsLoading ? [] : filteredStudents}
         renderItem={renderStudentItem}
         keyExtractor={keyExtractor}
         ListHeaderComponent={ListHeader}
@@ -258,8 +262,13 @@ export default function TeacherStudentsScreen() {
         removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
-            onRefresh={() => void dashboardQuery.refetch()}
+            refreshing={facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}
+            onRefresh={() => {
+              void facultyBundleQuery.refetch();
+              if (!(facultyBundleQuery.data?.roster_students?.length)) {
+                void dashboardQuery.refetch();
+              }
+            }}
           />
         }
       />

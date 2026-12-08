@@ -356,14 +356,20 @@ export default function TeacherAssignmentsScreen() {
         ? customQuestions.reduce((acc, q) => acc + q.marks, 0)
         : Number(taskTotalMarks) || 25;
 
+    const normalizedSubject = taskSubject.trim();
+    if (!normalizedSubject) {
+      Alert.alert('Subject Required', 'Please select or enter a subject before publishing.');
+      return;
+    }
+
     const matchedClassSub = (facultyBundleQuery.data?.class_subjects ?? []).find(
-      (cs) => cs.subject_name?.toLowerCase() === (taskSubject.trim() || 'Mathematics').toLowerCase()
+      (cs) => cs.subject_name?.toLowerCase() === normalizedSubject.toLowerCase()
     );
     const resolvedSubId =
       taskSubjectId ||
       matchedClassSub?.subject_id ||
       (facultyBundleQuery.data?.subjects_catalog ?? []).find(
-        (s) => s.name?.toLowerCase() === (taskSubject.trim() || 'Mathematics').toLowerCase()
+        (s) => s.name?.toLowerCase() === normalizedSubject.toLowerCase()
       )?.id ||
       null;
 
@@ -371,7 +377,7 @@ export default function TeacherAssignmentsScreen() {
       institutionId: user?.tenantId,
       title: taskTitle.trim(),
       description: taskDesc.trim() || 'Complete the assigned task thoroughly before the deadline.',
-      subject: taskSubject.trim() || 'Mathematics',
+      subject: normalizedSubject,
       subjectId: resolvedSubId,
       classGrade: grade,
       section,
@@ -429,13 +435,30 @@ export default function TeacherAssignmentsScreen() {
       return;
     }
 
+    const normalizedAiSubject = aiSubject.trim();
+    if (!normalizedAiSubject) {
+      Alert.alert('Subject Required', 'Please select or enter a subject before publishing.');
+      return;
+    }
+
+    const matchedAiClassSub = (facultyBundleQuery.data?.class_subjects ?? []).find(
+      (cs) => cs.subject_name?.toLowerCase() === normalizedAiSubject.toLowerCase()
+    );
+    const resolvedAiSubId =
+      matchedAiClassSub?.subject_id ||
+      (facultyBundleQuery.data?.subjects_catalog ?? []).find(
+        (s) => s.name?.toLowerCase() === normalizedAiSubject.toLowerCase()
+      )?.id ||
+      null;
+
     const totalMarks = aiGeneratedQuestions.reduce((acc, q) => acc + q.marks, 0);
 
     createAssignmentMutation.mutate({
       institutionId: user?.tenantId,
       title: `${aiTopic.trim()} - 10-MCQ Diagnostic Quiz`,
       description: `Institutional 10-question evaluation on ${aiTopic.trim()} (${aiDifficulty} Difficulty). Solved questions reveal comprehensive solution explanations after submission.`,
-      subject: aiSubject.trim() || 'Mathematics',
+      subject: normalizedAiSubject,
+      subjectId: resolvedAiSubId,
       classGrade: grade,
       section,
       targetClass: targetClassObj?.name || activeClassTarget || '',

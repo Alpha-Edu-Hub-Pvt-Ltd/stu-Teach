@@ -285,11 +285,8 @@ export default function StudentExaminationScreen() {
   }, [admitExamId, lifecycleExams, upcomingOrOngoingExams]);
 
   const admitSeatingForExam = useMemo(() => {
-    if (!activeAdmitExam) return seatingRecords;
-    const filtered = seatingRecords.filter(
-      (s) => s.exam_id === activeAdmitExam.exam.id
-    );
-    return filtered.length > 0 ? filtered : seatingRecords;
+    if (!activeAdmitExam) return [];
+    return seatingRecords.filter((s) => s.exam_id === activeAdmitExam.exam.id);
   }, [activeAdmitExam, seatingRecords]);
 
   const hasAssignedClass = Boolean(effectiveGrade && effectiveSection);
@@ -300,7 +297,6 @@ export default function StudentExaminationScreen() {
     if (!activeAdmitExam) return;
     void haptics.success();
     try {
-      const seatingSummary = admitSeatingForExam[0];
       await exportAdmitCardPdf({
         institutionName: appInstitutionName || 'Alpha Edu Hub',
         examTitle: activeAdmitExam.exam.title,
@@ -312,13 +308,25 @@ export default function StudentExaminationScreen() {
         classLabel: `${effectiveGrade || '—'}-${effectiveSection || '—'}`,
         rollNumber: profile?.roll_number || '—',
         instructions: activeAdmitExam.exam.instructions || undefined,
-        papers: (activeAdmitExam.papers ?? []).map((p) => ({
-          subject: p.subject,
-          examDate: p.exam_date || 'TBA',
-          timeSlot: p.start_time || 'TBA',
-          room: p.room_number || seatingSummary?.room_number || '—',
-          seat: seatingSummary?.desk_number ? `Desk ${seatingSummary.desk_number}` : '—',
-        })),
+        papers: (activeAdmitExam.papers ?? []).map((p) => {
+          const matchedSeat =
+            admitSeatingForExam.find(
+              (s) =>
+                (s.paper_id && s.paper_id === p.id) ||
+                (s.exam_date && p.exam_date && s.exam_date === p.exam_date)
+            ) ?? admitSeatingForExam.find((s) => !s.paper_id);
+          return {
+            subject: p.subject,
+            examDate: p.exam_date || 'TBA',
+            timeSlot: p.start_time || 'TBA',
+            room: p.room_number || matchedSeat?.room_number || '—',
+            seat: matchedSeat?.seat_label
+              ? matchedSeat.seat_label
+              : matchedSeat?.desk_number
+                ? `Desk ${matchedSeat.desk_number}`
+                : '—',
+          };
+        }),
       });
     } catch {
       Alert.alert('Export Error', 'Unable to generate or share admit card PDF.');

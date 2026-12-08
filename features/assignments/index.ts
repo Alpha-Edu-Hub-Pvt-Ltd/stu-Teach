@@ -1,5 +1,6 @@
 import { secureStorage } from '@/utils/storage';
 import { supabaseDataService } from '@/services/supabase';
+import { useAuthStore } from '@/store/authStore';
 
 export type AssignmentType = 'HOMEWORK' | 'ONLINE_TEST' | 'PROJECT';
 export type AssignmentStatus = 'ACTIVE' | 'DUE_SOON' | 'EVALUATED' | 'CLOSED';
@@ -67,8 +68,49 @@ const STORAGE_SUBMISSIONS_KEY = 'alpha_edu_submissions_v1';
 class AssignmentRepository {
   private assignmentsCache: AssignmentItem[] | null = null;
   private submissionsCache: StudentSubmission[] | null = null;
+  private activeScopeKey: string | null = null;
+
+  private getScopeKey(institutionId?: string): string {
+    const user = useAuthStore.getState().user;
+    const uid = user?.userId || 'anon';
+    const inst = institutionId || user?.tenantId || 'default';
+    return `${inst}:${uid}`;
+  }
+
+  private getStorageKeys(scopeKey: string) {
+    return {
+      assignmentsKey: `${STORAGE_ASSIGNMENTS_KEY}:${scopeKey}`,
+      submissionsKey: `${STORAGE_SUBMISSIONS_KEY}:${scopeKey}`,
+    };
+  }
+
+  private ensureScope(institutionId?: string): string {
+    const scopeKey = this.getScopeKey(institutionId);
+    if (this.activeScopeKey && this.activeScopeKey !== scopeKey) {
+      this.assignmentsCache = null;
+      this.submissionsCache = null;
+    }
+    this.activeScopeKey = scopeKey;
+    return scopeKey;
+  }
+
+  async clearCache(): Promise<void> {
+    const scopeKey = this.activeScopeKey || this.getScopeKey();
+    const { assignmentsKey, submissionsKey } = this.getStorageKeys(scopeKey);
+    this.assignmentsCache = null;
+    this.submissionsCache = null;
+    this.activeScopeKey = null;
+    await Promise.all([
+      secureStorage.removeItem(STORAGE_ASSIGNMENTS_KEY),
+      secureStorage.removeItem(STORAGE_SUBMISSIONS_KEY),
+      secureStorage.removeItem(assignmentsKey),
+      secureStorage.removeItem(submissionsKey),
+    ]);
+  }
 
   async getAssignments(institutionId?: string): Promise<AssignmentItem[]> {
+    const scopeKey = this.ensureScope(institutionId);
+    const { assignmentsKey } = this.getStorageKeys(scopeKey);
     // Attempt loading live institutional assignments from Supabase scoped by institutionId
     try {
       const dbItems = await supabaseDataService.getAssignments(
@@ -97,7 +139,7 @@ class AssignmentRepository {
           createdAt: db.created_at || new Date().toISOString(),
         }));
         this.assignmentsCache = mapped;
-        await this.persistAssignments();
+        await this.persistAssignments(assignmentsKey);
         return this.assignmentsCache;
       }
     } catch {
@@ -107,7 +149,7 @@ class AssignmentRepository {
     if (this.assignmentsCache) return this.assignmentsCache;
 
     try {
-      const stored = await secureStorage.getItem(STORAGE_ASSIGNMENTS_KEY);
+      const stored = await secureStorage.getItem(assignmentsKey);
       if (stored) {
         this.assignmentsCache = JSON.parse(stored) as AssignmentItem[];
         return this.assignmentsCache;
@@ -119,10 +161,12 @@ class AssignmentRepository {
     return this.assignmentsCache;
   }
 
-  async getSubmissions(assignmentId?: string): Promise<StudentSubmission[]> {
+  async getSubmissions(assignmentId?: string, institutionId?: string): Promise<StudentSubmission[]> {
+    const scopeKey = this.ensureScope(institutionId);
+    const { submissionsKey } = this.getStorageKeys(scopeKey);
     // Attempt loading live submissions from Supabase
     try {
-      const dbSubs = await supabaseDataService.getAssignmentSubmissions(assignmentId);
+      const dbSubs = await supabaseDataService.getAssignmentSubmissions(assignmentId, institutionId);
       if (dbSubs && dbSubs.length > 0) {
         const mapped: StudentSubmission[] = dbSubs.map((row) => ({
           id: row.id,
@@ -139,6 +183,7 @@ class AssignmentRepository {
           writtenAnswer: row.written_answer || undefined,
           attachedFileName: row.attached_file_name || undefined,
           attachedFileSize: row.attached_file_size || undefined,
+          attachedFileUrl: row.attached_file_url || undefined,
           selectedAnswers: row.selected_answers || undefined,
           obtainedMarks: row.obtained_marks !== null && row.obtained_marks !== undefined ? Number(row.obtained_marks) : undefined,
           maxMarks: Number(row.max_marks || 20),
@@ -148,7 +193,7 @@ class AssignmentRepository {
         }));
         if (!assignmentId) {
           this.submissionsCache = mapped;
-          await this.persistSubmissions();
+          await this.persistSubmissions(submissionsKey);
         }
         return mapped;
       }
@@ -163,7 +208,7 @@ class AssignmentRepository {
     }
 
     try {
-      const stored = await secureStorage.getItem(STORAGE_SUBMISSIONS_KEY);
+      const stored = await secureStorage.getItem(submissionsKey);
       if (stored) {
         this.submissionsCache = JSON.parse(stored) as StudentSubmission[];
         return assignmentId
@@ -215,8 +260,9 @@ class AssignmentRepository {
   }
 
   async extendDueDate(assignmentId: string, newDueDate: string): Promise<void> {
-    await supabaseDataService.extendAssignmentDueDate(assignmentId, newDueDate);
-    const assignments = await this.getAssignments();
+    const institutionId = useAuthStore.getState().user?.tenantId;
+    await supabaseDataService.extendAssignmentDueDate(assignmentId, newDueDate, institutionId);
+    const assignments = await this.getAssignments(institutionId);
     this.assignmentsCache = assignments.map((a) =>
       a.id === assignmentId ? { ...a, dueDate: newDueDate } : a
     );
@@ -304,9 +350,11 @@ class AssignmentRepository {
       gradedAt: new Date().toISOString(),
     };
 
+    const institutionId = useAuthStore.getState().user?.tenantId;
     void supabaseDataService.gradeSubmissionInDb({
       submissionId,
       assignmentId: updated.assignmentId,
+      institutionId,
       obtainedMarks,
       feedback,
       gradedBy,
@@ -332,20 +380,22 @@ class AssignmentRepository {
     return updated;
   }
 
-  private async persistAssignments(): Promise<void> {
+  private async persistAssignments(key?: string): Promise<void> {
     if (this.assignmentsCache) {
       try {
-        await secureStorage.setItem(STORAGE_ASSIGNMENTS_KEY, JSON.stringify(this.assignmentsCache));
+        const storageKey = key || this.getStorageKeys(this.ensureScope()).assignmentsKey;
+        await secureStorage.setItem(storageKey, JSON.stringify(this.assignmentsCache));
       } catch {
         // Ignore
       }
     }
   }
 
-  private async persistSubmissions(): Promise<void> {
+  private async persistSubmissions(key?: string): Promise<void> {
     if (this.submissionsCache) {
       try {
-        await secureStorage.setItem(STORAGE_SUBMISSIONS_KEY, JSON.stringify(this.submissionsCache));
+        const storageKey = key || this.getStorageKeys(this.ensureScope()).submissionsKey;
+        await secureStorage.setItem(storageKey, JSON.stringify(this.submissionsCache));
       } catch {
         // Ignore
       }

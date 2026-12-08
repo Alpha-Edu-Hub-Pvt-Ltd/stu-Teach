@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS institutional_study_materials (
     title TEXT NOT NULL,
     description TEXT,
     file_url TEXT NOT NULL,
-    fileName TEXT NOT NULL,
+    file_name TEXT,
     file_size_bytes BIGINT DEFAULT 0,
     file_type TEXT DEFAULT 'application/pdf',
     created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -113,17 +113,22 @@ CREATE TABLE IF NOT EXISTS institutional_salary_slips (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 5. Faculty Leave Applications
+-- 5. Student & Faculty Leave Applications
 CREATE TABLE IF NOT EXISTS institutional_leave_applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
-    staff_id UUID NOT NULL REFERENCES institutional_staff(id) ON DELETE CASCADE,
+    applicant_id UUID NOT NULL,
+    applicant_type VARCHAR(20) NOT NULL, -- 'STUDENT' | 'TEACHER'
+    applicant_code TEXT NOT NULL,
+    applicant_name TEXT NOT NULL,
     leave_type VARCHAR(30) NOT NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     days_count INT NOT NULL DEFAULT 1,
     reason TEXT NOT NULL,
     status VARCHAR(20) DEFAULT 'PENDING',
+    reviewed_by TEXT,
+    remarks TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ```

@@ -133,16 +133,25 @@ export const studentService = {
       institutionId,
       audience
     );
-    return dbNotices.map((n) => ({
-      id: n.id,
-      title: n.title,
-      content: n.content,
-      category: n.category || 'Academic',
-      targetAudience: (n.target_audience as any) || 'all',
-      priority: (n.priority as any) || 'normal',
-      date: n.created_at ? n.created_at.split('T')[0] : '',
-      createdAt: n.created_at,
-    }));
+    return dbNotices.map((n) => {
+      const rawPriority = String(n.priority || '').toLowerCase();
+      const priority: NoticeItem['priority'] =
+        rawPriority === 'high'
+          ? 'High'
+          : rawPriority === 'low'
+            ? 'Low'
+            : 'Medium';
+      return {
+        id: n.id,
+        title: n.title,
+        content: n.content,
+        category: n.category || 'Academic',
+        targetAudience: (n.target_audience as any) || 'all',
+        priority,
+        date: n.created_at ? n.created_at.split('T')[0] : '',
+        createdAt: n.created_at,
+      };
+    });
   },
 
   async getAttendance(studentCode: string, institutionId?: string) {

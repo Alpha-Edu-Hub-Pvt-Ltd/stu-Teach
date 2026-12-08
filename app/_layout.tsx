@@ -46,37 +46,69 @@ function RootLayout() {
   const toastVisible = useToastStore((s) => s.visible);
   const toastMessage = useToastStore((s) => s.message);
   const [isBiometricLocked, setIsBiometricLocked] = useState(false);
+  const isBiometricLockedRef = useRef(false);
+  const pendingNotificationRouteRef = useRef<string | null>(null);
   const appStateRef = useRef<string>(AppState.currentState ?? 'active');
   const initialLockCheckedRef = useRef(false);
   const handledNotificationIdRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    isBiometricLockedRef.current = isBiometricLocked;
+  }, [isBiometricLocked]);
+
+  const isRouteAllowedForRole = useCallback(
+    (route: string, role?: 'STUDENT' | 'TEACHER') => {
+      if (!role) return false;
+      if (route.startsWith('/(teacher)')) return role === 'TEACHER';
+      if (route.startsWith('/(student)')) return role === 'STUDENT';
+      return false;
+    },
+    []
+  );
+
   const navigateFromNotificationResponse = useCallback(
     (response: Notifications.NotificationResponse | null | undefined) => {
       if (!response) return;
+      const { token: activeToken, user: activeUser } = useAuthStore.getState();
+      if (!activeToken || !activeUser) return;
+
       const notifId = response.notification.request.identifier;
       if (notifId && handledNotificationIdRef.current === notifId) return;
       const rawRoute = response.notification.request.content.data?.route;
-      if (typeof rawRoute === 'string' && rawRoute.startsWith('/')) {
-        if (notifId) handledNotificationIdRef.current = notifId;
-        const currentRole = useAuthStore.getState().user?.role;
-        const resolvedRoute =
-          rawRoute === '/notices'
-            ? currentRole === 'TEACHER'
-              ? '/(teacher)/notices'
-              : '/(student)/notices'
-            : rawRoute;
-        router.push(resolvedRoute as never);
+      if (typeof rawRoute !== 'string' || !rawRoute.startsWith('/')) return;
+
+      const resolvedRoute =
+        rawRoute === '/notices'
+          ? activeUser.role === 'TEACHER'
+            ? '/(teacher)/notices'
+            : '/(student)/notices'
+          : rawRoute;
+
+      if (!isRouteAllowedForRole(resolvedRoute, activeUser.role)) return;
+
+      if (notifId) handledNotificationIdRef.current = notifId;
+      if (isBiometricLockedRef.current) {
+        pendingNotificationRouteRef.current = resolvedRoute;
+        return;
       }
+      router.push(resolvedRoute as never);
     },
-    []
+    [isRouteAllowedForRole]
   );
 
   const triggerBiometricUnlock = useCallback(async () => {
     const ok = await authenticateWithBiometrics('Unlock Alpha Edu Hub');
     if (ok) {
+      isBiometricLockedRef.current = false;
       setIsBiometricLocked(false);
+      const pendingRoute = pendingNotificationRouteRef.current;
+      pendingNotificationRouteRef.current = null;
+      const currentUser = useAuthStore.getState().user;
+      if (pendingRoute && isRouteAllowedForRole(pendingRoute, currentUser?.role)) {
+        router.push(pendingRoute as never);
+      }
     }
-  }, []);
+  }, [isRouteAllowedForRole]);
 
   useEffect(() => {
     if (!isHydrated || !token || !user?.userId || initialLockCheckedRef.current) return;
@@ -132,6 +164,9 @@ function RootLayout() {
     }
 
     setUnauthorizedHandler(() => {
+      pendingNotificationRouteRef.current = null;
+      isBiometricLockedRef.current = false;
+      setIsBiometricLocked(false);
       void clearSession().then(() => {
         queryClient.clear();
         router.replace('/(auth)/login');
@@ -163,11 +198,10 @@ function RootLayout() {
   }, [isHydrated, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
 
   useEffect(() => {
-    if (isHydrated && token) {
-      void Notifications.getLastNotificationResponseAsync().then((response) => {
-        navigateFromNotificationResponse(response);
-      });
-    }
+    if (!isHydrated || !token) return;
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      navigateFromNotificationResponse(response);
+    });
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       navigateFromNotificationResponse(response);
     });

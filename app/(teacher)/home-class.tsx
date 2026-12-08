@@ -479,8 +479,24 @@ export default function TeacherHomeClassScreen() {
         }
         throw saveErr;
       }
+      if (notifyGuardians && resolvedInstitutionId) {
+        const absentStudentIds = students
+          .filter((s) => attendanceRecords[s.id] === 'absent')
+          .map((s) => s.id);
+        if (absentStudentIds.length > 0) {
+          void dispatchPushNotification({
+            institutionId: resolvedInstitutionId,
+            targetUserIds: absentStudentIds,
+            title: 'Attendance Update',
+            body: `You were marked absent for ${homeroom} on ${todayStr}.`,
+            route: '/(student)/attendance',
+            category: 'circular',
+          }).catch(() => {});
+        }
+      }
       void queryClient.invalidateQueries({ queryKey: ['student-attendance'] });
       void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-profile'] });
       void queryClient.invalidateQueries({ queryKey: ['homeroom-students'] });
 

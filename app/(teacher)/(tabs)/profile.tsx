@@ -207,8 +207,9 @@ export default function TeacherProfileScreen() {
   });
 
   const notifPrefsQuery = useQuery({
-    queryKey: ['notification-prefs', user?.userId],
-    queryFn: () => supabaseDataService.getUserNotificationPreferences(user!.userId),
+    queryKey: ['notification-prefs', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getUserNotificationPreferences(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
   });
 
@@ -326,9 +327,12 @@ export default function TeacherProfileScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
+            refreshing={facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}
             onRefresh={() => {
-              void dashboardQuery.refetch();
+              void facultyBundleQuery.refetch();
+              if (!facultyBundleQuery.data?.teacher) {
+                void dashboardQuery.refetch();
+              }
             }}
           />
         }

@@ -326,6 +326,10 @@ export default function AttendanceScreen() {
               <Text style={styles.legendText}>Absent</Text>
             </View>
             <View style={styles.legendItem}>
+              <View style={[styles.legendDot, { backgroundColor: '#F59E0B' }]} />
+              <Text style={styles.legendText}>Leave</Text>
+            </View>
+            <View style={styles.legendItem}>
               <View style={[styles.legendDot, { backgroundColor: '#94A3B8' }]} />
               <Text style={styles.legendText}>Holiday / Sun</Text>
             </View>
@@ -438,7 +442,9 @@ export default function AttendanceScreen() {
                     styles.statusPill,
                     selectedRecord.status === 'PRESENT'
                       ? styles.statusPillPresent
-                      : styles.statusPillAbsent,
+                      : selectedRecord.status === 'LEAVE'
+                        ? styles.statusPillLeave
+                        : styles.statusPillAbsent,
                   ]}
                 >
                   <Text
@@ -446,7 +452,9 @@ export default function AttendanceScreen() {
                       styles.statusPillText,
                       selectedRecord.status === 'PRESENT'
                         ? { color: '#059669' }
-                        : { color: '#DC2626' },
+                        : selectedRecord.status === 'LEAVE'
+                          ? { color: '#D97706' }
+                          : { color: '#DC2626' },
                     ]}
                   >
                     {selectedRecord.status}
@@ -489,6 +497,7 @@ export default function AttendanceScreen() {
           ) : (
             records.slice(0, 15).map((r) => {
             const isPres = r.status === 'PRESENT';
+            const isLeave = r.status === 'LEAVE';
             const isAbs = r.status === 'ABSENT';
 
             return (
@@ -498,11 +507,14 @@ export default function AttendanceScreen() {
                     style={[
                       styles.logIconWrap,
                       isPres && { backgroundColor: '#ECFDF5' },
+                      isLeave && { backgroundColor: '#FFFBEB' },
                       isAbs && { backgroundColor: '#FEF2F2' },
                     ]}
                   >
                     {isPres ? (
                       <CheckCircle2 size={18} color="#059669" strokeWidth={2.4} />
+                    ) : isLeave ? (
+                      <Clock size={18} color="#D97706" strokeWidth={2.4} />
                     ) : (
                       <AlertCircle size={18} color="#DC2626" strokeWidth={2.4} />
                     )}
@@ -510,7 +522,7 @@ export default function AttendanceScreen() {
                   <View>
                     <Text style={styles.logDateText}>{r.date}</Text>
                     <Text style={styles.logRemarksText}>
-                      {r.remarks || (isPres ? 'Present' : 'Absent')}
+                      {r.remarks || (isPres ? 'Present' : isLeave ? 'On Leave' : 'Absent')}
                     </Text>
                   </View>
                 </View>
@@ -519,6 +531,7 @@ export default function AttendanceScreen() {
                   style={[
                     styles.logStatusBadge,
                     isPres && styles.logStatusBadgePres,
+                    isLeave && styles.logStatusBadgeLeave,
                     isAbs && styles.logStatusBadgeAbs,
                   ]}
                 >
@@ -526,6 +539,7 @@ export default function AttendanceScreen() {
                     style={[
                       styles.logStatusBadgeText,
                       isPres && { color: '#059669' },
+                      isLeave && { color: '#D97706' },
                       isAbs && { color: '#DC2626' },
                     ]}
                   >
@@ -916,6 +930,9 @@ const styles = StyleSheet.create({
   statusPillPresent: {
     backgroundColor: '#ECFDF5',
   },
+  statusPillLeave: {
+    backgroundColor: '#FFFBEB',
+  },
   statusPillAbsent: {
     backgroundColor: '#FEF2F2',
   },
@@ -990,6 +1007,9 @@ const styles = StyleSheet.create({
   },
   logStatusBadgePres: {
     backgroundColor: '#ECFDF5',
+  },
+  logStatusBadgeLeave: {
+    backgroundColor: '#FFFBEB',
   },
   logStatusBadgeAbs: {
     backgroundColor: '#FEF2F2',

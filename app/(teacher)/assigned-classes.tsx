@@ -168,8 +168,13 @@ export default function TeacherAssignedClassesScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
-            onRefresh={() => void dashboardQuery.refetch()}
+            refreshing={facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}
+            onRefresh={() => {
+              void facultyBundleQuery.refetch();
+              if (!(facultyBundleQuery.data?.assigned_classes?.length)) {
+                void dashboardQuery.refetch();
+              }
+            }}
           />
         }
       >

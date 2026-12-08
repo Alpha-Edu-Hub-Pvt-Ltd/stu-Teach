@@ -87,12 +87,14 @@ export async function syncPushTokenAndPreferences(params: {
   if (!params.userId) return null;
   try {
     const token = await registerForPushNotificationsAsync();
-    const effectiveToken = token || `device-${Platform.OS}-unregistered`;
+    if (!token) {
+      return null;
+    }
     await supabaseDataService.upsertUserPushToken({
       user_id: params.userId,
       institution_id: params.institutionId ?? null,
       user_role: params.userRole,
-      expo_push_token: effectiveToken,
+      expo_push_token: token,
       platform: Platform.OS,
       ...(params.preferences ?? {}),
     });

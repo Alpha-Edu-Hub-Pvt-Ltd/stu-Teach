@@ -305,10 +305,9 @@ export default function StudentHomeScreen() {
     (studentBundleQuery.data?.submissions ?? []).map((s: any) => s.assignment_id)
   );
   const bundleAssignments = studentBundleQuery.data?.assignments ?? [];
-  const pendingTasksCount =
-    bundleAssignments.length > 0
-      ? bundleAssignments.filter((a: any) => !submittedIds.has(a.id)).length
-      : (student?.remarks?.length ?? 0);
+  const pendingTasksCount = bundleAssignments.filter(
+    (a: any) => !submittedIds.has(a.id)
+  ).length;
   const feeStatusLabel = formatFeeStatus(
     studentBundleQuery.data?.fees?.fee_status || student?.fee_status
   );
@@ -427,6 +426,7 @@ export default function StudentHomeScreen() {
                   accessibilityLabel="View notices"
                 >
                   <Bell size={19} color="#FFFFFF" strokeWidth={2.2} />
+                  {unreadNoticesCount > 0 && <View style={styles.bellUnreadDot} />}
                 </AnimatedPressable>
 
                 <AnimatedPressable
@@ -862,6 +862,18 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  bellUnreadDot: {
+    position: 'absolute',
+    top: 7,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
   avatarButton: {
     width: 40,

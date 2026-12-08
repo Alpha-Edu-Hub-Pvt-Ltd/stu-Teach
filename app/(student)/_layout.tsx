@@ -1,7 +1,25 @@
 import React from 'react';
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
+import { useAuthStore } from '@/store/authStore';
 
 export default function StudentLayout() {
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+  const token = useAuthStore((s) => s.token);
+  const user = useAuthStore((s) => s.user);
+
+  if (isHydrated) {
+    if (!token || !user) {
+      return <Redirect href="/(auth)/login" />;
+    }
+    if (user.role !== 'STUDENT') {
+      return (
+        <Redirect
+          href={user.role === 'TEACHER' ? '/(teacher)/(tabs)/home' : '/(auth)/login'}
+        />
+      );
+    }
+  }
+
   return (
     <Stack
       screenOptions={{
@@ -14,6 +32,7 @@ export default function StudentLayout() {
       <Stack.Screen name="notices" />
       <Stack.Screen name="fees" />
       <Stack.Screen name="leave" />
+      <Stack.Screen name="homeroom-dm" />
     </Stack>
   );
 }

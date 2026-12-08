@@ -107,10 +107,21 @@ export default function TeacherLeaveScreen() {
     [facultyBundleQuery.data?.homeroom_pending_leaves]
   );
 
-  const homeroomStudentIds = useMemo(
-    () => (facultyBundleQuery.data?.roster_students ?? []).map((s) => s.id).filter(Boolean),
-    [facultyBundleQuery.data?.roster_students]
-  );
+  const homeroomStudentIds = useMemo(() => {
+    const bundle = facultyBundleQuery.data;
+    const hr = bundle?.homeroom;
+    if (!hr?.class_grade) return [];
+    const hrGrade = hr.class_grade.trim().toLowerCase();
+    const hrSection = (hr.section || '').trim().toLowerCase();
+    return (bundle?.roster_students ?? [])
+      .filter((s) => {
+        const matchGrade = (s.class_grade || '').trim().toLowerCase() === hrGrade;
+        const matchSection = !hrSection || (s.section || '').trim().toLowerCase() === hrSection;
+        return matchGrade && matchSection;
+      })
+      .map((s) => s.id)
+      .filter(Boolean);
+  }, [facultyBundleQuery.data]);
 
   const hasHomeroom = Boolean(facultyBundleQuery.data?.homeroom) || homeroomPendingLeaves.length > 0;
 
@@ -232,6 +243,7 @@ export default function TeacherLeaveScreen() {
     mutationFn: (params: { leaveId: string; status: 'APPROVED' | 'REJECTED' }) =>
       supabaseDataService.reviewLeaveApplication({
         leaveId: params.leaveId,
+        institutionId: user?.tenantId,
         status: params.status,
         reviewedBy: teacherFullName,
       }),
@@ -291,13 +303,17 @@ export default function TeacherLeaveScreen() {
       Alert.alert('Required Fields', 'Please specify both start and end dates.');
       return;
     }
+    const baseReason = reason.trim() || 'Leave request';
+    const fullReason = dutyHandover.trim()
+      ? `${baseReason} (Handover: ${dutyHandover.trim()})`
+      : baseReason;
     applyLeaveMutation.mutate({
       staff_id: user?.userId || '',
       leave_type: leaveType,
       start_date: startDate.trim(),
       end_date: endDate.trim(),
       days_count: Number(daysCount) || 1,
-      reason: reason.trim() || 'Leave request',
+      reason: fullReason,
     });
   };
 
@@ -968,7 +984,7 @@ export default function TeacherLeaveScreen() {
                   {selectedApplication?.leave_type?.toUpperCase()} Leave Application
                 </Text>
                 <Text style={styles.dossierSubtitle}>
-                  Institutional Staff Ref: {user?.userId || 'EMP-1029'}
+                  Institutional Staff Ref: {teacherCode || user?.userId || '—'}
                 </Text>
               </View>
               <Pressable
@@ -1042,30 +1058,37 @@ export default function TeacherLeaveScreen() {
                 </View>
 
                 <View style={[styles.timelineRow, { borderBottomWidth: 0 }]}>
-                  <View
-                    style={[
-                      styles.timelineNodeActive,
-                      selectedApplication?.status === 'Pending' && { backgroundColor: '#FEF3C7' },
-                      selectedApplication?.status === 'Rejected' && { backgroundColor: '#FEE2E2' },
-                    ]}
-                  >
-                    <Clock
-                      size={14}
-                      color={
-                        selectedApplication?.status === 'Approved'
-                          ? '#059669'
-                          : selectedApplication?.status === 'Rejected'
-                            ? '#DC2626'
-                            : '#D97706'
-                      }
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.timelineTitle}>
-                      3. Principal Approval: {selectedApplication?.status || 'Pending'}
-                    </Text>
-                    <Text style={styles.timelineMeta}>Final administrative sign-off</Text>
-                  </View>
+                  {(() => {
+                    const normalizedStatus = (selectedApplication?.status || 'PENDING').toUpperCase();
+                    return (
+                      <>
+                        <View
+                          style={[
+                            styles.timelineNodeActive,
+                            normalizedStatus === 'PENDING' && { backgroundColor: '#FEF3C7' },
+                            normalizedStatus === 'REJECTED' && { backgroundColor: '#FEE2E2' },
+                          ]}
+                        >
+                          <Clock
+                            size={14}
+                            color={
+                              normalizedStatus === 'APPROVED'
+                                ? '#059669'
+                                : normalizedStatus === 'REJECTED'
+                                  ? '#DC2626'
+                                  : '#D97706'
+                            }
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.timelineTitle}>
+                            3. Principal Approval: {normalizedStatus}
+                          </Text>
+                          <Text style={styles.timelineMeta}>Final administrative sign-off</Text>
+                        </View>
+                      </>
+                    );
+                  })()}
                 </View>
               </View>
             </ScrollView>

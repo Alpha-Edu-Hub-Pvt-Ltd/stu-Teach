@@ -394,7 +394,10 @@ export default function TeacherSalaryScreen() {
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Employee ID</Text>
                   <Text style={styles.invoiceRowVal}>
-                    {user?.userId || 'EMP-1029'}
+                    {facultyBundleQuery.data?.teacher?.staff_code ||
+                      dashboardQuery.data?.teacher?.staff_code ||
+                      user?.userId ||
+                      '—'}
                   </Text>
                 </View>
                 <View style={styles.invoiceRow}>
@@ -415,19 +418,26 @@ export default function TeacherSalaryScreen() {
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Basic Salary</Text>
                   <Text style={styles.invoiceRowVal}>
-                    ₹ {(selectedSlip?.basicPay ?? Math.round((salaryNet || 0) * 0.6)).toLocaleString()}
+                    {selectedSlip?.basicPay !== undefined && selectedSlip?.basicPay !== null
+                      ? `₹ ${selectedSlip.basicPay.toLocaleString()}`
+                      : '—'}
                   </Text>
                 </View>
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>House Rent Allowance (HRA)</Text>
                   <Text style={styles.invoiceRowVal}>
-                    ₹ {(selectedSlip?.hra ?? Math.round((salaryNet || 0) * 0.25)).toLocaleString()}
+                    {selectedSlip?.hra !== undefined && selectedSlip?.hra !== null
+                      ? `₹ ${selectedSlip.hra.toLocaleString()}`
+                      : '—'}
                   </Text>
                 </View>
                 <View style={styles.invoiceRow}>
                   <Text style={styles.invoiceRowLabel}>Special / Academic Allowance</Text>
                   <Text style={styles.invoiceRowVal}>
-                    ₹ {(selectedSlip?.specialAllowance ?? Math.round((salaryNet || 0) * 0.15)).toLocaleString()}
+                    {selectedSlip?.specialAllowance !== undefined &&
+                    selectedSlip?.specialAllowance !== null
+                      ? `₹ ${selectedSlip.specialAllowance.toLocaleString()}`
+                      : '—'}
                   </Text>
                 </View>
                 <View style={[styles.invoiceRow, { borderBottomWidth: 0 }]}>
@@ -460,7 +470,7 @@ export default function TeacherSalaryScreen() {
                     Total Deductions
                   </Text>
                   <Text style={[styles.invoiceRowVal, { fontWeight: '800', color: '#DC2626' }]}>
-                    - ₹ {((selectedSlip?.pfDeduction ?? 2400) + (selectedSlip?.taxDeduction ?? 1600)).toLocaleString()}
+                    - ₹ {((selectedSlip?.pfDeduction ?? 0) + (selectedSlip?.taxDeduction ?? 0)).toLocaleString()}
                   </Text>
                 </View>
               </View>

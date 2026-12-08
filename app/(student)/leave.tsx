@@ -104,6 +104,7 @@ export default function StudentLeaveScreen() {
       setReason('');
       setShowApplyForm(false);
       void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       showSuccessToast('Leave application sent to your class teacher');
     },
     onError: (err: any) => {
@@ -118,13 +119,23 @@ export default function StudentLeaveScreen() {
       Alert.alert('Reason Required', 'Please enter a clear explanation for the leave request.');
       return;
     }
-    void haptics.impact('light');
     const sDate = new Date(`${startDate.trim()}T00:00:00`);
     const eDate = new Date(`${endDate.trim()}T00:00:00`);
-    const computedDays =
-      !Number.isNaN(sDate.getTime()) && !Number.isNaN(eDate.getTime()) && eDate >= sDate
-        ? Math.max(1, Math.round((eDate.getTime() - sDate.getTime()) / 86400000) + 1)
-        : 1;
+    if (Number.isNaN(sDate.getTime()) || Number.isNaN(eDate.getTime())) {
+      void haptics.warning();
+      Alert.alert('Invalid Dates', 'Please select valid start and end dates.');
+      return;
+    }
+    if (eDate < sDate) {
+      void haptics.warning();
+      Alert.alert('Invalid Date Range', 'End date cannot be earlier than start date.');
+      return;
+    }
+    void haptics.impact('light');
+    const computedDays = Math.max(
+      1,
+      Math.round((eDate.getTime() - sDate.getTime()) / 86400000) + 1
+    );
     applyMutation.mutate({
       applicant_code: studentCode,
       applicant_name: studentName,

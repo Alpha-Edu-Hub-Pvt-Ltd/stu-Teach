@@ -71,7 +71,7 @@ export interface StudentProfile {
   emergency_contact: string;
   address: string;
   attendance_percentage: string;
-  fee_status: 'Paid' | 'Due' | 'Pending';
+  fee_status: 'Paid' | 'Due' | 'Pending' | 'paid' | 'due' | 'partial' | string;
   fee_amount_due: number;
   fee_amount_paid: number;
   fee_history: StudentFeeHistoryItem[];
