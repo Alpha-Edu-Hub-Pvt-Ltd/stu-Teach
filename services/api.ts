@@ -49,8 +49,13 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
     const requestUrl = error.config?.url ?? '';
 
-    // Do not trigger global logout on failed login attempts themselves
-    if (status === 401 && !requestUrl.includes('/api/auth/login')) {
+    // Do not trigger global logout on auth endpoints themselves (e.g. wrong current password)
+    const isAuthEndpoint =
+      requestUrl.includes('/api/auth/login') ||
+      requestUrl.includes('/api/auth/change-password') ||
+      requestUrl.includes('/api/auth/forgot-password') ||
+      requestUrl.includes('/api/auth/reset-password');
+    if (status === 401 && !isAuthEndpoint) {
       onUnauthorizedCallback?.();
     }
 
@@ -63,9 +68,13 @@ apiClient.interceptors.response.use(
  */
 export function getApiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   if (axios.isAxiosError(error)) {
-    const data = error.response?.data as { error?: string; message?: string } | undefined;
+    const data = error.response?.data as
+      | { error?: string; message?: string; detail?: string; msg?: string }
+      | undefined;
     if (data?.error) return data.error;
     if (data?.message) return data.message;
+    if (data?.detail) return data.detail;
+    if (data?.msg) return data.msg;
     if (error.code === 'ECONNABORTED') return 'Request timed out. Check your internet connection.';
     if (!error.response) return 'Network error. Please verify your internet connection.';
   }

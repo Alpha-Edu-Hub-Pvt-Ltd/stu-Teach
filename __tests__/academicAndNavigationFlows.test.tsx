@@ -3,9 +3,11 @@ import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { OnlineTestModal } from '@/components/student/academic/OnlineTestModal';
 import { HomeworkSubmitModal } from '@/components/student/academic/HomeworkSubmitModal';
+import { ChangePasswordModal } from '@/components/student/ChangePasswordModal';
 import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
 import StudentLayout from '@/app/(student)/_layout';
 import TeacherLayout from '@/app/(teacher)/_layout';
+import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { AssignmentItem } from '@/features/assignments';
 
@@ -334,5 +336,31 @@ describe('Academic & Navigation UI Flows', () => {
     const validStudent = await render(<StudentLayout />);
     expect(validStudent.queryByTestId('mock-redirect')).toBeNull();
     await validStudent.unmount();
+  });
+
+  it('ChangePasswordModal surfaces backend API error messages instead of false Network error', async () => {
+    const changeSpy = jest.spyOn(authService, 'changePassword').mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 401,
+        data: { error: 'Current password is incorrect' },
+      },
+      message: 'Request failed with status code 401',
+    });
+
+    const { getByPlaceholderText, getByText, queryByText } = await render(
+      <ChangePasswordModal visible email="26101@alphaeduhub.in" onClose={jest.fn()} />
+    );
+
+    await fireEvent.changeText(getByPlaceholderText('Enter current password'), 'wrong-pass');
+    await fireEvent.changeText(getByPlaceholderText('Enter new password'), 'NewPass@123');
+    await fireEvent.changeText(getByPlaceholderText('Re-type new password'), 'NewPass@123');
+    await fireEvent.press(getByText('Update Password'));
+
+    await waitFor(() => {
+      expect(getByText('Current password is incorrect')).toBeTruthy();
+    });
+    expect(queryByText('Network error. Please try again.')).toBeNull();
+    expect(changeSpy).toHaveBeenCalledTimes(1);
   });
 });

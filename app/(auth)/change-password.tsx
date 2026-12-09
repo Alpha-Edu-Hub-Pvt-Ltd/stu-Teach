@@ -53,7 +53,10 @@ export default function ChangePasswordScreen() {
   });
 
   const onSubmit = async (values: ChangePasswordValues) => {
-    if (!user?.email) return;
+    if (!user?.email) {
+      setServerError('Account email is missing. Please sign in again.');
+      return;
+    }
     setServerError(null);
     try {
       const res = await authService.changePassword({

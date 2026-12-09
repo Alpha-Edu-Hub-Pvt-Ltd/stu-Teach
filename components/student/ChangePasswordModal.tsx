@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Eye, EyeOff, Lock } from 'lucide-react-native';
+import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { haptics } from '@/utils/haptics';
@@ -48,6 +49,11 @@ export function ChangePasswordModal({
     setPasswordError(null);
     setPasswordSuccess(null);
 
+    if (!email?.trim()) {
+      void haptics.error();
+      setPasswordError('Account email is missing. Please sign in again.');
+      return;
+    }
     if (!oldPassword.trim()) {
       void haptics.error();
       setPasswordError('Please enter your current password');
@@ -87,9 +93,11 @@ export function ChangePasswordModal({
         void haptics.error();
         setPasswordError(res.error || 'Failed to update password.');
       }
-    } catch {
+    } catch (error) {
       void haptics.error();
-      setPasswordError('Network error. Please try again.');
+      setPasswordError(
+        getApiErrorMessage(error, 'Failed to update password. Please try again.')
+      );
     } finally {
       setIsChangingPassword(false);
     }
