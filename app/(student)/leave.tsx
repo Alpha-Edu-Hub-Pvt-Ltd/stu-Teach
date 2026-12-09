@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   Pressable,
   RefreshControl,
@@ -39,6 +38,7 @@ import {
   enqueueOfflineMutation,
   isLikelyNetworkError,
 } from '@/utils/offlineQueue';
+import { showAppAlert } from '@/store/dialogStore';
 
 const LEAVE_TYPES = ['Medical Leave', 'Family Function', 'Personal Leave', 'Sports & Events'] as const;
 
@@ -131,26 +131,26 @@ export default function StudentLeaveScreen() {
     },
     onError: (err: any) => {
       void haptics.error();
-      Alert.alert('Submission Error', err?.message || 'Failed to submit leave. Please try again.');
+      showAppAlert('Submission Error', err?.message || 'Failed to submit leave. Please try again.');
     },
   });
 
   const handleSubmit = () => {
     if (!reason.trim()) {
       void haptics.warning();
-      Alert.alert('Reason Required', 'Please enter a clear explanation for the leave request.');
+      showAppAlert('Reason Required', 'Please enter a clear explanation for the leave request.');
       return;
     }
     const sDate = new Date(`${startDate.trim()}T00:00:00`);
     const eDate = new Date(`${endDate.trim()}T00:00:00`);
     if (Number.isNaN(sDate.getTime()) || Number.isNaN(eDate.getTime())) {
       void haptics.warning();
-      Alert.alert('Invalid Dates', 'Please select valid start and end dates.');
+      showAppAlert('Invalid Dates', 'Please select valid start and end dates.');
       return;
     }
     if (eDate < sDate) {
       void haptics.warning();
-      Alert.alert('Invalid Date Range', 'End date cannot be earlier than start date.');
+      showAppAlert('Invalid Date Range', 'End date cannot be earlier than start date.');
       return;
     }
     void haptics.impact('light');

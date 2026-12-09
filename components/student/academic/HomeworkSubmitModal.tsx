@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,6 +16,7 @@ import { FileCheck2, FileText, Send, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
 import { supabaseDataService } from '@/services/supabase';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 interface HomeworkSubmitModalProps {
   assignment: AssignmentItem | null;
@@ -50,7 +50,7 @@ export function HomeworkSubmitModal({
 
   const handleRequestClose = () => {
     if (homeworkAnswerText.trim() || pickedSubmissionFile) {
-      Alert.alert(
+      showAppAlert(
         'Discard Submission Draft?',
         'Your written solution or attached worksheet will be discarded.',
         [
@@ -85,14 +85,14 @@ export function HomeworkSubmitModal({
         });
       }
     } catch {
-      Alert.alert('File Picker', 'Unable to access device files right now.');
+      showAppAlert('File Picker', 'Unable to access device files right now.');
     }
   };
 
   const handleConfirmSubmit = async () => {
     if (!assignment) return;
     if (!homeworkAnswerText.trim() && !pickedSubmissionFile) {
-      Alert.alert(
+      showAppAlert(
         'Required Content',
         'Please provide a written response or attach a solution file.'
       );
@@ -119,7 +119,7 @@ export function HomeworkSubmitModal({
               : `${Math.max(1, Math.round(pickedSubmissionFile.size / 1024))} KB`;
         }
       } catch (err: unknown) {
-        Alert.alert(
+        showAppAlert(
           'Attachment Upload Failed',
           err instanceof Error
             ? err.message

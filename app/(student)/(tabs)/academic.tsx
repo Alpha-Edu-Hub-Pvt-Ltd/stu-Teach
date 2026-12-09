@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   FlatList,
   Linking,
@@ -54,6 +53,7 @@ import {
 import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
 
@@ -515,7 +515,7 @@ export default function StudentAcademicScreen() {
       void queryClient.invalidateQueries({ queryKey: ['teacher-pending-evaluations'] });
     },
     onError: () => {
-      Alert.alert('Error', 'Unable to submit task. Please try again.');
+      showAppAlert('Error', 'Unable to submit task. Please try again.');
     },
   });
 
@@ -523,7 +523,7 @@ export default function StudentAcademicScreen() {
   const handleStartTest = useCallback((asg: AssignmentItem) => {
     void haptics.selection();
     if (!asg.questions || asg.questions.length === 0) {
-      Alert.alert('Notice', 'No questions have been attached to this test yet.');
+      showAppAlert('Notice', 'No questions have been attached to this test yet.');
       return;
     }
     setActiveTestAssignment(asg);
@@ -1310,14 +1310,14 @@ export default function StudentAcademicScreen() {
                                   onPress={() => {
                                     void haptics.selection();
                                     if (!item.file_url) {
-                                      Alert.alert(
+                                      showAppAlert(
                                         "Unavailable",
                                         "File link has not been attached yet."
                                       );
                                       return;
                                     }
                                     void Linking.openURL(String(item.file_url)).catch(() =>
-                                      Alert.alert(
+                                      showAppAlert(
                                         "Cannot Open File",
                                         "Please check your internet connection or URL."
                                       )

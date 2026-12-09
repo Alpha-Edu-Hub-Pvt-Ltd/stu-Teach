@@ -8,6 +8,7 @@ import { Fingerprint } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppDialog } from '@/components/ui/AppDialog';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { SuccessToast } from '@/components/ui/Toast';
 import { setUnauthorizedHandler } from '@/services/api';
@@ -250,6 +251,7 @@ function RootLayout() {
             <Stack.Screen name="(teacher)" />
           </Stack>
           <SuccessToast visible={toastVisible} message={toastMessage} />
+          <AppDialog />
           {isBiometricLocked && Boolean(token) && (
             <View
               style={{

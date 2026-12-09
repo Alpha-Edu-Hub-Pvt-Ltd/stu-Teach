@@ -292,7 +292,6 @@ export default function AttendanceScreen() {
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionTitleWithIcon}>
               <CalendarIcon size={18} color="#0066FF" strokeWidth={2.2} />
-              <Text style={styles.sectionTitle}>Daily Attendance Calendar</Text>
             </View>
 
             {/* Month switch controls */}
@@ -304,7 +303,9 @@ export default function AttendanceScreen() {
               >
                 <ChevronLeft size={18} color="#334155" strokeWidth={2.4} />
               </Pressable>
-              <Text style={styles.monthTitle}>{monthName}</Text>
+              <Text style={styles.monthTitle} numberOfLines={1}>
+                {monthName}
+              </Text>
               <Pressable
                 onPress={() => changeMonth(1)}
                 hitSlop={8}
@@ -749,6 +750,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 1,
   },
   monthArrow: {
     padding: 4,
@@ -757,6 +759,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#0F172A',
+    flexShrink: 1,
   },
   legendRow: {
     flexDirection: 'row',

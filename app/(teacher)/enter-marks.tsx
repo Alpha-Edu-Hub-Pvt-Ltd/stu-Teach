@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Pressable,
   RefreshControl,
@@ -16,6 +15,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { HomeroomMarksEntry } from '@/components/teacher/HomeroomMarksEntry';
 import { teacherService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { showAppAlert } from '@/store/dialogStore';
 
 export default function EnterMarksScreen() {
   const router = useRouter();
@@ -28,7 +28,7 @@ export default function EnterMarksScreen() {
       router.back();
       return;
     }
-    Alert.alert(
+    showAppAlert(
       'Discard Unsaved Marks?',
       'You have unsaved student marks or remarks. Exit without saving?',
       [

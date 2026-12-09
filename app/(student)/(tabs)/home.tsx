@@ -349,9 +349,16 @@ export default function StudentHomeScreen() {
   const pendingTasksCount = bundleAssignments.filter(
     (a: any) => !submittedIds.has(a.id)
   ).length;
-  const feeStatusLabel = formatFeeStatus(
-    studentBundleQuery.data?.fees?.fee_status || student?.fee_status
+  const rawBundleFeeStatus =
+    studentBundleQuery.data?.fees?.fee_status || student?.fee_status;
+  const bundlePaidAmount = Number(
+    studentBundleQuery.data?.fees?.amount_paid ?? student?.fee_amount_paid ?? 0
   );
+  const effectiveHomeFeeStatus =
+    String(rawBundleFeeStatus || '').toLowerCase() === 'paid' && bundlePaidAmount <= 0
+      ? 'unpaid'
+      : rawBundleFeeStatus || 'unpaid';
+  const feeStatusLabel = formatFeeStatus(effectiveHomeFeeStatus);
 
   const quickActions = useMemo<QuickActionItem[]>(
     () => [

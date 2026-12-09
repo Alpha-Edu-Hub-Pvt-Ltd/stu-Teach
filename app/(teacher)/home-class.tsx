@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   Platform,
@@ -49,6 +48,7 @@ import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { haptics } from '@/utils/haptics';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
+import { showAppAlert } from '@/store/dialogStore';
 
 interface RollCallRowProps {
   id: string;
@@ -372,7 +372,7 @@ export default function TeacherHomeClassScreen() {
       void queryClient.invalidateQueries({ queryKey: ['student-profile'] });
       void queryClient.invalidateQueries({ queryKey: ['homeroom-students'] });
 
-      Alert.alert(
+      showAppAlert(
         'Homeroom Attendance Saved',
         `Daily attendance for ${homeroom} officially synchronized.\nPresent: ${presentCount} • Absent: ${absentCount} • Late: ${lateCount}`,
         [
@@ -386,7 +386,7 @@ export default function TeacherHomeClassScreen() {
         ]
       );
     } catch (err: unknown) {
-      Alert.alert(
+      showAppAlert(
         'Save Failed',
         err instanceof Error ? err.message : 'Unable to save homeroom attendance to Supabase.'
       );

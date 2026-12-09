@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Platform,
   Pressable,
@@ -50,6 +49,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { GradingSheetModal } from '@/components/teacher/assignments/GradingSheetModal';
 import { haptics } from '@/utils/haptics';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { showAppAlert } from '@/store/dialogStore';
 
 type ReportTab = 'OVERVIEW' | 'STUDENTS' | 'KEY';
 type RosterFilter = 'ALL' | 'EVALUATED' | 'PENDING' | 'NOT_SUBMITTED';
@@ -145,7 +145,7 @@ export default function AssignmentResultReportScreen() {
     },
     onError: () => {
       void haptics.error();
-      Alert.alert('Update Failed', 'Unable to save grade right now. Please try again.');
+      showAppAlert('Update Failed', 'Unable to save grade right now. Please try again.');
     },
   });
 
@@ -184,7 +184,7 @@ export default function AssignmentResultReportScreen() {
     },
     onError: (err: any) => {
       void haptics.error();
-      Alert.alert('Reminder Failed', err?.message || 'Unable to send notification.');
+      showAppAlert('Reminder Failed', err?.message || 'Unable to send notification.');
     },
   });
 
@@ -202,7 +202,7 @@ export default function AssignmentResultReportScreen() {
     },
     onError: (err: any) => {
       void haptics.error();
-      Alert.alert('Sync Failed', err?.message || 'Unable to synchronize gradebook right now.');
+      showAppAlert('Sync Failed', err?.message || 'Unable to synchronize gradebook right now.');
     },
   });
 
@@ -405,7 +405,7 @@ export default function AssignmentResultReportScreen() {
     nextDate.setDate(nextDate.getDate() + 3);
     const formatted = nextDate.toISOString().split('T')[0];
 
-    Alert.alert(
+    showAppAlert(
       'Extend Deadline',
       `Extend due date from ${assignment.dueDate} to ${formatted} (+3 days)?`,
       [

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ArrowRight, Clock, Sparkles, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 interface OnlineTestModalProps {
   assignment: AssignmentItem | null;
@@ -111,7 +111,7 @@ export function OnlineTestModal({
       hasAutoSubmittedRef.current = true;
       void haptics.warning();
       finalizeRef.current();
-      Alert.alert(
+      showAppAlert(
         'Time Expired',
         'Your test time limit reached 00:00 and your answers have been automatically submitted.'
       );
@@ -119,7 +119,7 @@ export function OnlineTestModal({
   }, [assignment, remainingSeconds]);
 
   const handleRequestClose = useCallback(() => {
-    Alert.alert(
+    showAppAlert(
       'Abandon Online Test?',
       'Your current progress will be lost if you exit before submitting.',
       [
@@ -136,7 +136,7 @@ export function OnlineTestModal({
   const handleConfirmSubmit = useCallback(() => {
     if (!assignment?.questions) return;
     const answeredCount = Object.keys(selectedAnswers).length;
-    Alert.alert(
+    showAppAlert(
       'Submit Online Test',
       `You have answered ${answeredCount} of ${assignment.questions.length} questions. Are you ready to submit your test for evaluation?`,
       [

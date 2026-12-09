@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   KeyboardAvoidingView,
@@ -40,6 +39,7 @@ import { fetchWithLocalFallback } from '@/utils/localCache';
 import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
 import { useAuthStore } from '@/store/authStore';
 import { FacultyTimetableSlot } from '@/types/api';
+import { showAppAlert } from '@/store/dialogStore';
 
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -378,7 +378,7 @@ export default function TeacherTimetableScreen() {
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
     },
     onError: (err: unknown) => {
-      Alert.alert(
+      showAppAlert(
         'Save Failed',
         err instanceof Error ? err.message : 'Unable to save lesson log.'
       );

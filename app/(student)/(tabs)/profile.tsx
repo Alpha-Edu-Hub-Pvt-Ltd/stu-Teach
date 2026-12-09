@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
   Linking,
@@ -33,13 +32,11 @@ import {
   Phone,
   Settings,
   ShieldCheck,
-  Trash2,
   User,
   Users,
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
-import { authService, studentService } from '@/services/auth';
-import { syncPushTokenAndPreferences } from '@/services/notifications';
+import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -52,6 +49,7 @@ import {
   setBiometricLockEnabled,
 } from '@/utils/biometricLock';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 const BARCODE_BARS = [
   3, 1, 2, 4, 1, 3, 1, 2, 4, 2, 1, 3, 1, 4, 2, 1, 3, 2, 1, 4, 1, 2, 3, 1, 2,
@@ -64,46 +62,6 @@ export default function StudentProfileScreen() {
 
   // Expanded pill: 'bio' | 'faculty' | 'campus' | 'security' | null
   const [expandedPill, setExpandedPill] = useState<string | null>(null);
-
-  // Notification preference overrides synced to Supabase
-  const [prefOverrides, setPrefOverrides] = useState<{
-    exam_alerts?: boolean;
-    homework_alerts?: boolean;
-    circular_alerts?: boolean;
-  }>({});
-
-  const notifPrefsQuery = useQuery({
-    queryKey: ['notification-prefs', user?.userId, user?.tenantId],
-    queryFn: () =>
-      supabaseDataService.getUserNotificationPreferences(user!.userId, user?.tenantId),
-    enabled: Boolean(user?.userId),
-  });
-
-  const examAlerts = prefOverrides.exam_alerts ?? notifPrefsQuery.data?.exam_alerts ?? true;
-  const hwReminders = prefOverrides.homework_alerts ?? notifPrefsQuery.data?.homework_alerts ?? true;
-  const circularAnnouncements =
-    prefOverrides.circular_alerts ?? notifPrefsQuery.data?.circular_alerts ?? true;
-
-  const updateNotifPreference = (
-    key: 'exam_alerts' | 'homework_alerts' | 'circular_alerts',
-    val: boolean
-  ) => {
-    void haptics.selection();
-    const nextPrefs = {
-      exam_alerts: key === 'exam_alerts' ? val : examAlerts,
-      homework_alerts: key === 'homework_alerts' ? val : hwReminders,
-      circular_alerts: key === 'circular_alerts' ? val : circularAnnouncements,
-    };
-    setPrefOverrides(nextPrefs);
-    if (user?.userId) {
-      void syncPushTokenAndPreferences({
-        userId: user.userId,
-        institutionId: student?.institution_id || user?.tenantId || null,
-        userRole: user.role || 'STUDENT',
-        preferences: nextPrefs,
-      });
-    }
-  };
 
   // Change Password Modal state
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
@@ -128,7 +86,7 @@ export default function StudentProfileScreen() {
     }
     const supported = await isBiometricAvailable();
     if (!supported) {
-      Alert.alert(
+      showAppAlert(
         'Biometrics Unavailable',
         'Please enroll Face ID, Touch ID, or Fingerprint in your device settings first.'
       );
@@ -265,7 +223,6 @@ export default function StudentProfileScreen() {
             onRefresh={() => {
               void refetchProfile();
               void refetchBundle();
-              void notifPrefsQuery.refetch();
             }}
             tintColor="#0066FF"
           />
@@ -730,100 +687,6 @@ export default function StudentProfileScreen() {
                         style={{ marginLeft: 'auto' }}
                       />
                     </Pressable>
-
-                    <Pressable
-                      onPress={() => {
-                        const targetEmail =
-                          student?.student_email || user?.email || '';
-                        Alert.alert(
-                          'Request Account Deletion',
-                          `Submit a deletion request for ${targetEmail || 'your account'}? Your institution admin will process removal within 7 business days.`,
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            {
-                              text: 'Request Deletion',
-                              style: 'destructive',
-                              onPress: () => {
-                                void authService
-                                  .requestAccountDeletion({
-                                    email: targetEmail,
-                                    role: user?.role || 'STUDENT',
-                                    reason: 'Requested from Student Mobile App',
-                                  })
-                                  .then((res) => {
-                                    Alert.alert(
-                                      'Request Logged',
-                                      res.message ||
-                                        'Your deletion request has been submitted.'
-                                    );
-                                  })
-                                  .catch(() => {
-                                    void Linking.openURL(
-                                      'https://alphaeduhub.in/delete-account'
-                                    );
-                                  });
-                              },
-                            },
-                          ]
-                        );
-                      }}
-                      style={[
-                        styles.changePasswordBtn,
-                        { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
-                      ]}
-                    >
-                      <Trash2 size={17} color="#DC2626" />
-                      <Text
-                        style={[styles.changePasswordText, { color: '#DC2626' }]}
-                      >
-                        Request Account Deletion
-                      </Text>
-                      <ChevronRight
-                        size={16}
-                        color="#DC2626"
-                        style={{ marginLeft: 'auto' }}
-                      />
-                    </Pressable>
-                  </View>
-
-                  {/* Notification Preferences */}
-                  <Text style={styles.sectionHeader}>
-                    Push Notification Preferences
-                  </Text>
-                  <View style={styles.infoTable}>
-                    <View style={styles.switchRow}>
-                      <Text style={styles.switchLabel}>
-                        Examination Alerts
-                      </Text>
-                      <Switch
-                        value={examAlerts}
-                        onValueChange={(v) => updateNotifPreference('exam_alerts', v)}
-                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                        thumbColor={examAlerts ? '#0066FF' : '#F1F5F9'}
-                      />
-                    </View>
-                    <View style={styles.switchRow}>
-                      <Text style={styles.switchLabel}>
-                        Homework & Assignment Alerts
-                      </Text>
-                      <Switch
-                        value={hwReminders}
-                        onValueChange={(v) => updateNotifPreference('homework_alerts', v)}
-                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                        thumbColor={hwReminders ? '#0066FF' : '#F1F5F9'}
-                      />
-                    </View>
-                    <View style={[styles.switchRow, { borderBottomWidth: 0 }]}>
-                      <Text style={styles.switchLabel}>
-                        Campus Notices & Circulars
-                      </Text>
-                      <Switch
-                        value={circularAnnouncements}
-                        onValueChange={(v) => updateNotifPreference('circular_alerts', v)}
-                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                        thumbColor={circularAnnouncements ? '#0066FF' : '#F1F5F9'}
-                      />
-                    </View>
                   </View>
 
                   {/* App Version Info */}

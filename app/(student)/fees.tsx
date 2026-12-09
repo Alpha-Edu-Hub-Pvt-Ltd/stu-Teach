@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   Platform,
@@ -39,6 +38,7 @@ import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { FeePaymentModal } from '@/components/student/fees/FeePaymentModal';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-IN', {
@@ -126,7 +126,13 @@ export default function FeesScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
 
-  const isPaid = feeData?.fee_status === 'paid' || (feeData?.amount_due ?? 0) <= 0;
+  const normalizedFeeStatus = String(feeData?.fee_status || '').toLowerCase();
+  const hasRecordedPayment =
+    (feeData?.amount_paid ?? 0) > 0 || (feeData?.receipts?.length ?? 0) > 0;
+  const isPaid =
+    normalizedFeeStatus === 'paid' &&
+    (feeData?.amount_due ?? 0) <= 0 &&
+    hasRecordedPayment;
   const totalAnnual = feeData?.total_annual_fee ?? 0;
   const amountPaid = feeData?.amount_paid ?? 0;
   const amountDue = feeData?.amount_due ?? 0;
@@ -273,7 +279,9 @@ export default function FeesScreen() {
                       ? 'Unavailable'
                       : isPaid
                         ? 'Fully Paid'
-                        : 'Balance Due'}
+                        : amountDue > 0
+                          ? 'Balance Due'
+                          : 'Unpaid'}
                 </Text>
               </View>
             </View>
@@ -605,7 +613,7 @@ export default function FeesScreen() {
                       amountPaid: Number(activeReceipt.amount_paid),
                       breakdown: (activeReceipt.breakdown as Record<string, number>) || {},
                     }).catch(() =>
-                      Alert.alert('Export Error', 'Unable to generate or share receipt PDF.')
+                      showAppAlert('Export Error', 'Unable to generate or share receipt PDF.')
                     );
                   }}
                   style={[styles.reopenCheckoutBtn, { marginBottom: 10 }]}

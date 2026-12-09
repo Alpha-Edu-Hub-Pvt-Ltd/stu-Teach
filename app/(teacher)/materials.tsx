@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   KeyboardAvoidingView,
@@ -39,6 +38,7 @@ import {
   supabaseDataService,
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherMaterialsScreen() {
   const router = useRouter();
@@ -208,7 +208,7 @@ export default function TeacherMaterialsScreen() {
         targetRoles: ['STUDENT'],
         route: '/(student)/(tabs)/academic?tab=materials',
       });
-      Alert.alert(
+      showAppAlert(
         'Material Uploaded',
         'Study material is now live on student portals.'
       );
@@ -227,7 +227,7 @@ export default function TeacherMaterialsScreen() {
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
     },
     onError: (err: unknown) => {
-      Alert.alert(
+      showAppAlert(
         'Upload Failed',
         err instanceof Error ? err.message : 'Unable to upload study material right now.'
       );
@@ -293,18 +293,18 @@ export default function TeacherMaterialsScreen() {
         }
       }
     } catch {
-      Alert.alert('Picker Error', 'Unable to open device document picker.');
+      showAppAlert('Picker Error', 'Unable to open device document picker.');
     }
   };
 
   const handleUpload = () => {
     if (!materialTitle.trim()) {
-      Alert.alert('Title Required', 'Please enter a title for the study material.');
+      showAppAlert('Title Required', 'Please enter a title for the study material.');
       return;
     }
 
     if (!pickedFile && !materialExternalUrl.trim()) {
-      Alert.alert(
+      showAppAlert(
         'File Required',
         'Please attach a PDF/document from your device or enter a valid file link.'
       );
@@ -323,7 +323,7 @@ export default function TeacherMaterialsScreen() {
       '';
 
     if (!resolvedGrade) {
-      Alert.alert('Class Required', 'Please select a target class for this material.');
+      showAppAlert('Class Required', 'Please select a target class for this material.');
       return;
     }
 
@@ -353,11 +353,11 @@ export default function TeacherMaterialsScreen() {
 
   const handleDownload = (mat: { title: string; fileUrl?: string }) => {
     if (!mat.fileUrl) {
-      Alert.alert('Unavailable', 'No file URL is attached to this document.');
+      showAppAlert('Unavailable', 'No file URL is attached to this document.');
       return;
     }
     void Linking.openURL(mat.fileUrl).catch(() =>
-      Alert.alert('Cannot Open File', 'Please check your internet connection or file link.')
+      showAppAlert('Cannot Open File', 'Please check your internet connection or file link.')
     );
   };
 
@@ -669,7 +669,7 @@ export default function TeacherMaterialsScreen() {
                 <Pressable
                   onPress={() => {
                     if (!materialTitle.trim()) {
-                      Alert.alert('Required Field', 'Please enter a document title.');
+                      showAppAlert('Required Field', 'Please enter a document title.');
                       return;
                     }
                     setUploadStep(2);

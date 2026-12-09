@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -22,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import { StudentSubmission, TestQuestion } from '@/features/assignments';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 interface GradingSheetModalProps {
   submission: StudentSubmission;
@@ -56,7 +56,7 @@ export function GradingSheetModal({
     const marksNum = Number(gradeMarks);
     if (isNaN(marksNum) || marksNum < 0 || marksNum > submission.maxMarks) {
       void haptics.warning();
-      Alert.alert(
+      showAppAlert(
         'Invalid Marks',
         `Enter a numeric score between 0 and ${submission.maxMarks}.`
       );
@@ -114,14 +114,14 @@ export function GradingSheetModal({
                 <Pressable
                   onPress={() => {
                     if (!submission.attachedFileUrl) {
-                      Alert.alert(
+                      showAppAlert(
                         'Attachment Metadata',
                         `File "${submission.attachedFileName}" has no hosted link.`
                       );
                       return;
                     }
                     void Linking.openURL(submission.attachedFileUrl).catch(() =>
-                      Alert.alert('Cannot Open Attachment', 'Unable to open the submitted file.')
+                      showAppAlert('Cannot Open Attachment', 'Unable to open the submitted file.')
                     );
                   }}
                   style={styles.fileChip}

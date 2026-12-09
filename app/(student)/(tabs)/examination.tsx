@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Modal,
   Pressable,
@@ -44,6 +43,7 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 type ExamPortalTab = 'OVERVIEW' | 'DATESHEET' | 'ADMIT_CARD' | 'RESULTS';
 
@@ -218,7 +218,7 @@ export default function StudentExaminationScreen() {
         })),
       });
     } catch {
-      Alert.alert('Export Error', 'Unable to generate or share transcript PDF.');
+      showAppAlert('Export Error', 'Unable to generate or share transcript PDF.');
     }
   };
 
@@ -329,7 +329,7 @@ export default function StudentExaminationScreen() {
         }),
       });
     } catch {
-      Alert.alert('Export Error', 'Unable to generate or share admit card PDF.');
+      showAppAlert('Export Error', 'Unable to generate or share admit card PDF.');
     }
   };
 
@@ -351,7 +351,7 @@ export default function StudentExaminationScreen() {
         message: lines.join('\n'),
       });
     } catch {
-      Alert.alert('Share Error', 'Unable to open system share sheet.');
+      showAppAlert('Share Error', 'Unable to open system share sheet.');
     }
   };
 

@@ -793,7 +793,7 @@ export const supabaseDataService = {
         student_code: '',
         student_name: 'Student',
         class_grade: classGrade,
-        fee_status: 'paid',
+        fee_status: 'due',
         total_annual_fee: 0,
         amount_paid: 0,
         amount_due: 0,
@@ -898,6 +898,15 @@ export const supabaseDataService = {
         : Math.max(0, (structure?.total_annual_fee || 0) - amountPaid);
     const totalAnnual = structure?.total_annual_fee ?? amountPaid + amountDue;
 
+    const rawStatus = String(student?.fee_status || '').toLowerCase();
+    const hasRecordedPayment = amountPaid > 0 || (receipts?.length ?? 0) > 0;
+    const resolvedFeeStatus: 'paid' | 'due' | 'partial' =
+      rawStatus === 'paid' && amountDue <= 0 && hasRecordedPayment
+        ? 'paid'
+        : rawStatus === 'partial' || (hasRecordedPayment && amountDue > 0)
+          ? 'partial'
+          : 'due';
+
     return {
       student_id: student?.id,
       institution_id: effectiveInstitutionId,
@@ -907,7 +916,7 @@ export const supabaseDataService = {
       student_phone: student?.parent_phone || student?.emergency_contact,
       class_grade: grade,
       section: student?.section,
-      fee_status: student?.fee_status || (amountDue <= 0 ? 'paid' : 'due'),
+      fee_status: resolvedFeeStatus,
       total_annual_fee: totalAnnual,
       amount_paid: amountPaid,
       amount_due: amountDue,

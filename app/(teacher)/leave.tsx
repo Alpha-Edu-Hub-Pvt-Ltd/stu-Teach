@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   KeyboardAvoidingView,
@@ -47,6 +46,7 @@ import {
   isLikelyNetworkError,
 } from '@/utils/offlineQueue';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherLeaveScreen() {
   const router = useRouter();
@@ -266,7 +266,7 @@ export default function TeacherLeaveScreen() {
       }
     },
     onError: (err: unknown) => {
-      Alert.alert(
+      showAppAlert(
         'Submission Error',
         err instanceof Error ? err.message : 'Unable to submit leave request.'
       );
@@ -291,7 +291,7 @@ export default function TeacherLeaveScreen() {
       void queryClient.invalidateQueries({ queryKey: ['homeroom-student-leaves'] });
     },
     onError: (err: unknown) => {
-      Alert.alert(
+      showAppAlert(
         'Action Failed',
         err instanceof Error ? err.message : 'Could not update leave status.'
       );
@@ -334,7 +334,7 @@ export default function TeacherLeaveScreen() {
 
   const handleApply = () => {
     if (!startDate.trim() || !endDate.trim()) {
-      Alert.alert('Required Fields', 'Please specify both start and end dates.');
+      showAppAlert('Required Fields', 'Please specify both start and end dates.');
       return;
     }
     const baseReason = reason.trim() || 'Leave request';
@@ -942,7 +942,7 @@ export default function TeacherLeaveScreen() {
                 <Pressable
                   onPress={() => {
                     if (!startDate.trim() || !endDate.trim()) {
-                      Alert.alert('Required Fields', 'Please specify both start and end dates.');
+                      showAppAlert('Required Fields', 'Please specify both start and end dates.');
                       return;
                     }
                     setApplyStep(2);

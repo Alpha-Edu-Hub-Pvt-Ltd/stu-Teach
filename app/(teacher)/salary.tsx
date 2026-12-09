@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Modal,
   Pressable,
@@ -27,6 +26,7 @@ import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { exportSalarySlipPdf } from '@/utils/pdfExport';
+import { showAppAlert } from '@/store/dialogStore';
 
 function InfoRow({
   label,
@@ -508,7 +508,7 @@ export default function TeacherSalaryScreen() {
                     transactionRef: selectedSlip?.transactionRef || undefined,
                   });
                 } catch {
-                  Alert.alert('Export Error', 'Unable to generate or share salary slip PDF.');
+                  showAppAlert('Export Error', 'Unable to generate or share salary slip PDF.');
                 } finally {
                   setIsExporting(false);
                 }

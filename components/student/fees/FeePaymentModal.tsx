@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   KeyboardAvoidingView,
   Linking,
@@ -33,6 +32,7 @@ import {
 import { supabaseDataService } from '@/services/supabase';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-IN', {
@@ -89,7 +89,7 @@ export function FeePaymentModal({
     const parsedAmount = Number(customPayAmount.trim());
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
       void haptics.warning();
-      Alert.alert('Invalid Amount', 'Please enter a valid payment amount greater than ₹0.');
+      showAppAlert('Invalid Amount', 'Please enter a valid payment amount greater than ₹0.');
       return;
     }
 
@@ -112,7 +112,7 @@ export function FeePaymentModal({
       await Linking.openURL(session.shortUrl);
     } catch (err: any) {
       void haptics.error();
-      Alert.alert(
+      showAppAlert(
         'Razorpay Checkout',
         err?.response?.data?.error || err?.message || 'Unable to start Razorpay checkout right now.'
       );
@@ -137,7 +137,7 @@ export function FeePaymentModal({
         if (!verification.isPaid) {
           if (!options?.silentPending) {
             void haptics.warning();
-            Alert.alert(
+            showAppAlert(
               'Payment Pending',
               `Current Razorpay status: "${verification.status}". Complete the checkout in your browser, then tap Verify again.`
             );
@@ -168,14 +168,14 @@ export function FeePaymentModal({
         onClose();
         await onPaymentSuccess();
 
-        Alert.alert(
+        showAppAlert(
           'Payment Successful',
           `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nUpdated Status: ${(updatedStatus || 'paid').toUpperCase()}`
         );
       } catch (err: any) {
         if (!options?.silentPending) {
           void haptics.error();
-          Alert.alert(
+          showAppAlert(
             'Verification Error',
             err?.response?.data?.error || err?.message || 'Unable to verify payment status right now.'
           );

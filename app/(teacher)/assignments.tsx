@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   KeyboardAvoidingView,
@@ -61,6 +60,7 @@ import {
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
+import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherAssignmentsScreen() {
   const router = useRouter();
@@ -181,7 +181,7 @@ export default function TeacherAssignmentsScreen() {
       setCreateStep(1);
       return;
     }
-    Alert.alert(
+    showAppAlert(
       'Discard Draft Assignment?',
       'Your unsaved task details and questions will be lost.',
       [
@@ -205,7 +205,7 @@ export default function TeacherAssignmentsScreen() {
       setAiStage('CONFIG');
       return;
     }
-    Alert.alert(
+    showAppAlert(
       'Discard AI Quiz Draft?',
       'Your generated questions and configuration will be lost.',
       [
@@ -274,7 +274,7 @@ export default function TeacherAssignmentsScreen() {
         targetRoles: ['STUDENT'],
         route: '/(student)/(tabs)/academic?tab=assignments',
       });
-      Alert.alert(
+      showAppAlert(
         'Assignment Published',
         `"${newAsg.title}" has been successfully assigned to ${newAsg.targetClass}.`
       );
@@ -293,7 +293,7 @@ export default function TeacherAssignmentsScreen() {
     },
     onError: (err: unknown) => {
       void haptics.error();
-      Alert.alert(
+      showAppAlert(
         'Publish Failed',
         err instanceof Error ? err.message : 'Unable to publish assignment right now. Please try again.'
       );
@@ -321,7 +321,7 @@ export default function TeacherAssignmentsScreen() {
   // Add question to manual builder
   const handleAddQuestion = () => {
     if (!newQPrompt.trim() || !newQOpt1.trim() || !newQOpt2.trim()) {
-      Alert.alert('Required Fields', 'Please enter question text and at least 2 options.');
+      showAppAlert('Required Fields', 'Please enter question text and at least 2 options.');
       return;
     }
     const q: TestQuestion = {
@@ -349,7 +349,7 @@ export default function TeacherAssignmentsScreen() {
     const section = targetClassObj?.section || parsedTarget.section;
 
     if (!grade || !section) {
-      Alert.alert('Class Required', 'Please select an assigned class before publishing.');
+      showAppAlert('Class Required', 'Please select an assigned class before publishing.');
       return;
     }
 
@@ -360,7 +360,7 @@ export default function TeacherAssignmentsScreen() {
 
     const normalizedSubject = taskSubject.trim();
     if (!normalizedSubject) {
-      Alert.alert('Subject Required', 'Please select or enter a subject before publishing.');
+      showAppAlert('Subject Required', 'Please select or enter a subject before publishing.');
       return;
     }
 
@@ -400,7 +400,7 @@ export default function TeacherAssignmentsScreen() {
   // =========================================================================
   const handleGenerateAiMcqs = async () => {
     if (!aiTopic.trim()) {
-      Alert.alert('Topic Required', 'Please enter a curriculum topic (e.g. Quadratic Equations, Projectile Motion).');
+      showAppAlert('Topic Required', 'Please enter a curriculum topic (e.g. Quadratic Equations, Projectile Motion).');
       return;
     }
 
@@ -420,7 +420,7 @@ export default function TeacherAssignmentsScreen() {
       setAiStage('PREVIEW');
       void haptics.success();
     } catch {
-      Alert.alert('Generation Error', 'Unable to generate questions at this time. Please check your topic.');
+      showAppAlert('Generation Error', 'Unable to generate questions at this time. Please check your topic.');
     } finally {
       setIsGeneratingAi(false);
     }
@@ -433,13 +433,13 @@ export default function TeacherAssignmentsScreen() {
     const section = targetClassObj?.section || parsedTarget.section;
 
     if (!grade || !section) {
-      Alert.alert('Class Required', 'Please select an assigned class before publishing.');
+      showAppAlert('Class Required', 'Please select an assigned class before publishing.');
       return;
     }
 
     const normalizedAiSubject = aiSubject.trim();
     if (!normalizedAiSubject) {
-      Alert.alert('Subject Required', 'Please select or enter a subject before publishing.');
+      showAppAlert('Subject Required', 'Please select or enter a subject before publishing.');
       return;
     }
 
@@ -1253,7 +1253,7 @@ export default function TeacherAssignmentsScreen() {
                   <Pressable
                     onPress={() => {
                       if (!taskTitle.trim()) {
-                        Alert.alert('Required Field', 'Please enter a task title.');
+                        showAppAlert('Required Field', 'Please enter a task title.');
                         return;
                       }
                       setCreateStep(2);
@@ -1317,7 +1317,7 @@ export default function TeacherAssignmentsScreen() {
                   <Pressable
                     onPress={() => {
                       if (!activeClassTarget) {
-                        Alert.alert('Select Class', 'Please pick a class target.');
+                        showAppAlert('Select Class', 'Please pick a class target.');
                         return;
                       }
                       setCreateStep(3);
@@ -1432,7 +1432,7 @@ export default function TeacherAssignmentsScreen() {
                     <Pressable
                       onPress={() => {
                         if (customQuestions.length === 0) {
-                          Alert.alert('Questions Required', 'Please add at least one question.');
+                          showAppAlert('Questions Required', 'Please add at least one question.');
                           return;
                         }
                         setCreateStep(4);

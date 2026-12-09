@@ -1,14 +1,15 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { OnlineTestModal } from '@/components/student/academic/OnlineTestModal';
 import { HomeworkSubmitModal } from '@/components/student/academic/HomeworkSubmitModal';
 import { ChangePasswordModal } from '@/components/student/ChangePasswordModal';
 import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
+import { AppDialog } from '@/components/ui/AppDialog';
 import StudentLayout from '@/app/(student)/_layout';
 import TeacherLayout from '@/app/(teacher)/_layout';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import * as dialogStore from '@/store/dialogStore';
 import { AssignmentItem } from '@/features/assignments';
 
 jest.mock('@/utils/haptics', () => ({
@@ -129,6 +130,7 @@ const SAMPLE_HOMEWORK: AssignmentItem = {
 describe('Academic & Navigation UI Flows', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    dialogStore.useDialogStore.getState().hide();
     useAuthStore.setState({
       isHydrated: true,
       token: null,
@@ -144,10 +146,12 @@ describe('Academic & Navigation UI Flows', () => {
 
   it('OnlineTestModal handles question progression, scoring, and manual submit confirmation', async () => {
     const onSubmitTest = jest.fn();
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
-      const confirmBtn = buttons?.find((b) => b.text === 'Confirm & Submit');
-      confirmBtn?.onPress?.();
-    });
+    const alertSpy = jest
+      .spyOn(dialogStore, 'showAppAlert')
+      .mockImplementation((_t, _m, buttons) => {
+        const confirmBtn = buttons?.find((b) => b.text === 'Confirm & Submit');
+        confirmBtn?.onPress?.();
+      });
 
     const { getByText } = await render(
       <OnlineTestModal assignment={SAMPLE_TEST} onClose={jest.fn()} onSubmitTest={onSubmitTest} />
@@ -178,7 +182,7 @@ describe('Academic & Navigation UI Flows', () => {
   it('OnlineTestModal auto-submits with Alert when timer hits 00:00', async () => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     const onSubmitTest = jest.fn();
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const alertSpy = jest.spyOn(dialogStore, 'showAppAlert').mockImplementation(jest.fn());
 
     const { getByText } = await render(
       <OnlineTestModal assignment={SAMPLE_TEST} onClose={jest.fn()} onSubmitTest={onSubmitTest} />
@@ -203,7 +207,7 @@ describe('Academic & Navigation UI Flows', () => {
 
   it('HomeworkSubmitModal validates empty input and submits written answers', async () => {
     const onSubmit = jest.fn();
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const alertSpy = jest.spyOn(dialogStore, 'showAppAlert').mockImplementation(jest.fn());
 
     const { getByText, getByPlaceholderText } = await render(
       <HomeworkSubmitModal
@@ -362,5 +366,33 @@ describe('Academic & Navigation UI Flows', () => {
     });
     expect(queryByText('Network error. Please try again.')).toBeNull();
     expect(changeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('AppDialog renders themed confirmations and executes button callbacks cleanly', async () => {
+    const onDiscard = jest.fn();
+    const { getByText, queryByText, unmount } = await render(<AppDialog />);
+
+    await act(async () => {
+      dialogStore.showAppAlert(
+        'Marks Published',
+        '3 student record(s) are now live on student report cards.'
+      );
+    });
+    expect(getByText('Marks Published')).toBeTruthy();
+    await fireEvent.press(getByText('OK'));
+    expect(queryByText('Marks Published')).toBeNull();
+
+    await act(async () => {
+      dialogStore.showAppAlert('Discard Unsaved Marks?', 'Exit without saving?', [
+        { text: 'Stay & Save', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: onDiscard },
+      ]);
+    });
+    expect(getByText('Discard Unsaved Marks?')).toBeTruthy();
+    await fireEvent.press(getByText('Discard'));
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(queryByText('Discard Unsaved Marks?')).toBeNull();
+
+    await unmount();
   });
 });

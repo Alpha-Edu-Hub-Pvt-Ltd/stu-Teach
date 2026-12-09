@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Platform,
   Pressable,
@@ -34,6 +33,7 @@ import {
   isLikelyNetworkError,
 } from '../../utils/offlineQueue';
 import { TeacherDashboardResponse } from '../../types/api';
+import { showAppAlert } from '@/store/dialogStore';
 
 interface HomeroomMarksEntryProps {
   userId?: string;
@@ -497,7 +497,7 @@ export function HomeroomMarksEntry({
         });
       }
       if (res?.queuedOffline) {
-        Alert.alert(
+        showAppAlert(
           'Marks Saved Offline',
           `${variables.entries.length} mark record(s) for ${selectedSubject?.subject} queued offline and will sync automatically when connectivity returns.`
         );
@@ -506,7 +506,7 @@ export function HomeroomMarksEntry({
       }
       queryClient.invalidateQueries({ queryKey: ['class-exam-marks'] });
       queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] });
-      Alert.alert(
+      showAppAlert(
         variables.status === 'published' ? 'Marks Published' : 'Draft Saved',
         variables.status === 'published'
           ? `${variables.entries.length} student record(s) for ${selectedSubject?.subject} in ${parsedHomeroom.classGrade}-${parsedHomeroom.section} are now live on student report cards.`
@@ -515,7 +515,7 @@ export function HomeroomMarksEntry({
       onSavedSuccess?.();
     },
     onError: (err: unknown) => {
-      Alert.alert(
+      showAppAlert(
         'Save Failed',
         err instanceof Error ? err.message : 'Unable to save examination marks to Supabase.'
       );
@@ -540,7 +540,7 @@ export function HomeroomMarksEntry({
   const handleSaveMarks = (targetStatus: 'draft' | 'published') => {
     if (!activeExamId || !selectedSubject || !resolvedInstitutionId) return;
     if (isExamLocked) {
-      Alert.alert(
+      showAppAlert(
         'Results Locked',
         'Administration has locked this examination. Marks cannot be modified.'
       );
@@ -633,12 +633,12 @@ export function HomeroomMarksEntry({
     }
 
     if (errors.length > 0) {
-      Alert.alert('Validation Check', errors.slice(0, 4).join('\n'));
+      showAppAlert('Validation Check', errors.slice(0, 4).join('\n'));
       return;
     }
 
     if (entries.length === 0) {
-      Alert.alert(
+      showAppAlert(
         'Nothing to Save',
         'Enter marks or mark a student Absent before saving.'
       );
