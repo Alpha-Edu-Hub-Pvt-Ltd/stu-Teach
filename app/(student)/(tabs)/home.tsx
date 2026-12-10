@@ -40,6 +40,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { haptics } from '@/utils/haptics';
 import { countUnreadNotices, getLastSeenNoticeAt } from '@/utils/noticeReadState';
 
@@ -513,8 +514,8 @@ export default function StudentHomeScreen() {
         <View style={styles.cardContainer}>
           <View style={styles.statsCard}>
             <View style={styles.statColumn}>
-              {profileQuery.isLoading ? (
-                <ActivityIndicator size="small" color="#0066FF" />
+              {profileQuery.isLoading || studentBundleQuery.isLoading ? (
+                <InlineRingLoader size={18} color="#0066FF" />
               ) : (
                 <Text style={styles.statValue}>
                   {attendanceValue}
@@ -528,9 +529,13 @@ export default function StudentHomeScreen() {
             <View style={styles.statDivider} />
 
             <View style={styles.statColumn}>
-              <Text style={styles.statValue}>
-                {pendingTasksCount}
-              </Text>
+              {studentBundleQuery.isLoading && !studentBundleQuery.data ? (
+                <InlineRingLoader size={18} color="#0066FF" />
+              ) : (
+                <Text style={styles.statValue}>
+                  {pendingTasksCount}
+                </Text>
+              )}
               <Text style={styles.statLabel}>
                 Pending tasks
               </Text>
@@ -539,14 +544,18 @@ export default function StudentHomeScreen() {
             <View style={styles.statDivider} />
 
             <View style={styles.statColumn}>
-              <Text
-                style={[
-                  styles.statValue,
-                  feeStatusLabel === 'Paid' && styles.statValuePaid,
-                ]}
-              >
-                {feeStatusLabel}
-              </Text>
+              {(profileQuery.isLoading || studentBundleQuery.isLoading) && !student ? (
+                <InlineRingLoader size={18} color="#0066FF" />
+              ) : (
+                <Text
+                  style={[
+                    styles.statValue,
+                    feeStatusLabel === 'Paid' && styles.statValuePaid,
+                  ]}
+                >
+                  {feeStatusLabel}
+                </Text>
+              )}
               <Text style={styles.statLabel}>
                 Fee Status
               </Text>

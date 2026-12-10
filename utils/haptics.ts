@@ -15,7 +15,8 @@ export type HapticType =
  * Gracefully no-ops on web or unsupported devices without throwing.
  */
 class HapticsService {
-  private isAvailable = Platform.OS === 'ios' || Platform.OS === 'android';
+  // Click/tap vibrations disabled app-wide for a quieter, non-intrusive experience.
+  private isAvailable = false;
 
   /**
    * Ultra-fast, subtle selection click (for segmented tabs, radio options, toggles)

@@ -38,6 +38,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { haptics } from '@/utils/haptics';
 import { countUnreadNotices, getLastSeenNoticeAt } from '@/utils/noticeReadState';
 
@@ -458,7 +459,7 @@ export default function TeacherHomeScreen() {
           <View style={styles.statsCard}>
             <View style={styles.statColumn}>
               {facultyBundleQuery.isLoading || dashboardQuery.isLoading ? (
-                <ActivityIndicator size="small" color="#059669" />
+                <InlineRingLoader size={18} color="#059669" />
               ) : (
                 <Text style={styles.statValue}>{classesCount}</Text>
               )}
@@ -469,7 +470,7 @@ export default function TeacherHomeScreen() {
 
             <View style={styles.statColumn}>
               {facultyBundleQuery.isLoading || dashboardQuery.isLoading ? (
-                <ActivityIndicator size="small" color="#059669" />
+                <InlineRingLoader size={18} color="#059669" />
               ) : (
                 <Text style={styles.statValue}>{studentsCount}</Text>
               )}
@@ -479,21 +480,29 @@ export default function TeacherHomeScreen() {
             <View style={styles.statDivider} />
 
             <View style={styles.statColumn}>
-              <Text
-                style={[
-                  styles.statValue,
-                  attendanceRate === '—' ? styles.statValuePending : styles.statValuePaid,
-                ]}
-              >
-                {attendanceRate}
-              </Text>
+              {facultyBundleQuery.isLoading || dashboardQuery.isLoading ? (
+                <InlineRingLoader size={18} color="#059669" />
+              ) : (
+                <Text
+                  style={[
+                    styles.statValue,
+                    attendanceRate === '—' ? styles.statValuePending : styles.statValuePaid,
+                  ]}
+                >
+                  {attendanceRate}
+                </Text>
+              )}
               <Text style={styles.statLabel}>Attendance</Text>
             </View>
 
             <View style={styles.statDivider} />
 
             <View style={styles.statColumn}>
-              <Text style={styles.statValue}>{pendingCount}</Text>
+              {facultyBundleQuery.isLoading || dashboardQuery.isLoading ? (
+                <InlineRingLoader size={18} color="#059669" />
+              ) : (
+                <Text style={styles.statValue}>{pendingCount}</Text>
+              )}
               <Text style={styles.statLabel}>Pending</Text>
             </View>
           </View>
