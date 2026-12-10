@@ -33,6 +33,7 @@ import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { markNoticesSeen } from '@/utils/noticeReadState';
+import { getNoticeCategoryTheme } from '@/utils/noticeTheme';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -121,20 +122,7 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
     setExpandedId((prev) => (prev === id ? null : id));
   };
 
-  const getCategoryTheme = (category: string) => {
-    switch (category) {
-      case 'Academic':
-        return { bg: '#EFF6FF', border: '#BFDBFE', text: '#1D4ED8' };
-      case 'Activities':
-        return { bg: '#ECFDF5', border: '#A7F3D0', text: '#059669' };
-      case 'Events':
-        return { bg: '#F5F3FF', border: '#DDD6FE', text: '#7C3AED' };
-      case 'Fee':
-        return { bg: '#FFFBEB', border: '#FDE68A', text: '#D97706' };
-      default:
-        return { bg: '#F1F5F9', border: '#E2E8F0', text: '#475569' };
-    }
-  };
+  const getCategoryTheme = getNoticeCategoryTheme;
 
   return (
     <View style={styles.screen}>

@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useQuery } from '@tanstack/react-query';
@@ -41,6 +41,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { haptics } from '@/utils/haptics';
 import { countUnreadNotices, getLastSeenNoticeAt } from '@/utils/noticeReadState';
+import { getNoticeCategoryTheme } from '@/utils/noticeTheme';
 
 type TeacherRoute =
   | 'home'
@@ -137,6 +138,15 @@ export default function TeacherHomeScreen() {
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
+
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle('light', true);
+      return () => {
+        setStatusBarStyle('dark', true);
+      };
+    }, [])
+  );
 
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
@@ -385,7 +395,6 @@ export default function TeacherHomeScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
       <ScrollView
         ref={scrollRef}
         style={styles.scrollView}
@@ -750,23 +759,43 @@ export default function TeacherHomeScreen() {
             </View>
           ) : (
             <View style={styles.noticesList}>
-              {notices.slice(0, 5).map((notice) => (
-                <Pressable
-                  key={notice.id}
-                  style={styles.noticeCard}
-                  onPress={() => {
-                    void haptics.selection();
-                    router.push('/(teacher)/notices');
-                  }}
-                >
-                  <View style={styles.noticeCardTop}>
-                    <Text style={styles.noticeCategory}>{notice.category}</Text>
-                    <Text style={styles.noticeDate}>{notice.date}</Text>
-                  </View>
-                  <Text style={styles.noticeCardTitle}>{notice.title}</Text>
-                  <Text style={styles.noticeContent}>{notice.content}</Text>
-                </Pressable>
-              ))}
+              {notices.slice(0, 5).map((notice) => {
+                const categoryTheme = getNoticeCategoryTheme(notice.category);
+                return (
+                  <Pressable
+                    key={notice.id}
+                    style={styles.noticeCard}
+                    onPress={() => {
+                      void haptics.selection();
+                      router.push('/(teacher)/notices');
+                    }}
+                  >
+                    <View style={styles.noticeCardTop}>
+                      <View
+                        style={[
+                          styles.noticeCategoryPill,
+                          {
+                            backgroundColor: categoryTheme.bg,
+                            borderColor: categoryTheme.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.noticeCategory,
+                            { color: categoryTheme.text },
+                          ]}
+                        >
+                          {notice.category}
+                        </Text>
+                      </View>
+                      <Text style={styles.noticeDate}>{notice.date}</Text>
+                    </View>
+                    <Text style={styles.noticeCardTitle}>{notice.title}</Text>
+                    <Text style={styles.noticeContent}>{notice.content}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           )}
         </View>
@@ -1187,6 +1216,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  noticeCategoryPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
   },
   noticeCategory: {
     fontSize: 10.5,
