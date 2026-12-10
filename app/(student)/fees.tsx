@@ -496,6 +496,7 @@ export default function FeesScreen() {
           studentCode={studentCode}
           studentId={studentProfile?.id || feeData?.student_id}
           institutionId={studentProfile?.institution_id || feeData?.institution_id}
+          institutionName={campusName !== '—' ? campusName : undefined}
           studentClassLabel={studentClassLabel}
           studentEmail={studentEmail}
           studentPhone={studentPhone}

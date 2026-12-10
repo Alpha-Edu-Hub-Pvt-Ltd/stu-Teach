@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   KeyboardAvoidingView,
   Linking,
@@ -14,24 +13,24 @@ import {
   View,
 } from 'react-native';
 import {
+  AlertCircle,
   CheckCircle2,
-  CreditCard,
+  Clock,
   ExternalLink,
-  GraduationCap,
-  Mail,
-  Phone,
+  Lock,
   ShieldCheck,
-  User,
   X,
 } from 'lucide-react-native';
 import {
   createRazorpayPaymentSession,
+  isRazorpayDisabledError,
   RazorpayLinkSession,
   verifyRazorpayPaymentSession,
 } from '@/services/razorpay';
+import { getApiErrorMessage } from '@/services/api';
 import { supabaseDataService } from '@/services/supabase';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { haptics } from '@/utils/haptics';
+import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { showAppAlert } from '@/store/dialogStore';
 
 function formatCurrency(amount: number): string {
@@ -42,12 +41,15 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+type PayModalStage = 'DETAILS' | 'CHECKOUT_OPEN' | 'GATEWAY_DISABLED';
+
 interface FeePaymentModalProps {
   amountDue: number;
   studentName: string;
   studentCode: string;
   studentId?: string;
   institutionId?: string;
+  institutionName?: string;
   studentClassLabel: string;
   studentEmail: string;
   studentPhone: string;
@@ -61,19 +63,23 @@ export function FeePaymentModal({
   studentCode,
   studentId,
   institutionId,
+  institutionName,
   studentClassLabel,
   studentEmail,
   studentPhone,
   onClose,
   onPaymentSuccess,
 }: FeePaymentModalProps) {
-  const [payStage, setPayStage] = useState<'DETAILS' | 'CHECKOUT_OPEN'>('DETAILS');
+  const [payStage, setPayStage] = useState<PayModalStage>('DETAILS');
   const [customPayAmount, setCustomPayAmount] = useState(() =>
     amountDue > 0 ? String(amountDue) : ''
   );
+  const [isAmountFocused, setIsAmountFocused] = useState(false);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
-  const [activePaymentSession, setActivePaymentSession] = useState<RazorpayLinkSession | null>(null);
+  const [disabledMessage, setDisabledMessage] = useState('');
+  const [activePaymentSession, setActivePaymentSession] =
+    useState<RazorpayLinkSession | null>(null);
   const isVerifyingRef = useRef(false);
   const isMountedRef = useRef(true);
   const appStateRef = useRef<string>(AppState.currentState ?? 'active');
@@ -85,16 +91,25 @@ export function FeePaymentModal({
     };
   }, []);
 
+  const parsedAmount = Number(customPayAmount.trim()) || 0;
+  const schoolDisplayName = institutionName || 'School Accounts';
+  const contactSummary =
+    studentPhone && studentPhone !== '—'
+      ? studentPhone
+      : studentEmail && studentEmail !== '—'
+        ? studentEmail
+        : '—';
+
   const handleProceedRazorpay = async () => {
-    const parsedAmount = Number(customPayAmount.trim());
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      void haptics.warning();
-      showAppAlert('Invalid Amount', 'Please enter a valid payment amount greater than ₹0.');
+    if (isNaN(parsedAmount) || parsedAmount < 1) {
+      showAppAlert(
+        'Invalid Amount',
+        'Please enter a valid payment amount of at least ₹1.'
+      );
       return;
     }
 
     setIsCreatingSession(true);
-    void haptics.impact('medium');
     try {
       const session = await createRazorpayPaymentSession({
         amountInRupees: parsedAmount,
@@ -110,14 +125,24 @@ export function FeePaymentModal({
       setActivePaymentSession(session);
       setPayStage('CHECKOUT_OPEN');
       await Linking.openURL(session.shortUrl);
-    } catch (err: any) {
-      void haptics.error();
+    } catch (err: unknown) {
+      if (isRazorpayDisabledError(err)) {
+        setDisabledMessage(
+          err instanceof Error && err.message
+            ? err.message
+            : `${schoolDisplayName} has not enabled online fee payments yet.`
+        );
+        setPayStage('GATEWAY_DISABLED');
+        return;
+      }
       showAppAlert(
-        'Razorpay Checkout',
-        err?.response?.data?.error || err?.message || 'Unable to start Razorpay checkout right now.'
+        'Payment Initialization Failed',
+        getApiErrorMessage(err, 'Unable to start Razorpay checkout right now.')
       );
     } finally {
-      setIsCreatingSession(false);
+      if (isMountedRef.current) {
+        setIsCreatingSession(false);
+      }
     }
   };
 
@@ -127,25 +152,28 @@ export function FeePaymentModal({
       isVerifyingRef.current = true;
       setIsVerifyingPayment(true);
       try {
-        const verification = await verifyRazorpayPaymentSession(activePaymentSession.paymentLinkId, {
-          studentCode,
-          studentId,
-          institutionId,
-          amountInRupees: activePaymentSession.amountInRupees,
-          title: `Academic Fee Payment (${studentClassLabel})`,
-        });
+        const verification = await verifyRazorpayPaymentSession(
+          activePaymentSession.paymentLinkId,
+          {
+            studentCode,
+            studentId,
+            institutionId,
+            amountInRupees: activePaymentSession.amountInRupees,
+            title: `Academic Fee Payment (${studentClassLabel})`,
+          }
+        );
         if (!verification.isPaid) {
           if (!options?.silentPending) {
-            void haptics.warning();
             showAppAlert(
               'Payment Pending',
-              `Current Razorpay status: "${verification.status}". Complete the checkout in your browser, then tap Verify again.`
+              `Current status: "${verification.status}". Complete checkout in your browser, then tap Verify again.`
             );
           }
           return;
         }
 
-        const paidAmount = verification.amountPaidInRupees ?? activePaymentSession.amountInRupees;
+        const paidAmount =
+          verification.amountPaidInRupees ?? activePaymentSession.amountInRupees;
         let receiptNumber = verification.receipt?.receipt_number;
         let updatedStatus = verification.fee_status;
 
@@ -156,7 +184,8 @@ export function FeePaymentModal({
             institution_id: institutionId,
             amount_paid: paidAmount,
             payment_mode: 'Razorpay Gateway',
-            transaction_id: verification.paymentId || activePaymentSession.paymentLinkId,
+            transaction_id:
+              verification.paymentId || activePaymentSession.paymentLinkId,
             title: `Academic Fee Payment (${studentClassLabel})`,
             breakdown: { 'Institutional Fee Payment': paidAmount },
           });
@@ -164,20 +193,18 @@ export function FeePaymentModal({
           updatedStatus = result.fee_status;
         }
 
-        void haptics.success();
         onClose();
         await onPaymentSuccess();
 
         showAppAlert(
-          'Payment Successful',
-          `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nUpdated Status: ${(updatedStatus || 'paid').toUpperCase()}`
+          'Payment Recorded',
+          `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nStatus: ${(updatedStatus || 'paid').toUpperCase()}`
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!options?.silentPending) {
-          void haptics.error();
           showAppAlert(
             'Verification Error',
-            err?.response?.data?.error || err?.message || 'Unable to verify payment status right now.'
+            getApiErrorMessage(err, 'Unable to verify payment status right now.')
           );
         }
       } finally {
@@ -219,202 +246,264 @@ export function FeePaymentModal({
   }, [activePaymentSession, handleVerifyRazorpayPayment, payStage]);
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.payModalBackdrop}
+        style={styles.backdrop}
       >
-        <View style={styles.payModalSheet}>
-          <View style={styles.payModalHeader}>
-            <View style={styles.voucherHeaderLeft}>
-              <View style={styles.razorpaySmallIcon}>
-                <CreditCard size={18} color="#FFFFFF" strokeWidth={2.2} />
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+
+          {/* Clean Institutional Header */}
+          <View style={styles.header}>
+            <View style={styles.headerLeft}>
+              <View style={styles.lockIconBox}>
+                <Lock size={16} color="#0F172A" strokeWidth={2.2} />
               </View>
-              <View>
-                <Text style={styles.payModalTitle}>Pay with Razorpay</Text>
-                <Text style={styles.payModalSub}>
-                  {payStage === 'DETAILS'
-                    ? 'Confirm student details & enter amount'
-                    : 'Complete checkout & verify transaction'}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title}>Fee Payment</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>
+                  Paying to {schoolDisplayName}
                 </Text>
               </View>
             </View>
             <Pressable
               onPress={onClose}
-              style={styles.modalCloseBtn}
-              hitSlop={8}
+              style={styles.closeBtn}
+              hitSlop={10}
+              accessibilityLabel="Close payment window"
             >
-              <X size={20} color="#64748B" strokeWidth={2.2} />
+              <X size={18} color="#64748B" strokeWidth={2.2} />
             </Pressable>
           </View>
 
-          {payStage === 'DETAILS' ? (
+          {payStage === 'GATEWAY_DISABLED' ? (
+            <View style={styles.disabledContainer}>
+              <View style={styles.disabledCard}>
+                <View style={styles.disabledIconWrap}>
+                  <AlertCircle size={22} color="#B45309" strokeWidth={2.2} />
+                </View>
+                <Text style={styles.disabledTitle}>
+                  Online Fee Payment Unavailable
+                </Text>
+                <Text style={styles.disabledBody}>
+                  {disabledMessage ||
+                    `${schoolDisplayName} has not activated online Razorpay checkout yet. Please pay at the school accounts counter or contact administration.`}
+                </Text>
+              </View>
+
+              <AnimatedPressable
+                onPress={onClose}
+                scaleTo={0.98}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>Close</Text>
+              </AnimatedPressable>
+            </View>
+          ) : payStage === 'DETAILS' ? (
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ gap: 14, paddingBottom: 16 }}
+              contentContainerStyle={styles.scrollBody}
             >
-              {/* Basic Student Details from Database */}
-              <View style={styles.studentDetailsCard}>
-                <Text style={styles.detailsSectionTitle}>PAYEE / STUDENT DETAILS</Text>
-
-                <View style={styles.detailLine}>
-                  <View style={styles.detailIconLabel}>
-                    <User size={14} color="#64748B" />
-                    <Text style={styles.detailKey}>Student Name</Text>
-                  </View>
-                  <Text style={styles.detailVal}>{studentName}</Text>
-                </View>
-
-                <View style={styles.detailLine}>
-                  <View style={styles.detailIconLabel}>
-                    <GraduationCap size={14} color="#64748B" />
-                    <Text style={styles.detailKey}>Class &amp; Section</Text>
-                  </View>
-                  <Text style={styles.detailVal}>{studentClassLabel}</Text>
-                </View>
-
-                <View style={styles.detailLine}>
-                  <View style={styles.detailIconLabel}>
-                    <Mail size={14} color="#64748B" />
-                    <Text style={styles.detailKey}>Email / Gmail</Text>
-                  </View>
-                  <Text style={styles.detailVal} numberOfLines={1}>
-                    {studentEmail}
+              {/* Compact Payee Summary */}
+              <View style={styles.summaryCard}>
+                <View style={styles.summaryTopRow}>
+                  <Text style={styles.summaryName} numberOfLines={1}>
+                    {studentName}
                   </Text>
+                  <Text style={styles.summaryBadge}>{studentClassLabel}</Text>
                 </View>
-
-                <View style={[styles.detailLine, { borderBottomWidth: 0 }]}>
-                  <View style={styles.detailIconLabel}>
-                    <Phone size={14} color="#64748B" />
-                    <Text style={styles.detailKey}>Phone Number</Text>
-                  </View>
-                  <Text style={styles.detailVal}>{studentPhone}</Text>
-                </View>
+                <Text style={styles.summaryMeta} numberOfLines={1}>
+                  ID {studentCode || '—'} • {contactSummary}
+                </Text>
               </View>
 
-              {/* Editable Amount to Pay */}
-              <View style={styles.amountInputSection}>
-                <View style={styles.amountHeaderRow}>
-                  <Text style={styles.amountLabel}>Amount to Pay (₹)</Text>
+              {/* Amount Input */}
+              <View style={styles.amountSection}>
+                <View style={styles.amountLabelRow}>
+                  <Text style={styles.amountLabel}>Amount to Pay</Text>
                   {amountDue > 0 && (
                     <Pressable
-                      onPress={() => {
-                        void haptics.selection();
-                        setCustomPayAmount(String(amountDue));
-                      }}
-                      style={styles.fullDueChip}
+                      onPress={() => setCustomPayAmount(String(amountDue))}
+                      style={styles.duePill}
                     >
-                      <Text style={styles.fullDueChipText}>
-                        Fill Balance ({formatCurrency(amountDue)})
+                      <Text style={styles.duePillText}>
+                        Balance: {formatCurrency(amountDue)}
                       </Text>
                     </Pressable>
                   )}
                 </View>
 
-                <View style={styles.amountInputBox}>
-                  <Text style={styles.rupeePrefix}>₹</Text>
+                <View
+                  style={[
+                    styles.amountBox,
+                    isAmountFocused && styles.amountBoxFocused,
+                  ]}
+                >
+                  <Text style={styles.currencySymbol}>₹</Text>
                   <TextInput
-                    style={styles.amountTextInput}
+                    style={styles.amountInput}
                     value={customPayAmount}
-                    onChangeText={(text) => setCustomPayAmount(text.replace(/[^0-9.]/g, ''))}
+                    onChangeText={(text) =>
+                      setCustomPayAmount(text.replace(/[^0-9.]/g, ''))
+                    }
+                    onFocus={() => setIsAmountFocused(true)}
+                    onBlur={() => setIsAmountFocused(false)}
                     keyboardType="numeric"
-                    placeholder="Enter amount (e.g. 5000)"
+                    placeholder="0"
                     placeholderTextColor="#94A3B8"
                   />
                 </View>
 
-                {Number(customPayAmount) > 0 && (
-                  <View style={styles.balancePreviewBox}>
-                    <Text style={styles.balancePreviewText}>
-                      Balance due after payment:{' '}
-                      <Text style={{ fontWeight: '800', color: '#0F172A' }}>
-                        {formatCurrency(Math.max(0, amountDue - Number(customPayAmount)))}
-                      </Text>{' '}
-                      (Status:{' '}
-                      <Text style={{ fontWeight: '800', color: '#059669' }}>
-                        {amountDue - Number(customPayAmount) <= 0 ? 'PAID' : 'PARTIAL'}
+                {amountDue > 0 && (
+                  <View style={styles.quickChipRow}>
+                    <Pressable
+                      onPress={() => setCustomPayAmount(String(amountDue))}
+                      style={[
+                        styles.quickChip,
+                        parsedAmount === amountDue && styles.quickChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.quickChipText,
+                          parsedAmount === amountDue &&
+                            styles.quickChipTextActive,
+                        ]}
+                      >
+                        Full Due ({formatCurrency(amountDue)})
                       </Text>
-                      )
-                    </Text>
+                    </Pressable>
+
+                    {amountDue >= 1000 && (
+                      <Pressable
+                        onPress={() =>
+                          setCustomPayAmount(String(Math.round(amountDue / 2)))
+                        }
+                        style={[
+                          styles.quickChip,
+                          parsedAmount === Math.round(amountDue / 2) &&
+                            styles.quickChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.quickChipText,
+                            parsedAmount === Math.round(amountDue / 2) &&
+                              styles.quickChipTextActive,
+                          ]}
+                        >
+                          50% ({formatCurrency(Math.round(amountDue / 2))})
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
                 )}
+
+                {parsedAmount > 0 && amountDue > 0 && (
+                  <Text style={styles.ledgerNote}>
+                    {amountDue - parsedAmount <= 0
+                      ? 'Clears full outstanding balance and marks fee Paid.'
+                      : `Remaining due after payment: ${formatCurrency(amountDue - parsedAmount)}`}
+                  </Text>
+                )}
               </View>
 
-              {/* Proceed to Razorpay Button */}
-              <AnimatedPressable
-                onPress={handleProceedRazorpay}
-                disabled={isCreatingSession}
-                scaleTo={0.97}
-                style={[styles.razorpayProceedBtn, isCreatingSession && { opacity: 0.75 }]}
-              >
-                {isCreatingSession ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <ShieldCheck size={18} color="#FFFFFF" strokeWidth={2.4} />
-                )}
-                <Text style={styles.razorpayProceedText}>
-                  {isCreatingSession
-                    ? 'Initializing Razorpay...'
-                    : Number(customPayAmount) > 0
-                    ? `Proceed to Pay ${formatCurrency(Number(customPayAmount))}`
-                    : 'Proceed to Razorpay Checkout'}
-                </Text>
-              </AnimatedPressable>
-            </ScrollView>
-          ) : (
-            <View style={{ gap: 14, paddingBottom: 16 }}>
-              <View style={styles.verifyBanner}>
-                <CheckCircle2 size={24} color="#0066FF" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.verifyBannerTitle}>Razorpay Checkout Session Active</Text>
-                  <Text style={styles.verifyBannerSub}>
-                    Complete the payment of{' '}
-                    {formatCurrency(activePaymentSession?.amountInRupees || 0)} in your browser.
-                    Verification runs automatically when you return, or tap Verify below.
+              {/* Trust Footer + Primary CTA */}
+              <View style={styles.ctaGroup}>
+                <View style={styles.trustRow}>
+                  <ShieldCheck size={13} color="#64748B" strokeWidth={2.2} />
+                  <Text style={styles.trustText}>
+                    Secured via Razorpay • Official school receipt issued on completion
                   </Text>
                 </View>
-              </View>
 
-              {activePaymentSession?.shortUrl && (
-                <Pressable
-                  onPress={() => void Linking.openURL(activePaymentSession.shortUrl)}
-                  style={styles.reopenCheckoutBtn}
+                <AnimatedPressable
+                  onPress={handleProceedRazorpay}
+                  disabled={isCreatingSession}
+                  scaleTo={0.98}
+                  style={[styles.primaryBtn, isCreatingSession && { opacity: 0.8 }]}
                 >
-                  <ExternalLink size={16} color="#0066FF" />
-                  <Text style={styles.reopenCheckoutText}>Reopen Razorpay Payment Page</Text>
-                </Pressable>
-              )}
+                  {isCreatingSession ? (
+                    <InlineRingLoader size={18} color="#FFFFFF" />
+                  ) : (
+                    <Lock size={16} color="#FFFFFF" strokeWidth={2.2} />
+                  )}
+                  <Text style={styles.primaryBtnText}>
+                    {isCreatingSession
+                      ? 'Opening Secure Checkout...'
+                      : parsedAmount > 0
+                        ? `Pay ${formatCurrency(parsedAmount)}`
+                        : 'Continue to Pay'}
+                  </Text>
+                </AnimatedPressable>
+              </View>
+            </ScrollView>
+          ) : (
+            <View style={styles.verifyContainer}>
+              <View style={styles.statusCard}>
+                <View style={styles.statusHeaderRow}>
+                  {isVerifyingPayment ? (
+                    <InlineRingLoader size={20} color="#0F172A" />
+                  ) : (
+                    <Clock size={20} color="#0F172A" strokeWidth={2.2} />
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.statusTitle}>
+                      {isVerifyingPayment
+                        ? 'Verifying Transaction...'
+                        : 'Awaiting Payment Confirmation'}
+                    </Text>
+                    <Text style={styles.statusAmount}>
+                      Amount:{' '}
+                      {formatCurrency(activePaymentSession?.amountInRupees || 0)}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.statusDesc}>
+                  Complete your UPI, card, or netbanking payment in the browser window. Verification runs automatically when you return.
+                </Text>
+              </View>
 
               <AnimatedPressable
                 onPress={() => void handleVerifyRazorpayPayment()}
                 disabled={isVerifyingPayment}
-                scaleTo={0.97}
-                style={[styles.verifyConfirmBtn, isVerifyingPayment && { opacity: 0.75 }]}
+                scaleTo={0.98}
+                style={[styles.verifyBtn, isVerifyingPayment && { opacity: 0.8 }]}
               >
                 {isVerifyingPayment ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <InlineRingLoader size={18} color="#FFFFFF" />
                 ) : (
-                  <CheckCircle2 size={18} color="#FFFFFF" />
+                  <CheckCircle2 size={17} color="#FFFFFF" strokeWidth={2.3} />
                 )}
-                <Text style={styles.razorpayProceedText}>
+                <Text style={styles.primaryBtnText}>
                   {isVerifyingPayment
-                    ? 'Verifying Payment...'
-                    : 'Verify & Update Database Ledger'}
+                    ? 'Checking Payment Status...'
+                    : 'Verify Payment Status'}
                 </Text>
               </AnimatedPressable>
 
-              <Pressable
-                onPress={() => setPayStage('DETAILS')}
-                style={styles.backToEditBtn}
-              >
-                <Text style={styles.backToEditText}>Change Amount or Details</Text>
-              </Pressable>
+              <View style={styles.secondaryActionsRow}>
+                {Boolean(activePaymentSession?.shortUrl) && (
+                  <Pressable
+                    onPress={() =>
+                      void Linking.openURL(activePaymentSession!.shortUrl)
+                    }
+                    style={styles.secondaryLinkBtn}
+                  >
+                    <ExternalLink size={14} color="#0F172A" />
+                    <Text style={styles.secondaryLinkText}>Reopen Checkout</Text>
+                  </Pressable>
+                )}
+
+                <Pressable
+                  onPress={() => setPayStage('DETAILS')}
+                  style={styles.secondaryLinkBtn}
+                >
+                  <Text style={styles.secondaryLinkMuted}>Edit Amount</Text>
+                </Pressable>
+              </View>
             </View>
           )}
         </View>
@@ -424,218 +513,319 @@ export function FeePaymentModal({
 }
 
 const styles = StyleSheet.create({
-  voucherHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  payModalBackdrop: {
+  backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     justifyContent: 'flex-end',
   },
-  payModalSheet: {
+  sheet: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 10,
     paddingBottom: 28,
     maxHeight: '88%',
   },
-  payModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingBottom: 14,
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
     marginBottom: 14,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
+    marginBottom: 16,
   },
-  razorpaySmallIcon: {
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+    paddingRight: 8,
+  },
+  lockIconBox: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#0C4A9E',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  payModalTitle: {
-    fontSize: 17,
+  title: {
+    fontSize: 16.5,
     fontWeight: '800',
     color: '#0F172A',
+    letterSpacing: -0.2,
   },
-  payModalSub: {
+  subtitle: {
     fontSize: 12,
     color: '#64748B',
     marginTop: 1,
+    fontWeight: '500',
   },
-  studentDetailsCard: {
-    backgroundColor: '#F8FAFC',
+  closeBtn: {
+    width: 32,
+    height: 32,
     borderRadius: 16,
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollBody: {
+    gap: 16,
+    paddingBottom: 8,
+  },
+  summaryCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 4,
   },
-  detailsSectionTitle: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#64748B',
-    letterSpacing: 0.7,
-    marginBottom: 8,
-  },
-  detailLine: {
+  summaryTopRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    gap: 10,
+    gap: 8,
   },
-  detailIconLabel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  summaryName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    flex: 1,
   },
-  detailKey: {
-    fontSize: 12.5,
+  summaryBadge: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  summaryMeta: {
+    fontSize: 12,
     color: '#64748B',
     fontWeight: '500',
   },
-  detailVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-    flexShrink: 1,
-    textAlign: 'right',
+  amountSection: {
+    gap: 10,
   },
-  amountInputSection: {
-    gap: 8,
-  },
-  amountHeaderRow: {
+  amountLabelRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
   amountLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#334155',
   },
-  fullDueChip: {
-    backgroundColor: '#EFF6FF',
+  duePill: {
+    backgroundColor: '#F1F5F9',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
-  fullDueChipText: {
-    fontSize: 11,
+  duePillText: {
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#0066FF',
+    color: '#0F172A',
   },
-  amountInputBox: {
+  amountBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
-    paddingHorizontal: 14,
-    height: 52,
+    paddingHorizontal: 16,
+    height: 58,
+    gap: 8,
+  },
+  amountBoxFocused: {
+    borderColor: '#0F172A',
+  },
+  currencySymbol: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  amountInput: {
+    flex: 1,
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#0F172A',
+    fontVariant: ['tabular-nums'],
+  },
+  quickChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  quickChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  quickChipActive: {
+    backgroundColor: '#0F172A',
+    borderColor: '#0F172A',
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  quickChipTextActive: {
+    color: '#FFFFFF',
+  },
+  ledgerNote: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '500',
+  },
+  ctaGroup: {
+    gap: 10,
+    marginTop: 4,
+  },
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
   },
-  rupeePrefix: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
+  trustText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '500',
   },
-  amountTextInput: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  balancePreviewBox: {
-    backgroundColor: '#F0FDF4',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-  },
-  balancePreviewText: {
-    fontSize: 12,
-    color: '#166534',
-  },
-  razorpayProceedBtn: {
+  primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#0C4A9E',
+    backgroundColor: '#0F172A',
     borderRadius: 14,
-    paddingVertical: 14,
-    marginTop: 4,
+    height: 50,
   },
-  razorpayProceedText: {
+  primaryBtnText: {
     fontSize: 14.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
-  verifyBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    backgroundColor: '#EFF6FF',
-    borderRadius: 14,
-    padding: 14,
+  verifyContainer: {
+    gap: 14,
+    paddingBottom: 8,
+  },
+  statusCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 10,
   },
-  verifyBannerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E3A8A',
-  },
-  verifyBannerSub: {
-    fontSize: 12,
-    color: '#1E40AF',
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  reopenCheckoutBtn: {
+  statusHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    paddingVertical: 11,
+    gap: 12,
   },
-  reopenCheckoutText: {
+  statusTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  statusAmount: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0066FF',
+    color: '#334155',
+    marginTop: 2,
   },
-  verifyConfirmBtn: {
+  statusDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#64748B',
+  },
+  verifyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     backgroundColor: '#059669',
     borderRadius: 14,
-    paddingVertical: 14,
+    height: 50,
   },
-  backToEditBtn: {
+  secondaryActionsRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
-  backToEditText: {
+  secondaryLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  secondaryLinkText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  secondaryLinkMuted: {
     fontSize: 13,
     fontWeight: '600',
     color: '#64748B',
+  },
+  disabledContainer: {
+    gap: 16,
+    paddingBottom: 8,
+  },
+  disabledCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    padding: 18,
+    alignItems: 'center',
+    gap: 8,
+  },
+  disabledIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  disabledTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#78350F',
+    textAlign: 'center',
+  },
+  disabledBody: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#92400E',
+    textAlign: 'center',
   },
 });

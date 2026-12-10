@@ -1,4 +1,28 @@
+import { isAxiosError } from 'axios';
 import { apiClient } from '@/services/api';
+
+export class RazorpayDisabledError extends Error {
+  readonly code = 'RAZORPAY_CHECKOUT_DISABLED';
+  constructor(message = 'Online fee payments are not enabled by your school yet.') {
+    super(message);
+    this.name = 'RazorpayDisabledError';
+  }
+}
+
+export function isRazorpayDisabledError(err: unknown): boolean {
+  if (err instanceof RazorpayDisabledError) return true;
+  if (isAxiosError(err)) {
+    const status = err.response?.status;
+    const data = err.response?.data as { code?: string; error?: string } | undefined;
+    if (status === 503 || data?.code === 'RAZORPAY_CHECKOUT_DISABLED') {
+      return true;
+    }
+  }
+  if (err && typeof err === 'object' && (err as { code?: string }).code === 'RAZORPAY_CHECKOUT_DISABLED') {
+    return true;
+  }
+  return false;
+}
 
 export interface CreateRazorpayLinkParams {
   amountInRupees: number;
@@ -42,25 +66,41 @@ export async function createRazorpayPaymentSession(
     throw new Error('Minimum payable amount via Razorpay is ₹1.');
   }
 
-  const res = await apiClient.post<{
-    success?: boolean;
-    error?: string;
-    paymentLinkId?: string;
-    shortUrl?: string;
-    amountInRupees?: number;
-  }>('/api/student/fees/razorpay/create-link', params, { timeout: 20000 });
+  try {
+    const res = await apiClient.post<{
+      success?: boolean;
+      error?: string;
+      code?: string;
+      paymentLinkId?: string;
+      shortUrl?: string;
+      amountInRupees?: number;
+    }>('/api/student/fees/razorpay/create-link', params, { timeout: 20000 });
 
-  if (!res.data?.success || !res.data?.paymentLinkId || !res.data?.shortUrl) {
-    throw new Error(
-      res.data?.error || 'Unable to initialize Razorpay checkout session.'
-    );
+    if (res.data?.code === 'RAZORPAY_CHECKOUT_DISABLED') {
+      throw new RazorpayDisabledError(res.data.error);
+    }
+
+    if (!res.data?.success || !res.data?.paymentLinkId || !res.data?.shortUrl) {
+      throw new Error(
+        res.data?.error || 'Unable to initialize Razorpay checkout session.'
+      );
+    }
+
+    return {
+      paymentLinkId: res.data.paymentLinkId,
+      shortUrl: res.data.shortUrl,
+      amountInRupees: res.data.amountInRupees ?? params.amountInRupees,
+    };
+  } catch (err) {
+    if (isRazorpayDisabledError(err)) {
+      const serverMsg =
+        isAxiosError(err) && (err.response?.data as { error?: string } | undefined)?.error;
+      throw new RazorpayDisabledError(
+        serverMsg || 'Online fee payments are not enabled for this school yet.'
+      );
+    }
+    throw err;
   }
-
-  return {
-    paymentLinkId: res.data.paymentLinkId,
-    shortUrl: res.data.shortUrl,
-    amountInRupees: res.data.amountInRupees ?? params.amountInRupees,
-  };
 }
 
 /**

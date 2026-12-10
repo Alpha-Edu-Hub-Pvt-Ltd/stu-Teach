@@ -3,11 +3,13 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { OnlineTestModal } from '@/components/student/academic/OnlineTestModal';
 import { HomeworkSubmitModal } from '@/components/student/academic/HomeworkSubmitModal';
 import { ChangePasswordModal } from '@/components/student/ChangePasswordModal';
+import { FeePaymentModal } from '@/components/student/fees/FeePaymentModal';
 import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
 import { AppDialog } from '@/components/ui/AppDialog';
 import StudentLayout from '@/app/(student)/_layout';
 import TeacherLayout from '@/app/(teacher)/_layout';
 import { authService } from '@/services/auth';
+import * as razorpayService from '@/services/razorpay';
 import { useAuthStore } from '@/store/authStore';
 import * as dialogStore from '@/store/dialogStore';
 import { AssignmentItem } from '@/features/assignments';
@@ -392,6 +394,43 @@ describe('Academic & Navigation UI Flows', () => {
     await fireEvent.press(getByText('Discard'));
     expect(onDiscard).toHaveBeenCalledTimes(1);
     expect(queryByText('Discard Unsaved Marks?')).toBeNull();
+
+    await unmount();
+  });
+
+  it('FeePaymentModal renders institution payee info and handles disabled school gateway cleanly', async () => {
+    jest
+      .spyOn(razorpayService, 'createRazorpayPaymentSession')
+      .mockRejectedValueOnce(
+        new razorpayService.RazorpayDisabledError(
+          'Online fee payments are currently disabled for this campus.'
+        )
+      );
+
+    const { getByText, unmount } = await render(
+      <FeePaymentModal
+        amountDue={12000}
+        studentName="Ansh Verma"
+        studentCode="26101"
+        institutionId="inst-1"
+        institutionName="Delhi Public Academy"
+        studentClassLabel="Class 10 - Section A"
+        studentEmail="ansh@school.edu"
+        studentPhone="+919876543210"
+        onClose={jest.fn()}
+        onPaymentSuccess={jest.fn()}
+      />
+    );
+
+    expect(getByText('Paying to Delhi Public Academy')).toBeTruthy();
+    await fireEvent.press(getByText('Pay ₹12,000'));
+
+    await waitFor(() => {
+      expect(getByText('Online Fee Payment Unavailable')).toBeTruthy();
+    });
+    expect(
+      getByText('Online fee payments are currently disabled for this campus.')
+    ).toBeTruthy();
 
     await unmount();
   });
