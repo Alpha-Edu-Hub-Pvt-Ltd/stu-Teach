@@ -116,7 +116,7 @@ export default function ChangePasswordScreen() {
               </Text>
               <Text className="mt-2 text-[15px] leading-5 text-slate-500">
                 For your security, please set a new password before continuing
-                to Alpha Edu Hub.
+                to Alphyn.
               </Text>
 
               {serverError ? (

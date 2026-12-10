@@ -42,7 +42,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
-        name: 'Alpha Edu Hub',
+        name: 'Alphyn',
         importance: Notifications.AndroidImportance.MAX,
       });
     }

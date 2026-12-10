@@ -46,7 +46,7 @@ export async function setBiometricLockEnabled(
 }
 
 export async function authenticateWithBiometrics(
-  promptMessage = 'Unlock Alpha Edu Hub'
+  promptMessage = 'Unlock Alphyn'
 ): Promise<boolean> {
   if (Platform.OS === 'web') return true;
   try {

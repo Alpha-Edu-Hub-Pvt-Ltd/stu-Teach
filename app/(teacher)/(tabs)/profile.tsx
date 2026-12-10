@@ -704,7 +704,7 @@ export default function TeacherProfileScreen() {
 
                   {/* App Version Info */}
                   <View style={styles.versionContainer}>
-                    <Text style={styles.versionText}>Alpha Edu Hub Faculty Console • v1.0.0</Text>
+                    <Text style={styles.versionText}>Alphyn Faculty Console • v1.0.0</Text>
                     <Text style={styles.versionSubtext}>Active session encrypted via SecureStore</Text>
                   </View>
 

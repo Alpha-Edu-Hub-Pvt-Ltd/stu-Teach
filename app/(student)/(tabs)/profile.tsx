@@ -692,7 +692,7 @@ export default function StudentProfileScreen() {
                   {/* App Version Info */}
                   <View style={styles.versionContainer}>
                     <Text style={styles.versionText}>
-                      Alpha Edu Hub Campus Mobile • v1.0.0
+                      Alphyn Campus Mobile • v1.0.0
                     </Text>
                     <Text style={styles.versionSubtext}>
                       Active session encrypted via SecureStore
@@ -715,7 +715,7 @@ export default function StudentProfileScreen() {
                       <LogOut size={18} color="#DC2626" />
                     )}
                     <Text style={styles.logoutButtonText}>
-                      {isLoggingOut ? 'Logging out...' : 'Sign Out of Alpha Edu Hub'}
+                      {isLoggingOut ? 'Logging out...' : 'Sign Out of Alphyn'}
                     </Text>
                   </AnimatedPressable>
                 </View>

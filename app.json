@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Alpha Edu Hub",
+    "name": "Alphyn",
     "slug": "ansh",
     "scheme": "alphaeduhub",
     "version": "1.0.0",
@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "in.alphaeduhub.mobile",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Alpha Edu Hub uses Face ID to quickly unlock your active student or faculty session."
+        "NSFaceIDUsageDescription": "Alphyn uses Face ID to quickly unlock your active student or faculty session."
       }
     },
     "android": {
@@ -65,7 +65,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow Alpha Edu Hub to use Face ID to unlock your session."
+          "faceIDPermission": "Allow Alphyn to use Face ID to unlock your session."
         }
       ],
       "expo-updates",

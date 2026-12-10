@@ -177,7 +177,7 @@ export default function LoginScreen() {
                     <GraduationCap size={22} color="#0066FF" strokeWidth={2.4} />
                   </View>
 
-                  <Text style={styles.brandTitle}>Alpha Edu Hub</Text>
+                  <Text style={styles.brandTitle}>Alphyn</Text>
                   <Text style={styles.brandSubtitle}>
                     Institutional Academic Gateway
                   </Text>

@@ -100,7 +100,7 @@ function RootLayout() {
   );
 
   const triggerBiometricUnlock = useCallback(async () => {
-    const ok = await authenticateWithBiometrics('Unlock Alpha Edu Hub');
+    const ok = await authenticateWithBiometrics('Unlock Alphyn');
     if (ok) {
       isBiometricLockedRef.current = false;
       setIsBiometricLocked(false);
@@ -281,7 +281,7 @@ function RootLayout() {
                 <Fingerprint size={34} color="#0066FF" strokeWidth={2} />
               </View>
               <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A' }}>
-                Alpha Edu Hub Locked
+                Alphyn Locked
               </Text>
               <Text
                 style={{

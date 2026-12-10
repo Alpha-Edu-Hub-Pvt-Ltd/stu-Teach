@@ -46,7 +46,7 @@ function wrapDocument(title: string, institutionName: string, subtitle: string, 
     </div>
     ${bodyHtml}
     <div class="footer">
-      <span>Generated via Alpha Edu Hub Mobile</span>
+      <span>Generated via Alphyn Mobile</span>
       <span>${escapeHtml(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }))}</span>
     </div>
   </body>
