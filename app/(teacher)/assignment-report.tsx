@@ -50,6 +50,7 @@ import { GradingSheetModal } from '@/components/teacher/assignments/GradingSheet
 import { haptics } from '@/utils/haptics';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { showAppAlert } from '@/store/dialogStore';
+import { formatLocalDateYmd } from '@/utils/date';
 
 type ReportTab = 'OVERVIEW' | 'STUDENTS' | 'KEY';
 type RosterFilter = 'ALL' | 'EVALUATED' | 'PENDING' | 'NOT_SUBMITTED';
@@ -400,10 +401,12 @@ export default function AssignmentResultReportScreen() {
 
   const handleExtendDueDate = () => {
     if (!assignment) return;
-    const base = new Date(assignment.dueDate);
+    const base = assignment.dueDate
+      ? new Date(`${assignment.dueDate.split('T')[0]}T00:00:00`)
+      : new Date();
     const nextDate = isNaN(base.getTime()) ? new Date() : base;
     nextDate.setDate(nextDate.getDate() + 3);
-    const formatted = nextDate.toISOString().split('T')[0];
+    const formatted = formatLocalDateYmd(nextDate);
 
     showAppAlert(
       'Extend Deadline',
