@@ -36,6 +36,7 @@ import { exportFeeReceiptPdf } from '@/utils/pdfExport';
 import { supabaseDataService, FeeReceiptRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { FeePaymentModal } from '@/components/student/fees/FeePaymentModal';
 import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
@@ -67,6 +68,7 @@ export default function FeesScreen() {
 
   // Receipt Modal State
   const [activeReceipt, setActiveReceipt] = useState<FeeReceiptRecord | null>(null);
+  const [isExportingReceipt, setIsExportingReceipt] = useState(false);
 
   // Razorpay Payment Sheet State
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
@@ -597,27 +599,39 @@ export default function FeesScreen() {
                 </View>
 
                 <Pressable
-                  onPress={() => {
-                    void haptics.selection();
-                    void exportFeeReceiptPdf({
-                      institutionName: campusName !== '—' ? campusName : 'Alpha Edu Hub',
-                      receiptNumber: activeReceipt.receipt_number,
-                      studentName,
-                      studentCode: activeReceipt.student_code || studentCode,
-                      classLabel: studentClassLabel,
-                      paymentDate: activeReceipt.payment_date,
-                      paymentMode: activeReceipt.payment_mode,
-                      transactionId: activeReceipt.transaction_id || undefined,
-                      amountPaid: Number(activeReceipt.amount_paid),
-                      breakdown: (activeReceipt.breakdown as Record<string, number>) || {},
-                    }).catch(() =>
-                      showAppAlert('Export Error', 'Unable to generate or share receipt PDF.')
-                    );
+                  disabled={isExportingReceipt}
+                  onPress={async () => {
+                    if (isExportingReceipt) return;
+                    setIsExportingReceipt(true);
+                    try {
+                      await exportFeeReceiptPdf({
+                        institutionName: campusName !== '—' ? campusName : 'Alpha Edu Hub',
+                        receiptNumber: activeReceipt.receipt_number,
+                        studentName,
+                        studentCode: activeReceipt.student_code || studentCode,
+                        classLabel: studentClassLabel,
+                        paymentDate: activeReceipt.payment_date,
+                        paymentMode: activeReceipt.payment_mode,
+                        transactionId: activeReceipt.transaction_id || undefined,
+                        amountPaid: Number(activeReceipt.amount_paid),
+                        breakdown: (activeReceipt.breakdown as Record<string, number>) || {},
+                      });
+                    } catch {
+                      showAppAlert('Export Error', 'Unable to generate or share receipt PDF.');
+                    } finally {
+                      setIsExportingReceipt(false);
+                    }
                   }}
-                  style={[styles.reopenCheckoutBtn, { marginBottom: 10 }]}
+                  style={[
+                    styles.reopenCheckoutBtn,
+                    { marginBottom: 10 },
+                    isExportingReceipt && { opacity: 0.7 },
+                  ]}
                 >
                   <FileText size={16} color="#0066FF" />
-                  <Text style={styles.reopenCheckoutText}>Download / Share PDF Receipt</Text>
+                  <Text style={styles.reopenCheckoutText}>
+                    {isExportingReceipt ? 'Generating PDF...' : 'Download / Share PDF Receipt'}
+                  </Text>
                 </Pressable>
 
                 <Pressable
@@ -633,6 +647,7 @@ export default function FeesScreen() {
             )}
           </View>
         </View>
+        <AppDialogPortalHost />
       </Modal>
       )}
     </View>

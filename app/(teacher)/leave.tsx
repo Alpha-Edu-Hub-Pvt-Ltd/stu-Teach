@@ -333,12 +333,31 @@ export default function TeacherLeaveScreen() {
     return () => sub.remove();
   }, [applyStep, handleBack, isApplyModalOpen, selectedApplication]);
 
-  const handleApply = () => {
+  const validateLeaveDates = () => {
     if (!startDate.trim() || !endDate.trim()) {
       showAppAlert('Required Fields', 'Please specify both start and end dates.');
+      return false;
+    }
+    const sDate = new Date(`${startDate.trim()}T00:00:00`);
+    const eDate = new Date(`${endDate.trim()}T00:00:00`);
+    if (isNaN(sDate.getTime()) || isNaN(eDate.getTime())) {
+      showAppAlert('Invalid Dates', 'Please select valid start and end dates.');
+      return false;
+    }
+    if (eDate < sDate) {
+      showAppAlert('Invalid Date Range', 'End date cannot be earlier than start date.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleApply = () => {
+    if (!validateLeaveDates()) return;
+    if (!reason.trim()) {
+      showAppAlert('Reason Required', 'Please enter a clear reason for your leave request.');
       return;
     }
-    const baseReason = reason.trim() || 'Leave request';
+    const baseReason = reason.trim();
     const fullReason = dutyHandover.trim()
       ? `${baseReason} (Handover: ${dutyHandover.trim()})`
       : baseReason;
@@ -942,10 +961,7 @@ export default function TeacherLeaveScreen() {
 
                 <Pressable
                   onPress={() => {
-                    if (!startDate.trim() || !endDate.trim()) {
-                      showAppAlert('Required Fields', 'Please specify both start and end dates.');
-                      return;
-                    }
+                    if (!validateLeaveDates()) return;
                     setApplyStep(2);
                   }}
                   style={styles.modalNextBtn}

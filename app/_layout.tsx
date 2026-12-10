@@ -114,12 +114,22 @@ function RootLayout() {
   }, [isRouteAllowedForRole]);
 
   useEffect(() => {
-    if (!isHydrated || !token || !user?.userId || initialLockCheckedRef.current) return;
+    if (!token) {
+      initialLockCheckedRef.current = false;
+      isBiometricLockedRef.current = false;
+      pendingNotificationRouteRef.current = null;
+      return;
+    }
+    if (!isHydrated || !user?.userId || initialLockCheckedRef.current) return;
     initialLockCheckedRef.current = true;
     void getBiometricLockEnabled(user.userId).then((enabled) => {
       if (enabled) {
+        isBiometricLockedRef.current = true;
         setIsBiometricLocked(true);
         void triggerBiometricUnlock();
+      } else {
+        isBiometricLockedRef.current = false;
+        setIsBiometricLocked(false);
       }
     });
   }, [isHydrated, token, triggerBiometricUnlock, user?.userId]);

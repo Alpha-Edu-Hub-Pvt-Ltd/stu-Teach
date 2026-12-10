@@ -188,9 +188,11 @@ export default function StudentExaminationScreen() {
 
   const appInstitutionName =
     studentBundleQuery.data?.institution?.app_display_name?.trim() || '';
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const handleDownloadTranscript = async (report: StudentExamReportCard) => {
-    void haptics.success();
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
     try {
       await exportReportCardPdf({
         institutionName: appInstitutionName || 'Alpha Edu Hub',
@@ -219,6 +221,8 @@ export default function StudentExaminationScreen() {
       });
     } catch {
       showAppAlert('Export Error', 'Unable to generate or share transcript PDF.');
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
@@ -294,8 +298,8 @@ export default function StudentExaminationScreen() {
   const isLoading = profileQuery.isLoading || examBundleQuery.isLoading;
 
   const handleDownloadAdmitCard = async () => {
-    if (!activeAdmitExam) return;
-    void haptics.success();
+    if (!activeAdmitExam || isExportingPdf) return;
+    setIsExportingPdf(true);
     try {
       await exportAdmitCardPdf({
         institutionName: appInstitutionName || 'Alpha Edu Hub',
@@ -330,6 +334,8 @@ export default function StudentExaminationScreen() {
       });
     } catch {
       showAppAlert('Export Error', 'Unable to generate or share admit card PDF.');
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
