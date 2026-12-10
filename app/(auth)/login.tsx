@@ -35,6 +35,7 @@ import {
   User,
   X,
 } from 'lucide-react-native';
+import { isAxiosError } from 'axios';
 import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 import { registerForPushNotificationsAsync } from '@/services/notifications';
@@ -178,9 +179,18 @@ export default function LoginScreen() {
       }, 350);
     } catch (error) {
       void haptics.error();
-      recordFailedAttempt(
-        getApiErrorMessage(error, 'Unable to sign in. Please verify your credentials.')
+      const message = getApiErrorMessage(
+        error,
+        'Unable to sign in. Please verify your credentials.'
       );
+      const isServerOrNetworkOutage =
+        isAxiosError(error) &&
+        (!error.response || error.response.status >= 500);
+      if (isServerOrNetworkOutage) {
+        setServerError(message);
+      } else {
+        recordFailedAttempt(message);
+      }
     }
   };
 
