@@ -15,6 +15,45 @@ const STORAGE_KEYS = {
   SUPABASE_CLAIM: 'alpha_edu_supabase_claim',
 } as const;
 
+function decodeBase64(input: string): string {
+  if (typeof globalThis.atob === 'function') {
+    return globalThis.atob(input);
+  }
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  let output = '';
+  let i = 0;
+  while (i < input.length) {
+    const enc1 = chars.indexOf(input.charAt(i++));
+    const enc2 = chars.indexOf(input.charAt(i++));
+    const enc3 = chars.indexOf(input.charAt(i++));
+    const enc4 = chars.indexOf(input.charAt(i++));
+    const chr1 = (enc1 << 2) | (enc2 >> 4);
+    const chr2 = ((enc2 & 15) << 4) | (enc3 >> 2);
+    const chr3 = ((enc3 & 3) << 6) | enc4;
+    output += String.fromCharCode(chr1);
+    if (enc3 !== 64 && enc3 !== -1) output += String.fromCharCode(chr2);
+    if (enc4 !== 64 && enc4 !== -1) output += String.fromCharCode(chr3);
+  }
+  return output;
+}
+
+function isJwtExpired(token: string): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const json = decodeBase64(padded);
+    const payload = JSON.parse(json) as { exp?: unknown };
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return Date.now() >= payload.exp * 1000;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 interface AuthState {
   token: string | null;
   supabaseClaimToken: string | null;
@@ -83,6 +122,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (token && userJson) {
         const user = JSON.parse(userJson) as UserSession;
+        const hasValidSession =
+          !isJwtExpired(token) &&
+          Boolean(user?.userId) &&
+          Boolean(user?.tenantId) &&
+          (user?.role === 'STUDENT' || user?.role === 'TEACHER');
+
+        if (!hasValidSession) {
+          await get().clearSession();
+          set({ isHydrated: true });
+          return;
+        }
+
         setApiCredentials(token, user.tenantId);
         setClientSupabaseClaimToken(claimToken ?? null);
         set({

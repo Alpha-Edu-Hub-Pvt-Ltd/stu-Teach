@@ -59,9 +59,22 @@ export function ChangePasswordModal({
       setPasswordError('Please enter your current password');
       return;
     }
-    if (newPassword.length < 8) {
+    const hasComplexity =
+      newPassword.length >= 8 &&
+      /[A-Z]/.test(newPassword) &&
+      /[a-z]/.test(newPassword) &&
+      /[0-9]/.test(newPassword) &&
+      /[^A-Za-z0-9]/.test(newPassword);
+    if (!hasComplexity) {
       void haptics.error();
-      setPasswordError('New password must be at least 8 characters long');
+      setPasswordError(
+        'New password must be 8+ chars with uppercase, lowercase, number, and symbol'
+      );
+      return;
+    }
+    if (newPassword === oldPassword) {
+      void haptics.error();
+      setPasswordError('New password must be different from your current password');
       return;
     }
     if (newPassword !== confirmPassword) {

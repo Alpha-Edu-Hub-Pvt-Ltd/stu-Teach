@@ -132,10 +132,51 @@ describe('apiClient security & error helpers', () => {
     await expect(
       respHandlers[0].rejected({
         response: { status: 401 },
+        config: { url: '/api/auth/change-password' },
+      })
+    ).rejects.toBeDefined();
+    expect(onUnauth).not.toHaveBeenCalled();
+
+    await expect(
+      respHandlers[0].rejected({
+        response: { status: 401 },
         config: { url: '/api/institution/notices' },
       })
     ).rejects.toBeDefined();
     expect(onUnauth).toHaveBeenCalledTimes(1);
+  });
+
+  it('purges expired JWT sessions during hydrateSession', async () => {
+    const expiredPayload = btoa(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })
+    )
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    const expiredJwt = `hdr.${expiredPayload}.sig`;
+
+    await useAuthStore.getState().setSession(
+      expiredJwt,
+      {
+        userId: 'STU-1',
+        tenantId: 'inst-1',
+        role: 'STUDENT',
+        email: '26101@alphaeduhub.in',
+        firstName: 'Ansh',
+        lastName: 'Verma',
+        avatarUrl: null,
+        mustChangePassword: false,
+      },
+      null,
+      true
+    );
+
+    useAuthStore.setState({ token: null, user: null, isHydrated: false });
+    await useAuthStore.getState().hydrateSession();
+
+    expect(useAuthStore.getState().isHydrated).toBe(true);
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().user).toBeNull();
   });
 
   it('extracts friendly error strings cleanly', () => {

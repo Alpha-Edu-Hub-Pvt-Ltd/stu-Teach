@@ -45,14 +45,23 @@ import { haptics } from '@/utils/haptics';
 type RoleTab = 'STUDENT' | 'TEACHER';
 type LegalModalType = 'privacy' | 'terms' | null;
 
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_SECONDS = 30;
+
 const loginSchema = z.object({
   identifier: z
     .string()
     .trim()
-    .min(1, 'Please enter your ID or Gmail'),
+    .min(1, 'Please enter your Registration ID or Gmail')
+    .max(128, 'Identifier is too long')
+    .refine(
+      (val) => !/[\x00-\x1F\x7F]/.test(val),
+      'Invalid characters in ID or email'
+    ),
   password: z
     .string()
-    .min(1, 'Please enter your password'),
+    .min(1, 'Please enter your password')
+    .max(128, 'Password is too long'),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -65,6 +74,16 @@ export default function LoginScreen() {
   const [focusedInput, setFocusedInput] = useState<'identifier' | 'password' | null>(null);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [legalModalType, setLegalModalType] = useState<LegalModalType>(null);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutSecondsLeft, setLockoutSecondsLeft] = useState(0);
+
+  React.useEffect(() => {
+    if (lockoutSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setLockoutSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSecondsLeft]);
 
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const setSession = useAuthStore((s) => s.setSession);
@@ -87,22 +106,62 @@ export default function LoginScreen() {
     void haptics.selection();
     setSelectedRole(role);
     setServerError(null);
+    setValue('password', '');
+  };
+
+  const recordFailedAttempt = (message: string) => {
+    const nextAttempts = failedAttempts + 1;
+    if (nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+      setFailedAttempts(0);
+      setLockoutSecondsLeft(LOGIN_LOCKOUT_SECONDS);
+      setServerError(
+        `Too many failed attempts. Please wait ${LOGIN_LOCKOUT_SECONDS}s before trying again.`
+      );
+    } else {
+      setFailedAttempts(nextAttempts);
+      setServerError(message);
+    }
   };
 
   const onSubmit = async (values: LoginFormValues) => {
+    if (lockoutSecondsLeft > 0) {
+      void haptics.warning();
+      setServerError(`Please wait ${lockoutSecondsLeft}s before trying again.`);
+      return;
+    }
     setServerError(null);
     try {
+      const rawIdentifier = values.identifier.trim();
+      const normalizedIdentifier = rawIdentifier.includes('@')
+        ? rawIdentifier.toLowerCase()
+        : rawIdentifier;
+
       const response = await authService.login({
-        email: values.identifier.trim(),
+        email: normalizedIdentifier,
         password: values.password,
       });
 
       if (!response.success || !response.token || !response.user) {
         void haptics.error();
-        setServerError(response.error || 'Invalid credentials. Please verify and try again.');
+        recordFailedAttempt(
+          response.error || 'Invalid credentials. Please verify and try again.'
+        );
         return;
       }
 
+      if (
+        !response.user.userId ||
+        !response.user.tenantId ||
+        (response.user.role !== 'STUDENT' && response.user.role !== 'TEACHER')
+      ) {
+        void haptics.error();
+        recordFailedAttempt('Account role is not authorized for mobile portal access.');
+        return;
+      }
+
+      setFailedAttempts(0);
+      setLockoutSecondsLeft(0);
+      setValue('password', '');
       void haptics.success();
       await setSession(response.token, response.user, response.supabaseClaimToken, keepSignedIn);
       void registerForPushNotificationsAsync();
@@ -119,7 +178,7 @@ export default function LoginScreen() {
       }, 350);
     } catch (error) {
       void haptics.error();
-      setServerError(
+      recordFailedAttempt(
         getApiErrorMessage(error, 'Unable to sign in. Please verify your credentials.')
       );
     }
@@ -290,7 +349,7 @@ export default function LoginScreen() {
                             style={styles.pillTextInput}
                             placeholder={
                               selectedRole === 'STUDENT'
-                                ? 'Student ID or Gmail'
+                                ? 'Registration ID or Gmail'
                                 : 'Teacher ID or Gmail'
                             }
                             placeholderTextColor="#94A3B8"
@@ -425,10 +484,10 @@ export default function LoginScreen() {
                   scaleTo={0.97}
                   haptic="medium"
                   onPress={() => void handleSubmit(onSubmit)()}
-                  disabled={isSubmitting || Boolean(successMessage)}
+                  disabled={isSubmitting || Boolean(successMessage) || lockoutSecondsLeft > 0}
                   style={[
                     styles.primaryButton,
-                    (isSubmitting || Boolean(successMessage))
+                    (isSubmitting || Boolean(successMessage) || lockoutSecondsLeft > 0)
                       ? styles.primaryButtonDisabled
                       : null,
                   ]}
