@@ -49,6 +49,7 @@ import { haptics } from '@/utils/haptics';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
 import { showAppAlert } from '@/store/dialogStore';
+import { formatLocalDateYmd } from '@/utils/date';
 
 interface RollCallRowProps {
   id: string;
@@ -322,7 +323,7 @@ export default function TeacherHomeClassScreen() {
     if (isSaving || !hasHomeroom || !resolvedInstitutionId) return;
     setIsSaving(true);
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = formatLocalDateYmd();
       const entries = students.map((s) => {
         const st = attendanceRecords[s.id];
         const isAbs = st === 'absent';

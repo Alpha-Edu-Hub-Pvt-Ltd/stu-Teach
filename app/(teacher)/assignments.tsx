@@ -62,6 +62,7 @@ import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
+import { formatLocalDateYmd } from '@/utils/date';
 
 export default function TeacherAssignmentsScreen() {
   const router = useRouter();
@@ -387,7 +388,7 @@ export default function TeacherAssignmentsScreen() {
       targetClass: targetClassObj?.name || activeClassTarget || '',
       teacherId: user?.userId || '',
       teacherName: `${user?.firstName ?? 'Faculty'} ${user?.lastName ?? ''}`.trim(),
-      dueDate: taskDueDate.trim() || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      dueDate: taskDueDate.trim() || formatLocalDateYmd(new Date(Date.now() + 7 * 86400000)),
       totalMarks: calculatedMarks,
       type: taskType,
       timeLimitMinutes: taskType === 'ONLINE_TEST' ? Number(taskTimeLimit) || 20 : undefined,
@@ -467,7 +468,7 @@ export default function TeacherAssignmentsScreen() {
       targetClass: targetClassObj?.name || activeClassTarget || '',
       teacherId: user?.userId || '',
       teacherName: `${user?.firstName ?? 'Faculty'} ${user?.lastName ?? ''}`.trim(),
-      dueDate: aiDueDate.trim() || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      dueDate: aiDueDate.trim() || formatLocalDateYmd(new Date(Date.now() + 7 * 86400000)),
       totalMarks: totalMarks > 0 ? totalMarks : 20,
       type: 'ONLINE_TEST',
       timeLimitMinutes: Number(aiTimeLimit) || 20,

@@ -48,6 +48,7 @@ import {
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
+import { countInclusiveDaysYmd, formatLocalDateYmd } from '@/utils/date';
 
 export default function TeacherLeaveScreen() {
   const router = useRouter();
@@ -920,8 +921,8 @@ export default function TeacherLeaveScreen() {
                         s.setDate(s.getDate() + preset.offset);
                         const e = new Date(s);
                         e.setDate(e.getDate() + preset.len - 1);
-                        setStartDate(s.toISOString().split('T')[0]);
-                        setEndDate(e.toISOString().split('T')[0]);
+                        setStartDate(formatLocalDateYmd(s));
+                        setEndDate(formatLocalDateYmd(e));
                         setDaysCount(String(preset.len));
                       }}
                       style={styles.leaveTypeBtn}
@@ -936,7 +937,13 @@ export default function TeacherLeaveScreen() {
                     <DatePickerField
                       label="Start Date"
                       value={startDate}
-                      onChange={setStartDate}
+                      onChange={(nextStart) => {
+                        setStartDate(nextStart);
+                        const computed = countInclusiveDaysYmd(nextStart, endDate);
+                        if (computed !== null) {
+                          setDaysCount(String(computed));
+                        }
+                      }}
                       accentColor="#059669"
                     />
                   </View>
@@ -944,7 +951,13 @@ export default function TeacherLeaveScreen() {
                     <DatePickerField
                       label="End Date"
                       value={endDate}
-                      onChange={setEndDate}
+                      onChange={(nextEnd) => {
+                        setEndDate(nextEnd);
+                        const computed = countInclusiveDaysYmd(startDate, nextEnd);
+                        if (computed !== null) {
+                          setDaysCount(String(computed));
+                        }
+                      }}
                       accentColor="#059669"
                     />
                   </View>

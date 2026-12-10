@@ -39,6 +39,7 @@ import {
   isLikelyNetworkError,
 } from '@/utils/offlineQueue';
 import { showAppAlert } from '@/store/dialogStore';
+import { formatLocalDateYmd } from '@/utils/date';
 
 const LEAVE_TYPES = ['Medical Leave', 'Family Function', 'Personal Leave', 'Sports & Events'] as const;
 
@@ -65,8 +66,8 @@ export default function StudentLeaveScreen() {
 
   const [showApplyForm, setShowApplyForm] = useState(false);
   const [selectedType, setSelectedType] = useState<(typeof LEAVE_TYPES)[number]>('Medical Leave');
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(() => formatLocalDateYmd());
+  const [endDate, setEndDate] = useState(() => formatLocalDateYmd());
   const [reason, setReason] = useState('');
 
   const resolvedInstitutionId =
@@ -294,8 +295,8 @@ export default function StudentLeaveScreen() {
                     s.setDate(s.getDate() + preset.offset);
                     const e = new Date(s);
                     e.setDate(e.getDate() + preset.len - 1);
-                    setStartDate(s.toISOString().split('T')[0]);
-                    setEndDate(e.toISOString().split('T')[0]);
+                    setStartDate(formatLocalDateYmd(s));
+                    setEndDate(formatLocalDateYmd(e));
                   }}
                   style={styles.typeChip}
                 >

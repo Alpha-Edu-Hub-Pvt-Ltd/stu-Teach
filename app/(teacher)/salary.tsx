@@ -27,6 +27,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { exportSalarySlipPdf } from '@/utils/pdfExport';
 import { showAppAlert } from '@/store/dialogStore';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 
 function InfoRow({
   label,
@@ -522,6 +523,7 @@ export default function TeacherSalaryScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        <AppDialogPortalHost />
       </Modal>
     </SafeAreaView>
   );

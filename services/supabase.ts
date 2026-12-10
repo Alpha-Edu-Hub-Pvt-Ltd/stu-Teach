@@ -3,6 +3,8 @@
  * Single source of truth for institutional attendance, notices, fees, receipts, and leave.
  */
 
+import { formatLocalDateYmd } from '@/utils/date';
+
 const SUPABASE_URL =
   process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://yfqklviecoirahttyhul.supabase.co';
 const SUPABASE_ANON_KEY =
@@ -1970,7 +1972,7 @@ export const supabaseDataService = {
     });
 
     // Upcoming or scheduled papers for this student's class
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = formatLocalDateYmd();
     const upcomingPapers = (classPapers ?? []).filter(
       (p) => !p.exam_date || p.exam_date >= todayStr
     );
