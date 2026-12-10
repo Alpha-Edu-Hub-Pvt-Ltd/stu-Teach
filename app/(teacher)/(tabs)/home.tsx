@@ -62,7 +62,8 @@ interface SpotlightBanner {
   id: string;
   category: string;
   title: string;
-  dateLabel: string;
+  subtitle: string;
+  chips: string[];
   accentColor: string;
   badgeBg: string;
   badgeBorder: string;
@@ -193,7 +194,15 @@ export default function TeacherHomeScreen() {
   const bundle = facultyBundleQuery.data;
   const dashboard = dashboardQuery.data;
   const noticesData = noticesQuery.data;
-  const notices = useMemo(() => noticesData ?? [], [noticesData]);
+  const allNotices = useMemo(() => noticesData ?? [], [noticesData]);
+  const bannerNotices = useMemo(
+    () => allNotices.filter((n) => Boolean(n.isBanner)),
+    [allNotices]
+  );
+  const notices = useMemo(
+    () => allNotices.filter((n) => !n.isBanner),
+    [allNotices]
+  );
 
   const [lastSeenNoticeAt, setLastSeenNoticeAt] = useState<number | null>(null);
   useFocusEffect(
@@ -213,14 +222,15 @@ export default function TeacherHomeScreen() {
   );
 
   const spotlightBanners = useMemo<SpotlightBanner[]>(() => {
-    const list = noticesData ?? [];
+    const list = bannerNotices;
     if (list.length === 0) {
       return [
         {
           id: 'teacher-empty-notice',
-          category: 'INSTITUTIONAL CIRCULARS',
-          title: 'No Active Circulars Published',
-          dateLabel: 'Live DB Sync',
+          category: 'FACULTY BANNERS',
+          title: 'No Active Banners Published',
+          subtitle: 'Featured banners for faculty will appear here.',
+          chips: [],
           accentColor: '#059669',
           badgeBg: '#D1FAE5',
           badgeBorder: '#A7F3D0',
@@ -231,19 +241,23 @@ export default function TeacherHomeScreen() {
       ];
     }
 
-    return list.slice(0, 3).map((n) => {
+    return list.map((n) => {
       const cat = (n.category || '—').toUpperCase();
       const theme = getTeacherBannerTheme(cat);
+      const chips = [n.bannerTag1, n.bannerTag2, n.bannerTag3]
+        .map((t) => (typeof t === 'string' ? t.trim() : ''))
+        .filter(Boolean);
       return {
         id: n.id,
         category: cat,
-        title: n.title,
-        dateLabel: n.date || '—',
+        title: (n.bannerTitle && n.bannerTitle.trim()) || n.title,
+        subtitle: typeof n.bannerSubtitle === 'string' ? n.bannerSubtitle.trim() : '',
+        chips,
         badgeText: cat.slice(0, 10),
         ...theme,
       };
     });
-  }, [noticesData]);
+  }, [bannerNotices]);
 
   const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const contentOffsetX = e.nativeEvent.contentOffset.x;
@@ -533,7 +547,7 @@ export default function TeacherHomeScreen() {
                     end={{ x: 1, y: 1 }}
                     style={styles.bannerCard}
                   >
-                    {/* Left Column: Live Notice Information */}
+                    {/* Left Column: Live Banner Information */}
                     <View style={styles.bannerLeftCol}>
                       <Text
                         style={[
@@ -546,73 +560,54 @@ export default function TeacherHomeScreen() {
                       <Text numberOfLines={2} style={styles.bannerTitle}>
                         {banner.title}
                       </Text>
-
-                      <View style={styles.bannerChipRow}>
-                        <AnimatedPressable
-                          onPress={() => handleQuickAction('academic')}
-                          scaleTo={0.93}
-                          haptic="selection"
-                          style={[
-                            styles.bannerChip,
-                            { borderColor: banner.badgeBorder },
-                          ]}
-                          accessibilityLabel="Academic Tools"
-                        >
-                          <Text
-                            style={[
-                              styles.bannerChipText,
-                              { color: banner.accentColor },
-                            ]}
-                          >
-                            Academic Tools
-                          </Text>
-                        </AnimatedPressable>
-                        <ArrowRight
-                          size={12}
-                          color="#94A3B8"
-                          style={{ marginHorizontal: 4 }}
-                        />
-                        <AnimatedPressable
-                          onPress={() => handleQuickAction('evaluation')}
-                          scaleTo={0.93}
-                          haptic="selection"
-                          style={[
-                            styles.bannerChip,
-                            { borderColor: banner.badgeBorder },
-                          ]}
-                          accessibilityLabel="Evaluation"
-                        >
-                          <Text
-                            style={[
-                              styles.bannerChipText,
-                              { color: banner.accentColor },
-                            ]}
-                          >
-                            Evaluation
-                          </Text>
-                        </AnimatedPressable>
-                      </View>
-
-                      <AnimatedPressable
-                        onPress={() => handleQuickAction('notices')}
-                        scaleTo={0.93}
-                        haptic="selection"
-                        style={[
-                          styles.bannerChipBottom,
-                          { borderColor: banner.badgeBorder },
-                        ]}
-                        accessibilityLabel={banner.dateLabel}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.bannerChipText,
-                            { color: banner.accentColor },
-                          ]}
-                        >
-                          Published {banner.dateLabel}
+                      {banner.subtitle ? (
+                        <Text numberOfLines={2} style={styles.bannerSubtitle}>
+                          {banner.subtitle}
                         </Text>
-                      </AnimatedPressable>
+                      ) : null}
+
+                      {banner.chips.slice(0, 2).length > 0 && (
+                        <View style={styles.bannerChipRow}>
+                          {banner.chips.slice(0, 2).map((chip, idx) => (
+                            <View
+                              key={`${banner.id}-chip-${idx}`}
+                              style={[
+                                styles.bannerChip,
+                                { borderColor: banner.badgeBorder, marginRight: 6 },
+                              ]}
+                            >
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.bannerChipText,
+                                  { color: banner.accentColor },
+                                ]}
+                              >
+                                {chip}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {banner.chips[2] ? (
+                        <View
+                          style={[
+                            styles.bannerChipBottom,
+                            { borderColor: banner.badgeBorder },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.bannerChipText,
+                              { color: banner.accentColor },
+                            ]}
+                          >
+                            {banner.chips[2]}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
 
                     {/* Right Column: Stylized 3D Graphic */}
@@ -945,7 +940,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   bannerCard: {
-    height: 162,
+    minHeight: 162,
     flexDirection: 'row',
     borderRadius: 22,
     borderWidth: 1,
@@ -977,11 +972,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0F172A',
     lineHeight: 21,
-    height: 42,
+    marginBottom: 4,
+  },
+  bannerSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#475569',
     marginBottom: 8,
   },
   bannerChipRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginBottom: 6,
   },

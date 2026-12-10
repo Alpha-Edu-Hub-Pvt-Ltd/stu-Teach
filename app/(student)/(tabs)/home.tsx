@@ -49,7 +49,7 @@ interface SpotlightBanner {
   category: string;
   title: string;
   subtitle: string;
-  dateLabel: string;
+  chips: string[];
   accentColor: string;
   badgeBg: string;
   badgeBorder: string;
@@ -260,13 +260,27 @@ export default function StudentHomeScreen() {
         priority,
         date: n.created_at ? n.created_at.split('T')[0] : '',
         createdAt: n.created_at,
+        isBanner: Boolean(n.is_banner),
+        bannerTitle: n.banner_title ?? null,
+        bannerSubtitle: n.banner_subtitle ?? null,
+        bannerTag1: n.banner_tag_1 ?? null,
+        bannerTag2: n.banner_tag_2 ?? null,
+        bannerTag3: n.banner_tag_3 ?? null,
       };
     });
   }, [studentBundleQuery.data?.notices]);
 
-  const notices = useMemo(
+  const allNotices = useMemo(
     () => (bundleNotices.length > 0 ? bundleNotices : (noticesQuery.data ?? [])),
     [bundleNotices, noticesQuery.data]
+  );
+  const bannerNotices = useMemo(
+    () => allNotices.filter((n) => Boolean(n.isBanner)),
+    [allNotices]
+  );
+  const notices = useMemo(
+    () => allNotices.filter((n) => !n.isBanner),
+    [allNotices]
   );
   const unreadNoticesCount = useMemo(
     () => countUnreadNotices(notices, lastSeenNoticeAt),
@@ -274,15 +288,15 @@ export default function StudentHomeScreen() {
   );
 
   const spotlightBanners = useMemo<SpotlightBanner[]>(() => {
-    const list = notices;
+    const list = bannerNotices;
     if (list.length === 0) {
       return [
         {
           id: 'empty-notice-banner',
-          category: 'CAMPUS NOTICES',
-          title: 'No Active Circulars Yet',
-          subtitle: 'Announcements published by your institution will appear here.',
-          dateLabel: 'Live DB Sync',
+          category: 'CAMPUS BANNERS',
+          title: 'No Active Banners Yet',
+          subtitle: 'Featured banners published by your institution will appear here.',
+          chips: [],
           accentColor: '#0066FF',
           badgeBg: '#EFF6FF',
           badgeBorder: '#DBEAFE',
@@ -293,20 +307,23 @@ export default function StudentHomeScreen() {
       ];
     }
 
-    return list.slice(0, 3).map((n) => {
+    return list.map((n) => {
       const cat = (n.category || '—').toUpperCase();
       const theme = getBannerTheme(cat);
+      const chips = [n.bannerTag1, n.bannerTag2, n.bannerTag3]
+        .map((t) => (typeof t === 'string' ? t.trim() : ''))
+        .filter(Boolean);
       return {
         id: n.id,
         category: cat,
-        title: n.title,
-        subtitle: n.content,
-        dateLabel: n.date || '—',
+        title: (n.bannerTitle && n.bannerTitle.trim()) || n.title,
+        subtitle: typeof n.bannerSubtitle === 'string' ? n.bannerSubtitle.trim() : '',
+        chips,
         badgeText: cat.slice(0, 10),
         ...theme,
       };
     });
-  }, [notices]);
+  }, [bannerNotices]);
 
   const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const contentOffsetX = e.nativeEvent.contentOffset.x;
@@ -586,7 +603,7 @@ export default function StudentHomeScreen() {
                     end={{ x: 1, y: 1 }}
                     style={styles.bannerCard}
                   >
-                    {/* Left Column: Category, Title, Live Notice Action */}
+                    {/* Left Column: Category, Banner Title, Short Description, Custom Spaces */}
                     <View style={styles.bannerLeftCol}>
                       <Text
                         style={[
@@ -599,67 +616,54 @@ export default function StudentHomeScreen() {
                       <Text numberOfLines={2} style={styles.bannerTitle}>
                         {banner.title}
                       </Text>
-
-                      <View style={styles.bannerChipRow}>
-                        <Pressable
-                          onPress={() => handleQuickAction('notices')}
-                          style={[
-                            styles.bannerChip,
-                            { borderColor: banner.badgeBorder },
-                          ]}
-                          accessibilityLabel="Read Notice"
-                        >
-                          <Text
-                            style={[
-                              styles.bannerChipText,
-                              { color: banner.accentColor },
-                            ]}
-                          >
-                            Read Notice
-                          </Text>
-                        </Pressable>
-                        <ArrowRight
-                          size={12}
-                          color="#94A3B8"
-                          style={{ marginHorizontal: 4 }}
-                        />
-                        <Pressable
-                          onPress={() => handleQuickAction('notices')}
-                          style={[
-                            styles.bannerChip,
-                            { borderColor: banner.badgeBorder },
-                          ]}
-                          accessibilityLabel="All Circulars"
-                        >
-                          <Text
-                            style={[
-                              styles.bannerChipText,
-                              { color: banner.accentColor },
-                            ]}
-                          >
-                            All Circulars
-                          </Text>
-                        </Pressable>
-                      </View>
-
-                      <Pressable
-                        onPress={() => handleQuickAction('notices')}
-                        style={[
-                          styles.bannerChipBottom,
-                          { borderColor: banner.badgeBorder },
-                        ]}
-                        accessibilityLabel={banner.dateLabel}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.bannerChipText,
-                            { color: banner.accentColor },
-                          ]}
-                        >
-                          Published {banner.dateLabel}
+                      {banner.subtitle ? (
+                        <Text numberOfLines={2} style={styles.bannerSubtitle}>
+                          {banner.subtitle}
                         </Text>
-                      </Pressable>
+                      ) : null}
+
+                      {banner.chips.slice(0, 2).length > 0 && (
+                        <View style={styles.bannerChipRow}>
+                          {banner.chips.slice(0, 2).map((chip, idx) => (
+                            <View
+                              key={`${banner.id}-chip-${idx}`}
+                              style={[
+                                styles.bannerChip,
+                                { borderColor: banner.badgeBorder, marginRight: 6 },
+                              ]}
+                            >
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.bannerChipText,
+                                  { color: banner.accentColor },
+                                ]}
+                              >
+                                {chip}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {banner.chips[2] ? (
+                        <View
+                          style={[
+                            styles.bannerChipBottom,
+                            { borderColor: banner.badgeBorder },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.bannerChipText,
+                              { color: banner.accentColor },
+                            ]}
+                          >
+                            {banner.chips[2]}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
 
                     {/* Right Column: Stylized ERP 3D Graphic */}
@@ -1139,7 +1143,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   bannerCard: {
-    height: 162,
+    minHeight: 162,
     flexDirection: 'row',
     borderRadius: 22,
     borderWidth: 1,
@@ -1171,11 +1175,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0F172A',
     lineHeight: 21,
-    height: 42,
+    marginBottom: 4,
+  },
+  bannerSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#475569',
     marginBottom: 8,
   },
   bannerChipRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginBottom: 6,
   },

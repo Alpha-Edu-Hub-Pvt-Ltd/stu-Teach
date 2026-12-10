@@ -150,6 +150,12 @@ export const studentService = {
         priority,
         date: n.created_at ? n.created_at.split('T')[0] : '',
         createdAt: n.created_at,
+        isBanner: Boolean(n.is_banner),
+        bannerTitle: n.banner_title ?? null,
+        bannerSubtitle: n.banner_subtitle ?? null,
+        bannerTag1: n.banner_tag_1 ?? null,
+        bannerTag2: n.banner_tag_2 ?? null,
+        bannerTag3: n.banner_tag_3 ?? null,
       };
     });
   },

@@ -91,21 +91,26 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
 
   const { data: rawNotices = [], isLoading, isError, isRefetching, refetch } = noticesQuery;
 
+  const regularNotices = useMemo(
+    () => rawNotices.filter((n) => !n.is_banner),
+    [rawNotices]
+  );
+
   useEffect(() => {
-    void markNoticesSeen(user?.userId, rawNotices);
-  }, [rawNotices, user?.userId]);
+    void markNoticesSeen(user?.userId, regularNotices);
+  }, [regularNotices, user?.userId]);
 
   const notices = useMemo(() => {
-    if (!debouncedSearchQuery.trim()) return rawNotices;
+    if (!debouncedSearchQuery.trim()) return regularNotices;
     const q = debouncedSearchQuery.toLowerCase();
-    return rawNotices.filter(
+    return regularNotices.filter(
       (n) =>
         n.title.toLowerCase().includes(q) ||
         n.content.toLowerCase().includes(q) ||
         n.author?.toLowerCase().includes(q) ||
         n.category?.toLowerCase().includes(q)
     );
-  }, [rawNotices, debouncedSearchQuery]);
+  }, [regularNotices, debouncedSearchQuery]);
 
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;

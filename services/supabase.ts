@@ -49,6 +49,13 @@ export interface NoticeRecord {
   category: 'Academic' | 'Activities' | 'Events' | 'Fee';
   author: string;
   is_pinned?: boolean;
+  is_banner?: boolean;
+  banner_title?: string | null;
+  banner_subtitle?: string | null;
+  banner_tag_1?: string | null;
+  banner_tag_2?: string | null;
+  banner_tag_3?: string | null;
+  status?: string | null;
   attachment_url?: string | null;
   created_at: string;
 }
@@ -755,8 +762,9 @@ export const supabaseDataService = {
     audience?: 'STUDENT' | 'TEACHER'
   ): Promise<NoticeRecord[]> {
     const filters: string[] = [
-      'select=id,institution_id,title,content,target_audience,priority,category,author,is_pinned,attachment_url,created_at',
-      'order=is_pinned.desc.nullslast,created_at.desc',
+      'select=id,institution_id,title,content,target_audience,priority,category,author,is_pinned,is_banner,banner_title,banner_subtitle,banner_tag_1,banner_tag_2,banner_tag_3,status,attachment_url,created_at',
+      'or=(status.is.null,status.neq.archived)',
+      'order=is_banner.desc.nullslast,is_pinned.desc.nullslast,created_at.desc',
       'limit=100',
     ];
     if (institutionId) {
@@ -767,11 +775,11 @@ export const supabaseDataService = {
     }
     if (audience === 'TEACHER') {
       filters.push(
-        'or=(target_audience.is.null,target_audience.ilike.all,target_audience.ilike.teachers,target_audience.ilike.teacher,target_audience.ilike.staff,target_audience.ilike.faculty)'
+        'and=(or(target_audience.is.null,target_audience.ilike.all,target_audience.ilike.both,target_audience.ilike.teachers,target_audience.ilike.teacher,target_audience.ilike.staff,target_audience.ilike.faculty))'
       );
     } else if (audience === 'STUDENT') {
       filters.push(
-        'or=(target_audience.is.null,target_audience.ilike.all,target_audience.ilike.students,target_audience.ilike.student)'
+        'and=(or(target_audience.is.null,target_audience.ilike.all,target_audience.ilike.both,target_audience.ilike.students,target_audience.ilike.student))'
       );
     }
     return await supabaseFetch<NoticeRecord[]>(

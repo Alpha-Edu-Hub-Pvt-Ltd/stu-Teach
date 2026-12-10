@@ -309,6 +309,13 @@ export interface NoticeItem {
   date: string;
   createdAt?: string;
   content: string;
+  targetAudience?: string;
+  isBanner?: boolean;
+  bannerTitle?: string | null;
+  bannerSubtitle?: string | null;
+  bannerTag1?: string | null;
+  bannerTag2?: string | null;
+  bannerTag3?: string | null;
 }
 
 export interface TeacherClassSummary {
