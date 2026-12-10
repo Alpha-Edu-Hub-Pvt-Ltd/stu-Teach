@@ -48,10 +48,7 @@ export default function AttendanceScreen() {
 
   const studentCode =
     profileQuery.data?.student_code ||
-    (user?.userId && user.userId.startsWith('STU-') ? user.userId : null) ||
-    (user?.email?.split('@')[0]?.toUpperCase().startsWith('STU-')
-      ? user.email.split('@')[0].toUpperCase()
-      : null) ||
+    (user?.userId && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId) ? user.userId : null) ||
     '';
 
   // Selected date for viewing remarks modal/bottom sheet

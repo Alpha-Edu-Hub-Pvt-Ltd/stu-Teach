@@ -38,7 +38,9 @@ import {
   supabaseDataService,
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
+import { normalizeExternalUrl } from '@/utils/url';
 
 export default function TeacherMaterialsScreen() {
   const router = useRouter();
@@ -347,7 +349,9 @@ export default function TeacherMaterialsScreen() {
       section: resolvedSection,
       staff_id: user?.userId || '',
       file: pickedFile,
-      externalUrl: materialExternalUrl.trim(),
+      externalUrl: materialExternalUrl.trim()
+        ? normalizeExternalUrl(materialExternalUrl)
+        : '',
     });
   };
 
@@ -356,7 +360,8 @@ export default function TeacherMaterialsScreen() {
       showAppAlert('Unavailable', 'No file URL is attached to this document.');
       return;
     }
-    void Linking.openURL(mat.fileUrl).catch(() =>
+    const targetUrl = normalizeExternalUrl(mat.fileUrl);
+    void Linking.openURL(targetUrl).catch(() =>
       showAppAlert('Cannot Open File', 'Please check your internet connection or file link.')
     );
   };
@@ -567,7 +572,7 @@ export default function TeacherMaterialsScreen() {
                 <Text style={styles.inputLabel}>Document Title *</Text>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. Thermodynamics Chapter 3 Notes"
+                  placeholder="Title"
                   value={materialTitle}
                   onChangeText={setMaterialTitle}
                 />
@@ -627,7 +632,7 @@ export default function TeacherMaterialsScreen() {
                 ) : null}
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. Physics"
+                  placeholder="Subject"
                   value={materialSubject}
                   onChangeText={(txt) => {
                     setMaterialSubject(txt);
@@ -726,7 +731,7 @@ export default function TeacherMaterialsScreen() {
                     <Text style={styles.inputLabel}>Class / Grade</Text>
                     <TextInput
                       style={styles.textInput}
-                      placeholder="e.g. 10"
+                      placeholder="Class"
                       value={materialClass}
                       onChangeText={setMaterialClass}
                     />
@@ -735,7 +740,7 @@ export default function TeacherMaterialsScreen() {
                     <Text style={styles.inputLabel}>Section</Text>
                     <TextInput
                       style={styles.textInput}
-                      placeholder="e.g. A"
+                      placeholder="Section"
                       value={materialSection}
                       onChangeText={setMaterialSection}
                     />
@@ -773,6 +778,7 @@ export default function TeacherMaterialsScreen() {
             )}
           </View>
         </KeyboardAvoidingView>
+        <AppDialogPortalHost />
       </Modal>
       )}
 
@@ -887,6 +893,7 @@ export default function TeacherMaterialsScreen() {
             </View>
           </View>
         </View>
+        <AppDialogPortalHost />
       </Modal>
       )}
     </SafeAreaView>

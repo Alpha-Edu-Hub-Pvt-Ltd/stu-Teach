@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ArrowRight, Clock, Sparkles, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
 import { haptics } from '@/utils/haptics';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
 interface OnlineTestModalProps {
@@ -303,6 +304,7 @@ export function OnlineTestModal({
           </View>
         </View>
       </SafeAreaView>
+      <AppDialogPortalHost />
     </Modal>
   );
 }

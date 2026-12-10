@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react-native';
 import { HomeroomMarksEntry } from '@/components/teacher/HomeroomMarksEntry';
 import { teacherService } from '@/services/auth';
+import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showAppAlert } from '@/store/dialogStore';
 
@@ -53,17 +54,28 @@ export default function EnterMarksScreen() {
     return () => sub.remove();
   }, [handleAttemptExit, hasUnsavedMarks]);
 
+  const facultyBundleQuery = useQuery({
+    queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+  });
+
   const dashboardQuery = useQuery({
     queryKey: ['teacher-dashboard', user?.userId],
     queryFn: () => teacherService.getDashboard(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const dashboard = dashboardQuery.data;
 
   const handleRefresh = async () => {
     await Promise.all([
-      dashboardQuery.refetch(),
+      facultyBundleQuery.refetch(),
+      ...(facultyBundleQuery.data?.teacher ? [] : [dashboardQuery.refetch()]),
       queryClient.invalidateQueries({ queryKey: ['institutional-examinations'] }),
       queryClient.invalidateQueries({ queryKey: ['homeroom-subjects'] }),
       queryClient.invalidateQueries({ queryKey: ['homeroom-students'] }),

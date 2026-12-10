@@ -807,7 +807,7 @@ export default function TeacherProfileScreen() {
                 <Text style={styles.inputLabel}>Academic Qualifications</Text>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. M.Sc. Mathematics, B.Ed."
+                  placeholder="M.Sc. Mathematics, B.Ed."
                   value={editQualifications}
                   onChangeText={setEditQualifications}
                 />
@@ -815,7 +815,7 @@ export default function TeacherProfileScreen() {
                 <Text style={styles.inputLabel}>Residential Address</Text>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. Faculty Quarters, Block B"
+                  placeholder="Residential address"
                   value={editAddress}
                   onChangeText={setEditAddress}
                 />

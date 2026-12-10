@@ -598,7 +598,7 @@ export default function TeacherTimetableScreen() {
                 <TextInput
                   value={chapterTitle}
                   onChangeText={setChapterTitle}
-                  placeholder="Chapter / Topic covered (e.g. Ch 4: Quadratic Equations)"
+                  placeholder="Chapter or topic covered"
                   placeholderTextColor="#94A3B8"
                   style={styles.lessonInput}
                 />

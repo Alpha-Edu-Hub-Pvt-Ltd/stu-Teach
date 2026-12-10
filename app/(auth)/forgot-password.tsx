@@ -223,7 +223,7 @@ export default function ForgotPasswordScreen() {
                       <TextInput
                         value={email}
                         onChangeText={setEmail}
-                        placeholder="e.g. stu-2026-001@alphaeduhub.in"
+                        placeholder="Registered Email"
                         placeholderTextColor="#94A3B8"
                         keyboardType="email-address"
                         autoCapitalize="none"

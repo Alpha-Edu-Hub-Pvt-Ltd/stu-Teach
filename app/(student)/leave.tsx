@@ -56,10 +56,7 @@ export default function StudentLeaveScreen() {
   const studentProfile = profileQuery.data;
   const studentCode =
     studentProfile?.student_code ||
-    (user?.userId && user.userId.startsWith('STU-') ? user.userId : null) ||
-    (user?.email?.split('@')[0]?.toUpperCase().startsWith('STU-')
-      ? user.email.split('@')[0].toUpperCase()
-      : null) ||
+    (user?.userId && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId) ? user.userId : null) ||
     '';
   const studentName =
     studentProfile?.full_name ||

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import { StudentSubmission, TestQuestion } from '@/features/assignments';
 import { haptics } from '@/utils/haptics';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
 interface GradingSheetModalProps {
@@ -240,6 +241,7 @@ export function GradingSheetModal({
           </View>
         </View>
       </KeyboardAvoidingView>
+      <AppDialogPortalHost />
     </Modal>
   );
 }

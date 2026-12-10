@@ -54,6 +54,7 @@ import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
+import { normalizeExternalUrl } from '@/utils/url';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
 
@@ -1316,7 +1317,9 @@ export default function StudentAcademicScreen() {
                                       );
                                       return;
                                     }
-                                    void Linking.openURL(String(item.file_url)).catch(() =>
+                                    void Linking.openURL(
+                                      normalizeExternalUrl(String(item.file_url))
+                                    ).catch(() =>
                                       showAppAlert(
                                         "Cannot Open File",
                                         "Please check your internet connection or URL."

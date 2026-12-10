@@ -28,6 +28,7 @@ import { HomeroomMarksEntry } from '@/components/teacher/HomeroomMarksEntry';
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { formatRosterFeeStatus } from '@/utils/feeStatus';
 
 type EvalOperation = 'marks' | 'exams' | 'pending' | 'directory';
 
@@ -530,7 +531,14 @@ export default function TeacherEvaluationScreen() {
                               {student.attendance_percentage !== undefined ? `${student.attendance_percentage}%` : '—'}
                             </Text>
                           </View>
-                          <Text style={styles.feeStatusText}>{student.fee_status || '—'}</Text>
+                          <Text style={styles.feeStatusText}>
+                            {
+                              formatRosterFeeStatus(
+                                (student as { fee_status?: string | null }).fee_status,
+                                (student as { fee_amount_paid?: number | null }).fee_amount_paid
+                              ).label
+                            }
+                          </Text>
                         </View>
                       </View>
                     ))}

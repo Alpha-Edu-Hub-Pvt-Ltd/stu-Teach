@@ -14,6 +14,8 @@ interface DialogState {
   message: string;
   buttons: AppDialogButton[];
   variant: AppDialogVariant;
+  modalHostCount: number;
+  registerModalHost: () => () => void;
   show: (
     title: string,
     message?: string,
@@ -55,6 +57,13 @@ export const useDialogStore = create<DialogState>((set) => ({
   message: '',
   buttons: [],
   variant: 'info',
+  modalHostCount: 0,
+  registerModalHost: () => {
+    set((s) => ({ modalHostCount: s.modalHostCount + 1 }));
+    return () => {
+      set((s) => ({ modalHostCount: Math.max(0, s.modalHostCount - 1) }));
+    };
+  },
   show: (title, message = '', buttons, variant) => {
     const normalizedButtons: AppDialogButton[] =
       buttons && buttons.length > 0 ? buttons : [{ text: 'OK', style: 'default' }];

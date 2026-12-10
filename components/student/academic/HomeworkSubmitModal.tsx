@@ -16,6 +16,7 @@ import { FileCheck2, FileText, Send, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
 import { supabaseDataService } from '@/services/supabase';
 import { haptics } from '@/utils/haptics';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
 interface HomeworkSubmitModalProps {
@@ -227,6 +228,7 @@ export function HomeworkSubmitModal({
           </View>
         </View>
       </KeyboardAvoidingView>
+      <AppDialogPortalHost />
     </Modal>
   );
 }

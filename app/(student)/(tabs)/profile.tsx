@@ -359,11 +359,7 @@ export default function StudentProfileScreen() {
                     <InfoRow
                       icon={<FileText size={15} color="#64748B" />}
                       label="Admission Number"
-                      value={
-                        student?.student_code
-                          ? `ADM-${student.student_code}`
-                          : 'Not assigned yet'
-                      }
+                      value={student?.student_code || 'Not assigned yet'}
                     />
                     <InfoRow
                       icon={<CheckCircle2 size={15} color="#16A34A" />}

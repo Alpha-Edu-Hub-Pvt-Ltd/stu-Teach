@@ -30,6 +30,7 @@ import {
 import { getApiErrorMessage } from '@/services/api';
 import { supabaseDataService } from '@/services/supabase';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { showAppAlert } from '@/store/dialogStore';
 
@@ -508,6 +509,7 @@ export function FeePaymentModal({
           )}
         </View>
       </KeyboardAvoidingView>
+      <AppDialogPortalHost />
     </Modal>
   );
 }

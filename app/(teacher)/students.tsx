@@ -37,6 +37,7 @@ import {
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { formatRosterFeeStatus } from '@/utils/feeStatus';
 
 export default function TeacherStudentsScreen() {
   const router = useRouter();
@@ -346,14 +347,23 @@ export default function TeacherStudentsScreen() {
 
                 <View style={styles.dossierMetricItem}>
                   <Text style={styles.dossierMetricLabel}>FEES</Text>
-                  <Text
-                    style={[
-                      styles.dossierMetricVal,
-                      { color: selectedStudent?.fee_status === 'Paid' ? '#059669' : '#D97706' },
-                    ]}
-                  >
-                    {selectedStudent?.fee_status || '—'}
-                  </Text>
+                  {(() => {
+                    const feeDisplay = formatRosterFeeStatus(
+                      selectedStudent?.fee_status,
+                      (selectedStudent as { fee_amount_paid?: number | null } | null)
+                        ?.fee_amount_paid
+                    );
+                    return (
+                      <Text
+                        style={[
+                          styles.dossierMetricVal,
+                          { color: feeDisplay.isPaid ? '#059669' : '#D97706' },
+                        ]}
+                      >
+                        {feeDisplay.label}
+                      </Text>
+                    );
+                  })()}
                 </View>
               </View>
 

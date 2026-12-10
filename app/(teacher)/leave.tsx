@@ -46,6 +46,7 @@ import {
   isLikelyNetworkError,
 } from '@/utils/offlineQueue';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherLeaveScreen() {
@@ -967,7 +968,7 @@ export default function TeacherLeaveScreen() {
                 <Text style={styles.inputLabel}>Duty Handover / Coverage Notes</Text>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. Lectures covered by Prof. Sharma"
+                  placeholder="Handover notes for substitute faculty"
                   value={dutyHandover}
                   onChangeText={setDutyHandover}
                 />
@@ -1011,6 +1012,7 @@ export default function TeacherLeaveScreen() {
             )}
           </View>
         </KeyboardAvoidingView>
+        <AppDialogPortalHost />
       </Modal>
       )}
 
@@ -1154,6 +1156,7 @@ export default function TeacherLeaveScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        <AppDialogPortalHost />
       </Modal>
       )}
     </SafeAreaView>

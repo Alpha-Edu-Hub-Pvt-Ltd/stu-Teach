@@ -60,6 +60,7 @@ import {
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
+import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherAssignmentsScreen() {
@@ -400,7 +401,7 @@ export default function TeacherAssignmentsScreen() {
   // =========================================================================
   const handleGenerateAiMcqs = async () => {
     if (!aiTopic.trim()) {
-      showAppAlert('Topic Required', 'Please enter a curriculum topic (e.g. Quadratic Equations, Projectile Motion).');
+      showAppAlert('Topic Required', 'Please enter a curriculum topic.');
       return;
     }
 
@@ -779,7 +780,7 @@ export default function TeacherAssignmentsScreen() {
                     <Text style={styles.inputLabel}>Curriculum Topic *</Text>
                     <TextInput
                       style={styles.aiTextInput}
-                      placeholder="e.g. Quadratic Roots & Discriminants, Optics, Kinematics..."
+                      placeholder="Curriculum topic"
                       value={aiTopic}
                       onChangeText={setAiTopic}
                     />
@@ -1029,6 +1030,7 @@ export default function TeacherAssignmentsScreen() {
             )}
           </View>
         </KeyboardAvoidingView>
+        <AppDialogPortalHost />
       </Modal>
       )}
 
@@ -1116,7 +1118,7 @@ export default function TeacherAssignmentsScreen() {
                   <Text style={styles.inputLabel}>Title *</Text>
                   <TextInput
                     style={styles.textInput}
-                    placeholder="e.g. Chapter 5 Calculus Diagnostic"
+                    placeholder="Assignment title"
                     value={taskTitle}
                     onChangeText={setTaskTitle}
                   />
@@ -1176,7 +1178,7 @@ export default function TeacherAssignmentsScreen() {
                   ) : null}
                   <TextInput
                     style={styles.textInput}
-                    placeholder="e.g. Mathematics"
+                    placeholder="Subject"
                     value={taskSubject}
                     onChangeText={(txt) => {
                       setTaskSubject(txt);
@@ -1507,6 +1509,7 @@ export default function TeacherAssignmentsScreen() {
             )}
           </View>
         </KeyboardAvoidingView>
+        <AppDialogPortalHost />
       </Modal>
       )}
     </SafeAreaView>
