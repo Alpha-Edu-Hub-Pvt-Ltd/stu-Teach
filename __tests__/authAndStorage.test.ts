@@ -8,6 +8,7 @@ import {
 } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 import { secureStorage } from '@/utils/storage';
+import { normalizeExternalUrl } from '@/utils/url';
 
 const mockStore = new Map<string, string>();
 
@@ -182,5 +183,16 @@ describe('apiClient security & error helpers', () => {
   it('extracts friendly error strings cleanly', () => {
     expect(getApiErrorMessage(new Error('Custom failure'))).toBe('Custom failure');
     expect(getApiErrorMessage(null, 'Fallback msg')).toBe('Fallback msg');
+  });
+
+  it('normalizes http/https URLs and rejects unsafe URI schemes', () => {
+    expect(normalizeExternalUrl('https://example.com/file.pdf')).toBe('https://example.com/file.pdf');
+    expect(normalizeExternalUrl('http://example.com/file.pdf')).toBe('http://example.com/file.pdf');
+    expect(normalizeExternalUrl('drive.google.com/file/d/123')).toBe('https://drive.google.com/file/d/123');
+    expect(normalizeExternalUrl('   ')).toBe('');
+    expect(normalizeExternalUrl('javascript:alert(1)')).toBe('');
+    expect(normalizeExternalUrl('intent://scan/#Intent;end')).toBe('');
+    expect(normalizeExternalUrl('file:///etc/passwd')).toBe('');
+    expect(normalizeExternalUrl('tel:+911234567890')).toBe('');
   });
 });

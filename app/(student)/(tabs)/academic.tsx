@@ -1317,9 +1317,17 @@ export default function StudentAcademicScreen() {
                                       );
                                       return;
                                     }
-                                    void Linking.openURL(
-                                      normalizeExternalUrl(String(item.file_url))
-                                    ).catch(() =>
+                                    const targetUrl = normalizeExternalUrl(
+                                      String(item.file_url)
+                                    );
+                                    if (!targetUrl) {
+                                      showAppAlert(
+                                        "Unsafe or Invalid Link",
+                                        "Only valid http:// or https:// links can be opened."
+                                      );
+                                      return;
+                                    }
+                                    void Linking.openURL(targetUrl).catch(() =>
                                       showAppAlert(
                                         "Cannot Open File",
                                         "Please check your internet connection or URL."

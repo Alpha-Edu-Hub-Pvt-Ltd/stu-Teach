@@ -361,6 +361,10 @@ export default function TeacherMaterialsScreen() {
       return;
     }
     const targetUrl = normalizeExternalUrl(mat.fileUrl);
+    if (!targetUrl) {
+      showAppAlert('Unsafe or Invalid Link', 'Only valid http:// or https:// links can be opened.');
+      return;
+    }
     void Linking.openURL(targetUrl).catch(() =>
       showAppAlert('Cannot Open File', 'Please check your internet connection or file link.')
     );

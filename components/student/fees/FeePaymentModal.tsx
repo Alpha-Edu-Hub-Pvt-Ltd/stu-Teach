@@ -28,7 +28,7 @@ import {
   verifyRazorpayPaymentSession,
 } from '@/services/razorpay';
 import { getApiErrorMessage } from '@/services/api';
-import { supabaseDataService } from '@/services/supabase';
+import { normalizeExternalUrl } from '@/utils/url';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
@@ -123,9 +123,18 @@ export function FeePaymentModal({
         phone: studentPhone === '—' ? '' : studentPhone,
       });
 
+      const checkoutUrl = normalizeExternalUrl(session.shortUrl);
+      if (!checkoutUrl) {
+        showAppAlert(
+          'Invalid Checkout Link',
+          'The payment gateway returned an invalid checkout URL. Please try again.'
+        );
+        return;
+      }
+
       setActivePaymentSession(session);
       setPayStage('CHECKOUT_OPEN');
-      await Linking.openURL(session.shortUrl);
+      await Linking.openURL(checkoutUrl);
     } catch (err: unknown) {
       if (isRazorpayDisabledError(err)) {
         setDisabledMessage(
@@ -175,23 +184,17 @@ export function FeePaymentModal({
 
         const paidAmount =
           verification.amountPaidInRupees ?? activePaymentSession.amountInRupees;
-        let receiptNumber = verification.receipt?.receipt_number;
-        let updatedStatus = verification.fee_status;
+        const receiptNumber = verification.receipt?.receipt_number;
+        const updatedStatus = verification.fee_status;
 
         if (!receiptNumber) {
-          const result = await supabaseDataService.recordStudentFeePayment({
-            student_code: studentCode,
-            student_id: studentId,
-            institution_id: institutionId,
-            amount_paid: paidAmount,
-            payment_mode: 'Razorpay Gateway',
-            transaction_id:
-              verification.paymentId || activePaymentSession.paymentLinkId,
-            title: `Academic Fee Payment (${studentClassLabel})`,
-            breakdown: { 'Institutional Fee Payment': paidAmount },
-          });
-          receiptNumber = result.receipt.receipt_number;
-          updatedStatus = result.fee_status;
+          if (!options?.silentPending) {
+            showAppAlert(
+              'Verification Incomplete',
+              'Payment was detected, but the server receipt could not be confirmed yet. Please tap Verify Payment again or contact your school accounts desk.'
+            );
+          }
+          return;
         }
 
         onClose();
@@ -199,7 +202,7 @@ export function FeePaymentModal({
 
         showAppAlert(
           'Payment Recorded',
-          `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber || 'Recorded'}\nStatus: ${(updatedStatus || 'paid').toUpperCase()}`
+          `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber}\nStatus: ${(updatedStatus || 'paid').toUpperCase()}`
         );
       } catch (err: unknown) {
         if (!options?.silentPending) {
@@ -488,9 +491,19 @@ export function FeePaymentModal({
               <View style={styles.secondaryActionsRow}>
                 {Boolean(activePaymentSession?.shortUrl) && (
                   <Pressable
-                    onPress={() =>
-                      void Linking.openURL(activePaymentSession!.shortUrl)
-                    }
+                    onPress={() => {
+                      const checkoutUrl = normalizeExternalUrl(
+                        activePaymentSession!.shortUrl
+                      );
+                      if (!checkoutUrl) {
+                        showAppAlert(
+                          'Invalid Checkout Link',
+                          'The checkout link is invalid or unsafe.'
+                        );
+                        return;
+                      }
+                      void Linking.openURL(checkoutUrl);
+                    }}
                     style={styles.secondaryLinkBtn}
                   >
                     <ExternalLink size={14} color="#0F172A" />

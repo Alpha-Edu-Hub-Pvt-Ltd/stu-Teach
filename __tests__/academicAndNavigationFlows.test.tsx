@@ -1,4 +1,5 @@
 import React from 'react';
+import { Linking } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { OnlineTestModal } from '@/components/student/academic/OnlineTestModal';
 import { HomeworkSubmitModal } from '@/components/student/academic/HomeworkSubmitModal';
@@ -432,6 +433,58 @@ describe('Academic & Navigation UI Flows', () => {
       getByText('Online fee payments are currently disabled for this campus.')
     ).toBeTruthy();
 
+    await unmount();
+  });
+
+  it('requires a server-confirmed receipt and blocks client-side fee receipt fallback', async () => {
+    const onClose = jest.fn();
+    const onPaymentSuccess = jest.fn();
+    jest.spyOn(Linking, 'openURL').mockResolvedValueOnce(undefined);
+    jest
+      .spyOn(razorpayService, 'createRazorpayPaymentSession')
+      .mockResolvedValueOnce({
+        paymentLinkId: 'plink_123',
+        shortUrl: 'https://rzp.io/i/test123',
+        amountInRupees: 12000,
+      });
+    jest
+      .spyOn(razorpayService, 'verifyRazorpayPaymentSession')
+      .mockResolvedValueOnce({
+        paymentId: 'pay_123',
+        status: 'paid',
+        isPaid: true,
+        amountPaidInRupees: 12000,
+        receipt: null,
+        fee_status: 'paid',
+      });
+
+    const { getByText, unmount } = await render(
+      <FeePaymentModal
+        amountDue={12000}
+        studentName="Ansh Verma"
+        studentCode="26101"
+        institutionId="inst-1"
+        institutionName="Delhi Public Academy"
+        studentClassLabel="Class 10 - Section A"
+        studentEmail="ansh@school.edu"
+        studentPhone="+919876543210"
+        onClose={onClose}
+        onPaymentSuccess={onPaymentSuccess}
+      />
+    );
+
+    await fireEvent.press(getByText('Pay ₹12,000'));
+    await waitFor(() => {
+      expect(getByText('Verify Payment Status')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByText('Verify Payment Status'));
+    await waitFor(() => {
+      expect(getByText('Verification Incomplete')).toBeTruthy();
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onPaymentSuccess).not.toHaveBeenCalled();
     await unmount();
   });
 });

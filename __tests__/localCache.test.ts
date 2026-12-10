@@ -7,6 +7,19 @@ import {
   writeLocalCache,
 } from '@/utils/localCache';
 
+jest.mock('expo-secure-store', () => {
+  const secureMap = new Map<string, string>();
+  return {
+    getItemAsync: jest.fn(async (key: string) => secureMap.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, val: string) => {
+      secureMap.set(key, val);
+    }),
+    deleteItemAsync: jest.fn(async (key: string) => {
+      secureMap.delete(key);
+    }),
+  };
+});
+
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
   return {
@@ -35,6 +48,10 @@ describe('localCache utility', () => {
 
     const cached = await readLocalCache<typeof freshTimetable>('timetable:u1');
     expect(cached?.data).toEqual(freshTimetable);
+
+    const rawStored = await AsyncStorage.getItem('alpha_eduhub_cache_v2:timetable:u1');
+    expect(rawStored).toMatch(/^v2:[0-9a-f]{24}:[0-9a-f]+$/);
+    expect(rawStored).not.toContain('Physics');
 
     const offlineResult = await fetchWithLocalFallback('timetable:u1', async () => {
       throw new Error('Network unreachable');

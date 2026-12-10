@@ -5,11 +5,8 @@
 
 import { formatLocalDateYmd } from '@/utils/date';
 
-const SUPABASE_URL =
-  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://yfqklviecoirahttyhul.supabase.co';
-const SUPABASE_ANON_KEY =
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
-  'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
+const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
+const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
 
 let supabaseClaimToken: string | null = null;
 
@@ -1462,49 +1459,6 @@ export const supabaseDataService = {
       console.warn('Error grading submission in Supabase:', err);
       return null;
     }
-  },
-
-  /**
-   * Record a completed Razorpay fee payment atomically via PostgreSQL RPC:
-   * - Locks institutional_students row, inserts receipt, and updates paid/due/status in 1 transaction.
-   */
-  async recordStudentFeePayment(payload: {
-    student_code: string;
-    student_id?: string;
-    institution_id?: string;
-    amount_paid: number;
-    payment_mode?: string;
-    transaction_id: string;
-    title?: string;
-    term?: string;
-    breakdown?: Record<string, number>;
-  }): Promise<{
-    receipt: FeeReceiptRecord;
-    fee_amount_paid: number;
-    fee_amount_due: number;
-    fee_status: 'paid' | 'partial' | 'due';
-  }> {
-    return supabaseFetch<{
-      receipt: FeeReceiptRecord;
-      fee_amount_paid: number;
-      fee_amount_due: number;
-      fee_status: 'paid' | 'partial' | 'due';
-    }>('rpc/record_fee_payment_atomic', {
-      method: 'POST',
-      body: {
-        p_institution_id: payload.institution_id ?? null,
-        p_student_id: payload.student_id ?? null,
-        p_student_code: payload.student_code,
-        p_amount_paid: Number(payload.amount_paid),
-        p_payment_mode: payload.payment_mode || 'Razorpay Gateway',
-        p_transaction_id: payload.transaction_id,
-        p_title: payload.title || 'Academic Fee Payment (Razorpay)',
-        p_term: payload.term ?? null,
-        p_breakdown: payload.breakdown || {
-          'Institutional Fee Payment': Number(payload.amount_paid),
-        },
-      },
-    });
   },
 
   /**

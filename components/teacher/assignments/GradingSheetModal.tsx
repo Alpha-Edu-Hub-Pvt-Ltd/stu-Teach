@@ -21,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import { StudentSubmission, TestQuestion } from '@/features/assignments';
 import { haptics } from '@/utils/haptics';
+import { normalizeExternalUrl } from '@/utils/url';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
@@ -121,7 +122,15 @@ export function GradingSheetModal({
                       );
                       return;
                     }
-                    void Linking.openURL(submission.attachedFileUrl).catch(() =>
+                    const safeUrl = normalizeExternalUrl(submission.attachedFileUrl);
+                    if (!safeUrl) {
+                      showAppAlert(
+                        'Unsafe or Invalid Link',
+                        'Only valid http:// or https:// links can be opened.'
+                      );
+                      return;
+                    }
+                    void Linking.openURL(safeUrl).catch(() =>
                       showAppAlert('Cannot Open Attachment', 'Unable to open the submitted file.')
                     );
                   }}
