@@ -68,7 +68,7 @@ interface AuthState {
   setSupabaseClaimToken: (claimToken: string | null) => Promise<void>;
   hydrateSession: () => Promise<void>;
   clearSession: () => Promise<void>;
-  markPasswordChanged: () => Promise<void>;
+  markPasswordChanged: (newToken?: string) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -169,14 +169,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     ]);
   },
 
-  markPasswordChanged: async () => {
+  markPasswordChanged: async (newToken?: string) => {
     const currentUser = get().user;
     if (!currentUser) return;
     const updatedUser: UserSession = {
       ...currentUser,
       mustChangePassword: false,
     };
-    set({ user: updatedUser });
-    await secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser));
+    const nextToken = newToken || get().token;
+    if (newToken) {
+      setApiCredentials(newToken, currentUser.tenantId);
+    }
+    set({
+      user: updatedUser,
+      ...(newToken ? { token: newToken } : {}),
+    });
+    await Promise.all([
+      secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser)),
+      ...(nextToken && newToken
+        ? [secureStorage.setItem(STORAGE_KEYS.TOKEN, nextToken)]
+        : []),
+    ]);
   },
 }));

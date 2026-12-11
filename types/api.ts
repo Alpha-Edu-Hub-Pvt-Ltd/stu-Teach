@@ -36,6 +36,7 @@ export interface ChangePasswordResponse {
   success: boolean;
   message?: string;
   error?: string;
+  token?: string;
 }
 
 export interface StudentFeeHistoryItem {

@@ -243,7 +243,7 @@ export async function fetchWithLocalFallback<T>(
 ): Promise<T> {
   try {
     const fresh = await fetcher();
-    void writeLocalCache(cacheKey, fresh);
+    await writeLocalCache(cacheKey, fresh);
     return fresh;
   } catch (error) {
     const cached = await readLocalCache<T>(cacheKey);

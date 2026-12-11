@@ -32,7 +32,9 @@ export function ChangePasswordModal({
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export function ChangePasswordModal({
 
       if (res.success) {
         void haptics.success();
-        await markPasswordChanged();
+        await markPasswordChanged(res.token);
         setPasswordSuccess('Password changed successfully!');
         setOldPassword('');
         setNewPassword('');
@@ -157,16 +159,18 @@ export function ChangePasswordModal({
                 style={styles.passwordInput}
                 placeholder="Enter current password"
                 placeholderTextColor="#94A3B8"
-                secureTextEntry={!showPassword}
+                secureTextEntry={!showOldPassword}
                 value={oldPassword}
                 onChangeText={setOldPassword}
                 autoCapitalize="none"
               />
               <Pressable
-                onPress={() => setShowPassword((p) => !p)}
+                onPress={() => setShowOldPassword((p) => !p)}
+                accessibilityRole="button"
+                accessibilityLabel={showOldPassword ? 'Hide current password' : 'Show current password'}
                 style={styles.eyeBtn}
               >
-                {showPassword ? (
+                {showOldPassword ? (
                   <Eye size={18} color="#64748B" />
                 ) : (
                   <EyeOff size={18} color="#64748B" />
@@ -180,11 +184,23 @@ export function ChangePasswordModal({
                 style={styles.passwordInput}
                 placeholder="Enter new password"
                 placeholderTextColor="#94A3B8"
-                secureTextEntry={!showPassword}
+                secureTextEntry={!showNewPassword}
                 value={newPassword}
                 onChangeText={setNewPassword}
                 autoCapitalize="none"
               />
+              <Pressable
+                onPress={() => setShowNewPassword((p) => !p)}
+                accessibilityRole="button"
+                accessibilityLabel={showNewPassword ? 'Hide new password' : 'Show new password'}
+                style={styles.eyeBtn}
+              >
+                {showNewPassword ? (
+                  <Eye size={18} color="#64748B" />
+                ) : (
+                  <EyeOff size={18} color="#64748B" />
+                )}
+              </Pressable>
             </View>
 
             <Text style={styles.inputLabel}>Confirm New Password</Text>
@@ -193,11 +209,23 @@ export function ChangePasswordModal({
                 style={styles.passwordInput}
                 placeholder="Re-type new password"
                 placeholderTextColor="#94A3B8"
-                secureTextEntry={!showPassword}
+                secureTextEntry={!showConfirmPassword}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 autoCapitalize="none"
               />
+              <Pressable
+                onPress={() => setShowConfirmPassword((p) => !p)}
+                accessibilityRole="button"
+                accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                style={styles.eyeBtn}
+              >
+                {showConfirmPassword ? (
+                  <Eye size={18} color="#64748B" />
+                ) : (
+                  <EyeOff size={18} color="#64748B" />
+                )}
+              </Pressable>
             </View>
           </View>
 

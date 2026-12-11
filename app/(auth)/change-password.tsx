@@ -78,7 +78,7 @@ export default function ChangePasswordScreen() {
         return;
       }
 
-      await markPasswordChanged();
+      await markPasswordChanged(res.token);
       if (router.canGoBack()) {
         router.back();
       } else if (user.role === 'TEACHER') {
