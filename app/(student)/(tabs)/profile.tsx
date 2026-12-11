@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
+import Constants from 'expo-constants';
 import {
   AlertCircle,
   Building2,
@@ -34,6 +35,7 @@ import {
   ShieldCheck,
   User,
   Users,
+  UserX,
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
 import { studentService } from '@/services/auth';
@@ -101,17 +103,6 @@ export default function StudentProfileScreen() {
   };
 
   const {
-    data: student,
-    isRefetching: isProfileRefetching,
-    refetch: refetchProfile,
-  } = useQuery({
-    queryKey: ['student-profile', user?.userId],
-    queryFn: () => studentService.getProfile(user!.userId),
-    enabled: Boolean(user?.userId),
-    staleTime: 1000 * 60 * 30,
-  });
-
-  const {
     data: studentBundle,
     isLoading: isBundleLoading,
     isRefetching: isBundleRefetching,
@@ -123,6 +114,19 @@ export default function StudentProfileScreen() {
     enabled: Boolean(user?.userId),
     staleTime: 1000 * 60 * 30,
   });
+
+  const {
+    data: studentProfile,
+    isRefetching: isProfileRefetching,
+    refetch: refetchProfile,
+  } = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
+    enabled: Boolean(user?.userId) && !isBundleLoading && !studentBundle?.student,
+    staleTime: 1000 * 60 * 30,
+  });
+
+  const student = studentBundle?.student ?? studentProfile;
 
   const { data: institutionAppDisplayName } = useQuery({
     queryKey: [
@@ -656,7 +660,12 @@ export default function StudentProfileScreen() {
                   <View style={{ gap: 8 }}>
                     <Pressable
                       onPress={() => {
-                        void Linking.openURL('https://alphaeduhub.in/privacy-policy');
+                        void Linking.openURL('https://alphaeduhub.in/privacy-policy').catch(() =>
+                          showAppAlert(
+                            'Unable to Open Link',
+                            'Please visit https://alphaeduhub.in/privacy-policy in your browser.'
+                          )
+                        );
                       }}
                       style={styles.changePasswordBtn}
                     >
@@ -671,7 +680,12 @@ export default function StudentProfileScreen() {
 
                     <Pressable
                       onPress={() => {
-                        void Linking.openURL('https://alphaeduhub.in/terms');
+                        void Linking.openURL('https://alphaeduhub.in/terms').catch(() =>
+                          showAppAlert(
+                            'Unable to Open Link',
+                            'Please visit https://alphaeduhub.in/terms in your browser.'
+                          )
+                        );
                       }}
                       style={styles.changePasswordBtn}
                     >
@@ -683,12 +697,34 @@ export default function StudentProfileScreen() {
                         style={{ marginLeft: 'auto' }}
                       />
                     </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        void Linking.openURL('https://alphaeduhub.in/delete-account').catch(() =>
+                          showAppAlert(
+                            'Unable to Open Link',
+                            'Please visit https://alphaeduhub.in/delete-account in your browser.'
+                          )
+                        );
+                      }}
+                      style={styles.changePasswordBtn}
+                    >
+                      <UserX size={17} color="#DC2626" />
+                      <Text style={[styles.changePasswordText, { color: '#DC2626' }]}>
+                        Request Account Deletion
+                      </Text>
+                      <ChevronRight
+                        size={16}
+                        color="#94A3B8"
+                        style={{ marginLeft: 'auto' }}
+                      />
+                    </Pressable>
                   </View>
 
                   {/* App Version Info */}
                   <View style={styles.versionContainer}>
                     <Text style={styles.versionText}>
-                      Alphyn Campus Mobile • v1.0.0
+                      Alphyn Campus Mobile • v{Constants.expoConfig?.version || '1.0.0'}
                     </Text>
                     <Text style={styles.versionSubtext}>
                       Active session encrypted via SecureStore

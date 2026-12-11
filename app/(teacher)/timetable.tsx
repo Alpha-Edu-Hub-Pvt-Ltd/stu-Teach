@@ -362,15 +362,33 @@ export default function TeacherTimetableScreen() {
         setTopicCovered('');
         return;
       }
-      void dispatchPushNotification({
-        institutionId:
-          facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
-        title: `Syllabus Updated: ${selectedSlot?.subject || 'Class'}`,
-        body: `${_data?.chapter_title || 'Daily lesson'} (${_data?.completion_pct ?? 0}% complete)`,
-        category: 'homework',
-        targetRoles: ['STUDENT'],
-        route: '/(student)/(tabs)/academic',
-      });
+      const matchedRosterIds = (facultyBundleQuery.data?.roster_students || [])
+        .filter((st) => {
+          const stClassId = (st as { class_id?: string | null }).class_id;
+          if (selectedSlot?.classId && stClassId) {
+            return stClassId === selectedSlot.classId;
+          }
+          const slotLabel = `${st.class_grade || ''}-${st.section || ''}`.toLowerCase();
+          return (
+            Boolean(selectedSlot?.classTitle) &&
+            slotLabel === selectedSlot?.classTitle?.toLowerCase()
+          );
+        })
+        .map((st) => st.id)
+        .filter((id): id is string => Boolean(id));
+
+      if (matchedRosterIds.length > 0) {
+        void dispatchPushNotification({
+          institutionId:
+            facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
+          title: `Syllabus Updated: ${selectedSlot?.subject || 'Class'}`,
+          body: `${_data?.chapter_title || 'Daily lesson'} (${_data?.completion_pct ?? 0}% complete)`,
+          category: 'homework',
+          targetRoles: ['STUDENT'],
+          targetUserIds: matchedRosterIds,
+          route: '/(student)/(tabs)/academic',
+        });
+      }
       showSuccessToast('Lesson log saved for students & admin');
       setChapterTitle('');
       setTopicCovered('');
@@ -575,21 +593,52 @@ export default function TeacherTimetableScreen() {
                 </View>
               </View>
 
-              {/* Lesson & Syllabus Checklist */}
+              {/* Recent Saved Lesson Logs for This Period */}
               <View style={styles.dossierSectionCard}>
-                <Text style={styles.dossierSectionTitle}>Session Agenda & Topic Tracker</Text>
-                <View style={styles.agendaItem}>
-                  <CheckCircle2 size={15} color="#059669" />
-                  <Text style={styles.agendaText}>Curriculum topic delivery & lecture notes</Text>
-                </View>
-                <View style={styles.agendaItem}>
-                  <CheckCircle2 size={15} color="#059669" />
-                  <Text style={styles.agendaText}>Student engagement & interactive Q&A</Text>
-                </View>
-                <View style={[styles.agendaItem, { borderBottomWidth: 0 }]}>
-                  <CheckCircle2 size={15} color="#059669" />
-                  <Text style={styles.agendaText}>Homework assignment / classroom assessment</Text>
-                </View>
+                <Text style={styles.dossierSectionTitle}>Recent Period Lesson Logs</Text>
+                {(() => {
+                  const slotSubject = (selectedSlot?.subject || '').toLowerCase();
+                  const periodLogs = (facultyBundleQuery.data?.lesson_logs || [])
+                    .filter((log) => {
+                      if (selectedSlot?.classId && log.class_id && log.class_id !== selectedSlot.classId) {
+                        return false;
+                      }
+                      if (selectedSlot?.subjectId && log.subject_id) {
+                        return log.subject_id === selectedSlot.subjectId;
+                      }
+                      return !slotSubject || (log.subject_name || '').toLowerCase() === slotSubject;
+                    })
+                    .slice(0, 4);
+
+                  if (periodLogs.length === 0) {
+                    return (
+                      <Text style={{ fontSize: 13, color: '#64748B', paddingVertical: 6 }}>
+                        No lesson logs recorded for this period yet.
+                      </Text>
+                    );
+                  }
+
+                  return periodLogs.map((log, idx) => (
+                    <View
+                      key={log.id || `${log.lesson_date}-${idx}`}
+                      style={[
+                        styles.agendaItem,
+                        idx === periodLogs.length - 1 && { borderBottomWidth: 0 },
+                      ]}
+                    >
+                      <CheckCircle2 size={15} color="#059669" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.agendaText} numberOfLines={1}>
+                          {log.chapter_title}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                          {log.lesson_date} • {log.completion_pct ?? 0}% complete
+                          {log.topic_covered ? ` • ${log.topic_covered}` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ));
+                })()}
               </View>
 
               {/* Lesson & Syllabus Log */}

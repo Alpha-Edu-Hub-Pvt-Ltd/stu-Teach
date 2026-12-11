@@ -1,6 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+function sanitizeSecureStoreKey(key: string): string {
+  const sanitized = key.replace(/[^a-zA-Z0-9._-]/g, '_');
+  return sanitized || 'default_key';
+}
+
 /**
  * Platform-safe secure key-value storage wrapper.
  * Uses Expo SecureStore on iOS/Android and sessionStorage (non-persistent across browser closes) on web.
@@ -14,7 +19,7 @@ export const secureStorage = {
         return null;
       }
     }
-    return SecureStore.getItemAsync(key);
+    return SecureStore.getItemAsync(sanitizeSecureStoreKey(key));
   },
 
   async setItem(key: string, value: string): Promise<void> {
@@ -28,7 +33,7 @@ export const secureStorage = {
       }
       return;
     }
-    await SecureStore.setItemAsync(key, value);
+    await SecureStore.setItemAsync(sanitizeSecureStoreKey(key), value);
   },
 
   async removeItem(key: string): Promise<void> {
@@ -42,6 +47,6 @@ export const secureStorage = {
       }
       return;
     }
-    await SecureStore.deleteItemAsync(key);
+    await SecureStore.deleteItemAsync(sanitizeSecureStoreKey(key));
   },
 };

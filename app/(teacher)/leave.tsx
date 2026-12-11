@@ -34,6 +34,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { DatePickerField } from '@/components/ui/DatePickerField';
@@ -275,18 +276,42 @@ export default function TeacherLeaveScreen() {
     },
   });
 
+  const [reviewRemarksMap, setReviewRemarksMap] = useState<Record<string, string>>({});
+
   const reviewStudentLeaveMutation = useMutation({
-    mutationFn: (params: { leaveId: string; status: 'APPROVED' | 'REJECTED' }) =>
+    mutationFn: (params: {
+      leaveId: string;
+      status: 'APPROVED' | 'REJECTED';
+      remarks?: string;
+    }) =>
       supabaseDataService.reviewLeaveApplication({
         leaveId: params.leaveId,
         institutionId: user?.tenantId,
         status: params.status,
         reviewedBy: teacherFullName,
+        remarks: params.remarks,
       }),
-    onSuccess: (_res, variables) => {
+    onSuccess: (updatedLeave, variables) => {
+      setReviewRemarksMap((prev) => {
+        const next = { ...prev };
+        delete next[variables.leaveId];
+        return next;
+      });
       showSuccessToast(
         `Student leave ${variables.status.toLowerCase()}`
       );
+      if (updatedLeave?.applicant_id) {
+        const isApproved = variables.status === 'APPROVED';
+        void dispatchPushNotification({
+          institutionId: user?.tenantId,
+          targetRoles: ['STUDENT'],
+          targetUserIds: [updatedLeave.applicant_id],
+          title: isApproved ? 'Leave Request Approved' : 'Leave Request Rejected',
+          body: `Your ${updatedLeave.leave_type || 'leave'} request (${updatedLeave.start_date} to ${updatedLeave.end_date}) has been ${variables.status.toLowerCase()} by ${teacherFullName}.`,
+          category: 'circular',
+          route: '/(student)/leave',
+        });
+      }
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-leaves'] });
@@ -801,33 +826,58 @@ export default function TeacherLeaveScreen() {
                           )}
 
                           {isPending && (
-                            <View style={styles.approvalActionsRow}>
-                              <Pressable
-                                disabled={reviewStudentLeaveMutation.isPending}
-                                onPress={() =>
-                                  reviewStudentLeaveMutation.mutate({
-                                    leaveId: sl.id,
-                                    status: 'REJECTED',
-                                  })
+                            <View style={{ gap: 8, marginTop: 6 }}>
+                              <TextInput
+                                value={reviewRemarksMap[sl.id] ?? ''}
+                                onChangeText={(val) =>
+                                  setReviewRemarksMap((prev) => ({
+                                    ...prev,
+                                    [sl.id]: val,
+                                  }))
                                 }
-                                style={styles.rejectBtn}
-                              >
-                                <XCircle size={14} color="#DC2626" />
-                                <Text style={styles.rejectBtnText}>Reject</Text>
-                              </Pressable>
-                              <Pressable
-                                disabled={reviewStudentLeaveMutation.isPending}
-                                onPress={() =>
-                                  reviewStudentLeaveMutation.mutate({
-                                    leaveId: sl.id,
-                                    status: 'APPROVED',
-                                  })
-                                }
-                                style={styles.approveBtn}
-                              >
-                                <CheckCircle2 size={14} color="#FFFFFF" />
-                                <Text style={styles.approveBtnText}>Approve</Text>
-                              </Pressable>
+                                placeholder="Optional review note for student..."
+                                placeholderTextColor="#94A3B8"
+                                style={{
+                                  borderWidth: 1,
+                                  borderColor: '#E2E8F0',
+                                  borderRadius: 10,
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 8,
+                                  fontSize: 13,
+                                  color: '#0F172A',
+                                  backgroundColor: '#F8FAFC',
+                                }}
+                              />
+                              <View style={styles.approvalActionsRow}>
+                                <Pressable
+                                  disabled={reviewStudentLeaveMutation.isPending}
+                                  onPress={() =>
+                                    reviewStudentLeaveMutation.mutate({
+                                      leaveId: sl.id,
+                                      status: 'REJECTED',
+                                      remarks: reviewRemarksMap[sl.id]?.trim() || undefined,
+                                    })
+                                  }
+                                  style={styles.rejectBtn}
+                                >
+                                  <XCircle size={14} color="#DC2626" />
+                                  <Text style={styles.rejectBtnText}>Reject</Text>
+                                </Pressable>
+                                <Pressable
+                                  disabled={reviewStudentLeaveMutation.isPending}
+                                  onPress={() =>
+                                    reviewStudentLeaveMutation.mutate({
+                                      leaveId: sl.id,
+                                      status: 'APPROVED',
+                                      remarks: reviewRemarksMap[sl.id]?.trim() || undefined,
+                                    })
+                                  }
+                                  style={styles.approveBtn}
+                                >
+                                  <CheckCircle2 size={14} color="#FFFFFF" />
+                                  <Text style={styles.approveBtnText}>Approve</Text>
+                                </Pressable>
+                              </View>
                             </View>
                           )}
                         </View>

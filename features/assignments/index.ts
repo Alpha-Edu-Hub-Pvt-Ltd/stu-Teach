@@ -73,15 +73,16 @@ class AssignmentRepository {
 
   private getScopeKey(institutionId?: string): string {
     const user = useAuthStore.getState().user;
-    const uid = user?.userId || 'anon';
-    const inst = institutionId || user?.tenantId || 'default';
-    return `${inst}:${uid}`;
+    const uid = (user?.userId || 'anon').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const inst = (institutionId || user?.tenantId || 'default').replace(/[^a-zA-Z0-9._-]/g, '_');
+    return `${inst}_${uid}`;
   }
 
   private getStorageKeys(scopeKey: string) {
+    const safeScope = scopeKey.replace(/[^a-zA-Z0-9._-]/g, '_');
     return {
-      assignmentsKey: `${STORAGE_ASSIGNMENTS_KEY}:${scopeKey}`,
-      submissionsKey: `${STORAGE_SUBMISSIONS_KEY}:${scopeKey}`,
+      assignmentsKey: `${STORAGE_ASSIGNMENTS_KEY}_${safeScope}`,
+      submissionsKey: `${STORAGE_SUBMISSIONS_KEY}_${safeScope}`,
     };
   }
 
@@ -101,7 +102,7 @@ class AssignmentRepository {
     this.assignmentsCache = null;
     this.submissionsCache = null;
     this.activeScopeKey = null;
-    await Promise.all([
+    await Promise.allSettled([
       secureStorage.removeItem(STORAGE_ASSIGNMENTS_KEY),
       secureStorage.removeItem(STORAGE_SUBMISSIONS_KEY),
       secureStorage.removeItem(assignmentsKey),
@@ -355,7 +356,7 @@ class AssignmentRepository {
       gradedAt: new Date().toISOString(),
     };
 
-    void supabaseDataService.gradeSubmissionInDb({
+    await supabaseDataService.gradeSubmissionInDb({
       submissionId,
       assignmentId: updated.assignmentId,
       institutionId,

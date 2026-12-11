@@ -125,13 +125,7 @@ export default function FeesScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
 
-  const normalizedFeeStatus = String(feeData?.fee_status || '').toLowerCase();
-  const hasRecordedPayment =
-    (feeData?.amount_paid ?? 0) > 0 || (feeData?.receipts?.length ?? 0) > 0;
-  const isPaid =
-    normalizedFeeStatus === 'paid' &&
-    (feeData?.amount_due ?? 0) <= 0 &&
-    hasRecordedPayment;
+  const isPaid = hasFeeData && (feeData?.amount_due ?? 0) <= 0;
   const totalAnnual = feeData?.total_annual_fee ?? 0;
   const amountPaid = feeData?.amount_paid ?? 0;
   const amountDue = feeData?.amount_due ?? 0;

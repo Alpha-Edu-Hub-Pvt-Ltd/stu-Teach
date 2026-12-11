@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Constants from 'expo-constants';
 import {
   Briefcase,
   Building2,
@@ -38,6 +39,7 @@ import {
   Phone,
   ShieldCheck,
   User,
+  UserX,
   X,
 } from 'lucide-react-native';
 import { useLogout } from '@/hooks/useLogout';
@@ -681,7 +683,12 @@ export default function TeacherProfileScreen() {
                   <View style={{ gap: 8 }}>
                     <Pressable
                       onPress={() => {
-                        void Linking.openURL('https://alphaeduhub.in/privacy-policy');
+                        void Linking.openURL('https://alphaeduhub.in/privacy-policy').catch(() =>
+                          showAppAlert(
+                            'Unable to Open Link',
+                            'Please visit https://alphaeduhub.in/privacy-policy in your browser.'
+                          )
+                        );
                       }}
                       style={styles.changePasswordBtn}
                     >
@@ -692,7 +699,12 @@ export default function TeacherProfileScreen() {
 
                     <Pressable
                       onPress={() => {
-                        void Linking.openURL('https://alphaeduhub.in/terms');
+                        void Linking.openURL('https://alphaeduhub.in/terms').catch(() =>
+                          showAppAlert(
+                            'Unable to Open Link',
+                            'Please visit https://alphaeduhub.in/terms in your browser.'
+                          )
+                        );
                       }}
                       style={styles.changePasswordBtn}
                     >
@@ -700,11 +712,31 @@ export default function TeacherProfileScreen() {
                       <Text style={styles.changePasswordText}>Terms of Service</Text>
                       <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
                     </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        void Linking.openURL('https://alphaeduhub.in/delete-account').catch(() =>
+                          showAppAlert(
+                            'Unable to Open Link',
+                            'Please visit https://alphaeduhub.in/delete-account in your browser.'
+                          )
+                        );
+                      }}
+                      style={styles.changePasswordBtn}
+                    >
+                      <UserX size={17} color="#DC2626" />
+                      <Text style={[styles.changePasswordText, { color: '#DC2626' }]}>
+                        Request Account Deletion
+                      </Text>
+                      <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
+                    </Pressable>
                   </View>
 
                   {/* App Version Info */}
                   <View style={styles.versionContainer}>
-                    <Text style={styles.versionText}>Alphyn Faculty Console • v1.0.0</Text>
+                    <Text style={styles.versionText}>
+                      Alphyn Faculty Console • v{Constants.expoConfig?.version || '1.0.0'}
+                    </Text>
                     <Text style={styles.versionSubtext}>Active session encrypted via SecureStore</Text>
                   </View>
 

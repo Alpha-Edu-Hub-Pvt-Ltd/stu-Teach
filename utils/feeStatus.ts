@@ -9,9 +9,17 @@ export interface RosterFeeDisplay {
  */
 export function formatRosterFeeStatus(
   feeStatus?: string | null,
-  amountPaid?: number | string | null
+  amountPaid?: number | string | null,
+  amountDue?: number | string | null
 ): RosterFeeDisplay {
   const normalized = String(feeStatus || '').trim().toLowerCase();
+  const hasExplicitDueAmount =
+    amountDue !== undefined && amountDue !== null && amountDue !== '';
+  const dueNum = hasExplicitDueAmount ? Number(amountDue) : NaN;
+  if (hasExplicitDueAmount && Number.isFinite(dueNum) && dueNum <= 0) {
+    return { label: 'Paid', isPaid: true };
+  }
+
   const hasExplicitPaidAmount =
     amountPaid !== undefined && amountPaid !== null && amountPaid !== '';
   const paidNum = hasExplicitPaidAmount ? Number(amountPaid) : NaN;

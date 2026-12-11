@@ -44,6 +44,9 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       await Notifications.setNotificationChannelAsync('default', {
         name: 'Alphyn',
         importance: Notifications.AndroidImportance.MAX,
+        showBadge: true,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#0066FF',
       });
     }
 
@@ -102,6 +105,17 @@ export async function syncPushTokenAndPreferences(params: {
   } catch (err) {
     console.warn('Unable to sync push notification token/preferences:', err);
     return null;
+  }
+}
+
+export async function clearAppNotificationBadge(): Promise<void> {
+  if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+    return;
+  }
+  try {
+    await Notifications.setBadgeCountAsync(0);
+  } catch {
+    // Ignore badge reset errors on unsupported launchers
   }
 }
 
