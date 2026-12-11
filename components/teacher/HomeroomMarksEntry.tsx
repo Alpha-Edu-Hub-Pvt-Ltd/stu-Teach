@@ -32,6 +32,7 @@ import {
   enqueueOfflineMutation,
   isLikelyNetworkError,
 } from '../../utils/offlineQueue';
+import { dispatchPushNotification } from '../../services/notifications';
 import { TeacherDashboardResponse } from '../../types/api';
 import { showAppAlert } from '@/store/dialogStore';
 
@@ -506,6 +507,24 @@ export function HomeroomMarksEntry({
       }
       queryClient.invalidateQueries({ queryKey: ['class-exam-marks'] });
       queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] });
+      if (variables.status === 'published') {
+        const targetIds = Array.from(
+          new Set(
+            variables.entries
+              .map((entry) => entry.student_id)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        void dispatchPushNotification({
+          institutionId: resolvedInstitutionId,
+          targetRoles: ['STUDENT'],
+          targetUserIds: targetIds.length > 0 ? targetIds : undefined,
+          title: 'Exam Results Published',
+          body: `${selectedSubject?.subject || 'Subject'} marks for ${parsedHomeroom.classGrade}-${parsedHomeroom.section} are now available.`,
+          category: 'exam',
+          route: '/(student)/(tabs)/examination',
+        });
+      }
       showAppAlert(
         variables.status === 'published' ? 'Marks Published' : 'Draft Saved',
         variables.status === 'published'

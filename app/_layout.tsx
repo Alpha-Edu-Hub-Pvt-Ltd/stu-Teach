@@ -13,7 +13,10 @@ import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { SuccessToast } from '@/components/ui/Toast';
 import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
-import { syncPushTokenAndPreferences } from '@/services/notifications';
+import {
+  clearAppNotificationBadge,
+  syncPushTokenAndPreferences,
+} from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast, useToastStore } from '@/store/toastStore';
 import {
@@ -230,13 +233,23 @@ function RootLayout() {
 
   useEffect(() => {
     if (!isHydrated || !token) return;
+    void clearAppNotificationBadge();
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       navigateFromNotificationResponse(response);
     });
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      void clearAppNotificationBadge();
       navigateFromNotificationResponse(response);
     });
-    return () => sub.remove();
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void clearAppNotificationBadge();
+      }
+    });
+    return () => {
+      sub.remove();
+      appStateSub.remove();
+    };
   }, [isHydrated, navigateFromNotificationResponse, token]);
 
   useEffect(() => {

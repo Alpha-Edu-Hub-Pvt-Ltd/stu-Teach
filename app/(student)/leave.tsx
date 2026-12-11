@@ -55,6 +55,11 @@ export default function StudentLeaveScreen() {
   });
 
   const studentProfile = profileQuery.data;
+  const resolvedStudentId =
+    studentProfile?.id ||
+    (user?.userId && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId)
+      ? user.userId
+      : undefined);
   const studentCode =
     studentProfile?.student_code ||
     (user?.userId && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId) ? user.userId : null) ||
@@ -74,14 +79,14 @@ export default function StudentLeaveScreen() {
     studentProfile?.institution_id || user?.tenantId || '';
 
   const leavesQuery = useQuery({
-    queryKey: ['student-leaves', studentCode, resolvedInstitutionId, studentProfile?.id],
+    queryKey: ['student-leaves', studentCode, resolvedInstitutionId, resolvedStudentId],
     queryFn: () =>
       supabaseDataService.getStudentLeaves(
         studentCode,
         resolvedInstitutionId,
-        studentProfile?.id
+        resolvedStudentId
       ),
-    enabled: Boolean(studentCode),
+    enabled: Boolean(studentCode || resolvedStudentId),
   });
 
   const { data: leaves = [], isLoading, isRefetching, refetch } = leavesQuery;
@@ -99,7 +104,7 @@ export default function StudentLeaveScreen() {
       const sbPayload = {
         ...payload,
         institution_id: resolvedInstitutionId || undefined,
-        applicant_id: studentProfile?.id || undefined,
+        applicant_id: resolvedStudentId,
       };
       try {
         await supabaseDataService.applyStudentLeave(sbPayload);

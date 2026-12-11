@@ -34,6 +34,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { DatePickerField } from '@/components/ui/DatePickerField';
@@ -283,10 +284,22 @@ export default function TeacherLeaveScreen() {
         status: params.status,
         reviewedBy: teacherFullName,
       }),
-    onSuccess: (_res, variables) => {
+    onSuccess: (updatedLeave, variables) => {
       showSuccessToast(
         `Student leave ${variables.status.toLowerCase()}`
       );
+      if (updatedLeave?.applicant_id) {
+        const isApproved = variables.status === 'APPROVED';
+        void dispatchPushNotification({
+          institutionId: user?.tenantId,
+          targetRoles: ['STUDENT'],
+          targetUserIds: [updatedLeave.applicant_id],
+          title: isApproved ? 'Leave Request Approved' : 'Leave Request Rejected',
+          body: `Your ${updatedLeave.leave_type || 'leave'} request (${updatedLeave.start_date} to ${updatedLeave.end_date}) has been ${variables.status.toLowerCase()} by ${teacherFullName}.`,
+          category: 'circular',
+          route: '/(student)/leave',
+        });
+      }
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-leaves'] });

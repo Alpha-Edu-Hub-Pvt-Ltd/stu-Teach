@@ -108,6 +108,7 @@ export interface StudentFeeOverview {
 export interface LeaveApplicationRecord {
   id: string;
   institution_id?: string;
+  applicant_id?: string | null;
   applicant_type: 'STUDENT' | 'TEACHER';
   applicant_code: string;
   applicant_name: string;
@@ -942,7 +943,7 @@ export const supabaseDataService = {
   ): Promise<LeaveApplicationRecord[]> {
     const filters: string[] = [
       'applicant_type=eq.STUDENT',
-      'select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,created_at',
+      'select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,applied_at',
       'order=start_date.desc',
       'limit=100',
     ];
@@ -1005,7 +1006,7 @@ export const supabaseDataService = {
   ): Promise<LeaveApplicationRecord[]> {
     const filters: string[] = [
       'applicant_type=eq.TEACHER',
-      'select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,created_at',
+      'select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,applied_at',
       'order=start_date.desc',
       'limit=100',
     ];
@@ -1069,7 +1070,7 @@ export const supabaseDataService = {
     if (!institutionId || studentIds.length === 0) return [];
     const idList = studentIds.map((id) => encodeURIComponent(id)).join(',');
     const rows = await supabaseFetch<LeaveApplicationRecord[]>(
-      `institutional_leave_applications?applicant_type=eq.STUDENT&institution_id=eq.${encodeURIComponent(institutionId)}&applicant_id=in.(${idList})&select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,created_at&order=start_date.desc&limit=200`
+      `institutional_leave_applications?applicant_type=eq.STUDENT&institution_id=eq.${encodeURIComponent(institutionId)}&applicant_id=in.(${idList})&select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,applied_at&order=start_date.desc&limit=200`
     );
     return rows ?? [];
   },
