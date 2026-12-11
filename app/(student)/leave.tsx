@@ -28,6 +28,7 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
@@ -48,13 +49,21 @@ export default function StudentLeaveScreen() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
 
+  const studentBundleQuery = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 30,
+  });
+
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
     queryFn: () => studentService.getProfile(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled: Boolean(user?.userId) && !studentBundleQuery.data?.student,
   });
 
-  const studentProfile = profileQuery.data;
+  const studentProfile = studentBundleQuery.data?.student ?? profileQuery.data;
   const resolvedStudentId =
     studentProfile?.id ||
     (user?.userId && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId)
@@ -127,6 +136,18 @@ export default function StudentLeaveScreen() {
       if (res?.queuedOffline) {
         showSuccessToast('Leave request saved offline — will sync when online');
         return;
+      }
+      const homeroomTeacherId = studentBundleQuery.data?.homeroom?.homeroom_teacher_id;
+      if (homeroomTeacherId) {
+        void dispatchPushNotification({
+          institutionId: resolvedInstitutionId,
+          targetRoles: ['TEACHER'],
+          targetUserIds: [homeroomTeacherId],
+          title: 'New Student Leave Request',
+          body: `${studentName} applied for ${selectedType} (${startDate} to ${endDate}).`,
+          category: 'circular',
+          route: '/(teacher)/leave',
+        });
       }
       void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });

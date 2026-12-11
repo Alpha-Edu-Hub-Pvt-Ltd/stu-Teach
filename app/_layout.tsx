@@ -80,17 +80,41 @@ function RootLayout() {
 
       const notifId = response.notification.request.identifier;
       if (notifId && handledNotificationIdRef.current === notifId) return;
-      const rawRoute = response.notification.request.content.data?.route;
-      if (typeof rawRoute !== 'string' || !rawRoute.startsWith('/')) return;
+      const payloadData = response.notification.request.content.data as
+        | { route?: unknown; category?: unknown }
+        | undefined;
+      const rawRoute = typeof payloadData?.route === 'string' ? payloadData.route.trim() : '';
+      const rawCategory =
+        typeof payloadData?.category === 'string' ? payloadData.category.trim().toLowerCase() : '';
 
-      const resolvedRoute =
-        rawRoute === '/notices'
-          ? activeUser.role === 'TEACHER'
-            ? '/(teacher)/notices'
-            : '/(student)/notices'
-          : rawRoute;
+      const isTeacher = activeUser.role === 'TEACHER';
+      const genericRouteMap: Record<string, string> = {
+        '/notices': isTeacher ? '/(teacher)/notices' : '/(student)/notices',
+        '/leave': isTeacher ? '/(teacher)/leave' : '/(student)/leave',
+        '/academic': isTeacher ? '/(teacher)/(tabs)/academic' : '/(student)/(tabs)/academic',
+        '/examination': isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination',
+        '/assignments': isTeacher ? '/(teacher)/assignments' : '/(student)/(tabs)/academic',
+        '/materials': isTeacher ? '/(teacher)/materials' : '/(student)/(tabs)/academic',
+        '/timetable': isTeacher ? '/(teacher)/timetable' : '/(student)/(tabs)/academic',
+        '/fees': isTeacher ? '/(teacher)/(tabs)/home' : '/(student)/fees',
+        '/attendance': isTeacher ? '/(teacher)/home-class' : '/(student)/attendance',
+        '/salary': isTeacher ? '/(teacher)/salary' : '/(student)/(tabs)/home',
+      };
 
-      if (!isRouteAllowedForRole(resolvedRoute, activeUser.role)) return;
+      let resolvedRoute = '';
+      if (rawRoute.startsWith('/(teacher)') || rawRoute.startsWith('/(student)')) {
+        resolvedRoute = rawRoute;
+      } else if (rawRoute && genericRouteMap[rawRoute]) {
+        resolvedRoute = genericRouteMap[rawRoute];
+      } else if (rawCategory === 'exam') {
+        resolvedRoute = isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination';
+      } else if (rawCategory === 'homework') {
+        resolvedRoute = isTeacher ? '/(teacher)/assignments' : '/(student)/(tabs)/academic';
+      } else if (rawCategory === 'circular') {
+        resolvedRoute = isTeacher ? '/(teacher)/notices' : '/(student)/notices';
+      }
+
+      if (!resolvedRoute || !isRouteAllowedForRole(resolvedRoute, activeUser.role)) return;
 
       if (notifId) handledNotificationIdRef.current = notifId;
       if (isBiometricLockedRef.current) {

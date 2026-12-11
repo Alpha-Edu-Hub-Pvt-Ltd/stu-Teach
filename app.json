@@ -10,7 +10,9 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.alphaeduhub.mobile",
+      "buildNumber": "1",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Alphyn uses Face ID to quickly unlock your active student or faculty session."
       }
     },
@@ -84,7 +86,13 @@
       ],
       "@react-native-community/datetimepicker",
       "expo-sharing",
-      "@sentry/react-native"
+      [
+        "@sentry/react-native",
+        {
+          "organization": "alpha-edu-hub",
+          "project": "alphyn-mobile"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
