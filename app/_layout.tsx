@@ -191,14 +191,21 @@ function RootLayout() {
       });
     }
 
+    let isHandlingUnauthorized = false;
     setUnauthorizedHandler(() => {
+      if (isHandlingUnauthorized) return;
+      isHandlingUnauthorized = true;
       pendingNotificationRouteRef.current = null;
       isBiometricLockedRef.current = false;
       setIsBiometricLocked(false);
-      void clearSession().then(() => {
-        queryClient.clear();
-        router.replace('/(auth)/login');
-      });
+      void clearSession()
+        .then(() => {
+          queryClient.clear();
+          router.replace('/(auth)/login');
+        })
+        .finally(() => {
+          isHandlingUnauthorized = false;
+        });
     });
   }, [clearSession, hydrateSession]);
 
@@ -322,8 +329,12 @@ function RootLayout() {
               </Pressable>
               <Pressable
                 onPress={() => {
+                  isBiometricLockedRef.current = false;
                   setIsBiometricLocked(false);
-                  void clearSession().then(() => router.replace('/(auth)/login'));
+                  void clearSession().then(() => {
+                    queryClient.clear();
+                    router.replace('/(auth)/login');
+                  });
                 }}
                 style={{ marginTop: 14, paddingVertical: 8 }}
               >

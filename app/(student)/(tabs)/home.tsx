@@ -382,10 +382,17 @@ export default function StudentHomeScreen() {
   const bundlePaidAmount = Number(
     studentBundleQuery.data?.fees?.amount_paid ?? student?.fee_amount_paid ?? 0
   );
+  const bundleDueAmount =
+    studentBundleQuery.data?.fees?.amount_due ?? student?.fee_amount_due;
+  const hasExplicitDue =
+    bundleDueAmount !== undefined && bundleDueAmount !== null;
+  const dueNum = hasExplicitDue ? Number(bundleDueAmount) : NaN;
   const effectiveHomeFeeStatus =
-    String(rawBundleFeeStatus || '').toLowerCase() === 'paid' && bundlePaidAmount <= 0
-      ? 'unpaid'
-      : rawBundleFeeStatus || 'unpaid';
+    hasExplicitDue && Number.isFinite(dueNum) && dueNum <= 0
+      ? 'paid'
+      : String(rawBundleFeeStatus || '').toLowerCase() === 'paid' && bundlePaidAmount <= 0
+        ? 'unpaid'
+        : rawBundleFeeStatus || 'unpaid';
   const feeStatusLabel = formatFeeStatus(effectiveHomeFeeStatus);
 
   const quickActions = useMemo<QuickActionItem[]>(

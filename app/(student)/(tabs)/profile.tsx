@@ -101,17 +101,6 @@ export default function StudentProfileScreen() {
   };
 
   const {
-    data: student,
-    isRefetching: isProfileRefetching,
-    refetch: refetchProfile,
-  } = useQuery({
-    queryKey: ['student-profile', user?.userId],
-    queryFn: () => studentService.getProfile(user!.userId),
-    enabled: Boolean(user?.userId),
-    staleTime: 1000 * 60 * 30,
-  });
-
-  const {
     data: studentBundle,
     isLoading: isBundleLoading,
     isRefetching: isBundleRefetching,
@@ -123,6 +112,19 @@ export default function StudentProfileScreen() {
     enabled: Boolean(user?.userId),
     staleTime: 1000 * 60 * 30,
   });
+
+  const {
+    data: studentProfile,
+    isRefetching: isProfileRefetching,
+    refetch: refetchProfile,
+  } = useQuery({
+    queryKey: ['student-profile', user?.userId],
+    queryFn: () => studentService.getProfile(user!.userId),
+    enabled: Boolean(user?.userId) && !isBundleLoading && !studentBundle?.student,
+    staleTime: 1000 * 60 * 30,
+  });
+
+  const student = studentBundle?.student ?? studentProfile;
 
   const { data: institutionAppDisplayName } = useQuery({
     queryKey: [

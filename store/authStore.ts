@@ -134,12 +134,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           return;
         }
 
+        const validClaimToken =
+          claimToken && !isJwtExpired(claimToken) ? claimToken : null;
+        if (claimToken && !validClaimToken) {
+          void secureStorage.removeItem(STORAGE_KEYS.SUPABASE_CLAIM);
+        }
+
         setApiCredentials(token, user.tenantId);
-        setClientSupabaseClaimToken(claimToken ?? null);
+        setClientSupabaseClaimToken(validClaimToken);
         set({
           token,
           user,
-          supabaseClaimToken: claimToken ?? null,
+          supabaseClaimToken: validClaimToken,
           isHydrated: true,
         });
         return;

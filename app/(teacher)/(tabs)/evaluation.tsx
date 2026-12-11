@@ -535,7 +535,8 @@ export default function TeacherEvaluationScreen() {
                             {
                               formatRosterFeeStatus(
                                 (student as { fee_status?: string | null }).fee_status,
-                                (student as { fee_amount_paid?: number | null }).fee_amount_paid
+                                (student as { fee_amount_paid?: number | null }).fee_amount_paid,
+                                (student as { fee_amount_due?: number | null }).fee_amount_due
                               ).label
                             }
                           </Text>

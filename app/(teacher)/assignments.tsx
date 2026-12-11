@@ -330,7 +330,7 @@ export default function TeacherAssignmentsScreen() {
       id: `cq-${Date.now()}`,
       question: newQPrompt.trim(),
       options: [newQOpt1.trim(), newQOpt2.trim(), newQOpt3.trim() || 'None of the above', newQOpt4.trim() || 'All of the above'],
-      correctOptionIndex: newQCorrect,
+      correctOptionIndex: Math.max(0, Math.min(3, Math.floor(Number(newQCorrect) || 0))),
       marks: Number(newQMarks) || 5,
     };
     setCustomQuestions((prev) => [...prev, q]);
@@ -1208,7 +1208,7 @@ export default function TeacherAssignmentsScreen() {
                         onPress={() => {
                           const d = new Date();
                           d.setDate(d.getDate() + preset.days);
-                          setTaskDueDate(d.toISOString().split('T')[0]);
+                          setTaskDueDate(formatLocalDateYmd(d));
                         }}
                         style={styles.typePill}
                       >
@@ -1406,7 +1406,11 @@ export default function TeacherAssignmentsScreen() {
                           style={styles.textInput}
                           keyboardType="numeric"
                           value={String(newQCorrect)}
-                          onChangeText={(t) => setNewQCorrect(Number(t) || 0)}
+                          onChangeText={(t) =>
+                            setNewQCorrect(
+                              Math.max(0, Math.min(3, Math.floor(Number(t) || 0)))
+                            )
+                          }
                         />
                       </View>
                       <View style={{ flex: 1 }}>
@@ -1494,7 +1498,11 @@ export default function TeacherAssignmentsScreen() {
 
                   <Pressable
                     onPress={handlePublishAssignment}
-                    style={styles.stepSubmitBtn}
+                    disabled={createAssignmentMutation.isPending}
+                    style={[
+                      styles.stepSubmitBtn,
+                      createAssignmentMutation.isPending && { opacity: 0.7 },
+                    ]}
                   >
                     {createAssignmentMutation.isPending ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />

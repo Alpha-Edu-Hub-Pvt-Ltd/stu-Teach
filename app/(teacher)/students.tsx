@@ -351,7 +351,9 @@ export default function TeacherStudentsScreen() {
                     const feeDisplay = formatRosterFeeStatus(
                       selectedStudent?.fee_status,
                       (selectedStudent as { fee_amount_paid?: number | null } | null)
-                        ?.fee_amount_paid
+                        ?.fee_amount_paid,
+                      (selectedStudent as { fee_amount_due?: number | null } | null)
+                        ?.fee_amount_due
                     );
                     return (
                       <Text

@@ -301,9 +301,18 @@ export default function TeacherHomeClassScreen() {
     setAttendanceRecords({});
   };
 
-  const presentCount = Object.values(attendanceRecords).filter((s) => s === 'present').length;
-  const absentCount = Object.values(attendanceRecords).filter((s) => s === 'absent').length;
-  const lateCount = Object.values(attendanceRecords).filter((s) => s === 'late').length;
+  const presentCount = useMemo(
+    () => students.filter((s) => (attendanceRecords[s.id] ?? 'present') === 'present').length,
+    [attendanceRecords, students]
+  );
+  const absentCount = useMemo(
+    () => students.filter((s) => attendanceRecords[s.id] === 'absent').length,
+    [attendanceRecords, students]
+  );
+  const lateCount = useMemo(
+    () => students.filter((s) => attendanceRecords[s.id] === 'late').length,
+    [attendanceRecords, students]
+  );
   const totalMarked = Object.keys(attendanceRecords).length;
 
   const attendanceRate = useMemo(() => {
@@ -352,9 +361,13 @@ export default function TeacherHomeClassScreen() {
         }
         throw saveErr;
       }
-      if (notifyGuardians && resolvedInstitutionId) {
+      if (resolvedInstitutionId) {
         const absentStudentIds = students
-          .filter((s) => attendanceRecords[s.id] === 'absent')
+          .filter(
+            (s) =>
+              attendanceRecords[s.id] === 'absent' &&
+              (notifyGuardians[s.id] ?? true)
+          )
           .map((s) => s.id);
         if (absentStudentIds.length > 0) {
           void dispatchPushNotification({

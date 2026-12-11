@@ -355,7 +355,7 @@ class AssignmentRepository {
       gradedAt: new Date().toISOString(),
     };
 
-    void supabaseDataService.gradeSubmissionInDb({
+    await supabaseDataService.gradeSubmissionInDb({
       submissionId,
       assignmentId: updated.assignmentId,
       institutionId,

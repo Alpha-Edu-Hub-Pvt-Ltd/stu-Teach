@@ -38,7 +38,6 @@ import {
 import { isAxiosError } from 'axios';
 import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
-import { registerForPushNotificationsAsync } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -165,7 +164,6 @@ export default function LoginScreen() {
       setValue('password', '');
       void haptics.success();
       await setSession(response.token, response.user, response.supabaseClaimToken, keepSignedIn);
-      void registerForPushNotificationsAsync();
 
       setSuccessMessage('Authentication successful! Loading portal...');
 

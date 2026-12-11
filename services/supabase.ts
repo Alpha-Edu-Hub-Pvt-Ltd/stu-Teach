@@ -908,9 +908,9 @@ export const supabaseDataService = {
     const rawStatus = String(student?.fee_status || '').toLowerCase();
     const hasRecordedPayment = amountPaid > 0 || (receipts?.length ?? 0) > 0;
     const resolvedFeeStatus: 'paid' | 'due' | 'partial' =
-      rawStatus === 'paid' && amountDue <= 0 && hasRecordedPayment
+      amountDue <= 0
         ? 'paid'
-        : rawStatus === 'partial' || (hasRecordedPayment && amountDue > 0)
+        : rawStatus === 'partial' || hasRecordedPayment
           ? 'partial'
           : 'due';
 
@@ -1199,7 +1199,7 @@ export const supabaseDataService = {
         total_students: assignment.total_students ?? 0,
         total_submissions: 0,
         evaluated_count: 0,
-        status: 'ACTIVE',
+        status: 'active',
         teacher_name: assignment.teacher_name || 'Faculty',
         questions: assignment.questions || [],
         submissions: [],
@@ -1285,7 +1285,7 @@ export const supabaseDataService = {
         body: {
           evaluated_count: evaluatedCount,
           total_submissions: totalSubmissions,
-          status: evaluatedCount > 0 ? 'GRADED' : 'ACTIVE',
+          status: evaluatedCount > 0 ? 'graded' : 'active',
           updated_at: new Date().toISOString(),
         },
       }
@@ -1395,7 +1395,7 @@ export const supabaseDataService = {
               evaluated_count: evaluatedCount,
             },
           }
-        ).catch(() => {});
+        ).catch(() => { });
       }
 
       return rows[0];
@@ -1452,12 +1452,12 @@ export const supabaseDataService = {
               evaluated_count: evaluatedCount,
             },
           }
-        ).catch(() => {});
+        ).catch(() => { });
       }
       return rows[0];
     } catch (err) {
       console.warn('Error grading submission in Supabase:', err);
-      return null;
+      throw err;
     }
   },
 
@@ -1555,13 +1555,13 @@ export const supabaseDataService = {
     const [papers, exams, timetableRows] = await Promise.all([
       params.examId
         ? supabaseFetch<ExamPaperRecord[]>(
-            `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(params.examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast,subject.asc`
-          )
+          `institutional_exam_papers?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(params.examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&order=exam_date.asc.nullslast,subject.asc`
+        )
         : Promise.resolve([] as ExamPaperRecord[]),
       params.examId
         ? supabaseFetch<ExamRecord[]>(
-            `institutional_examinations?id=eq.${encodeURIComponent(params.examId)}&institution_id=eq.${encodeURIComponent(params.institutionId)}&limit=1`
-          )
+          `institutional_examinations?id=eq.${encodeURIComponent(params.examId)}&institution_id=eq.${encodeURIComponent(params.institutionId)}&limit=1`
+        )
         : Promise.resolve([] as ExamRecord[]),
       timetablePromise,
     ]);
@@ -1653,7 +1653,7 @@ export const supabaseDataService = {
       filters.push(`subject=eq.${encodeURIComponent(params.subject)}`);
     }
     return supabaseFetch<ExamMarkRecord[]>(
-      `institutional_exam_marks?${filters.join('&')}&select=id,institution_id,exam_id,student_id,student_code,student_name,class_grade,section,subject,paper_code,marks_obtained,max_marks,is_absent,grade,grade_point,remarks,status,published_at,entered_by,updated_at&order=subject.asc,student_name.asc&limit=500`
+      `institutional_exam_marks?${filters.join('&')}&select=id,institution_id,exam_id,student_id,student_code,student_name,class_grade,section,subject,marks_obtained,max_marks,is_absent,grade,grade_point,evaluator_name,remarks,status,updated_at&order=subject.asc,student_name.asc&limit=500`
     );
   },
 
@@ -1665,8 +1665,13 @@ export const supabaseDataService = {
 
     // Guard against editing locked examinations
     const examId = entries[0].exam_id;
+    const institutionId = entries[0].institution_id;
+    const examFilters = [`id=eq.${encodeURIComponent(examId)}`];
+    if (institutionId) {
+      examFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+    }
     const examRows = await supabaseFetch<Array<{ id: string; is_locked?: boolean }>>(
-      `institutional_examinations?id=eq.${encodeURIComponent(examId)}&select=id,is_locked`
+      `institutional_examinations?${examFilters.join('&')}&select=id,is_locked`
     ).catch(() => []);
     if (examRows[0]?.is_locked) {
       throw new Error('Results are locked by administration for this examination.');
@@ -1889,10 +1894,10 @@ export const supabaseDataService = {
         exam?.published_at || rows[0]?.updated_at || exam?.end_date || exam?.start_date || '';
       const publishedDate = rawDate
         ? new Date(rawDate).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })
         : 'Published';
 
       return {
@@ -2167,8 +2172,8 @@ export const supabaseDataService = {
       const classIds = Array.from(new Set(invites.map((i) => i.class_id).filter(Boolean)));
       const classes = classIds.length
         ? await supabaseFetch<CanonicalClassRecord[]>(
-            `institutional_classes?id=in.(${classIds.map((id) => encodeURIComponent(id)).join(',')})`
-          ).catch(() => [] as CanonicalClassRecord[])
+          `institutional_classes?id=in.(${classIds.map((id) => encodeURIComponent(id)).join(',')})`
+        ).catch(() => [] as CanonicalClassRecord[])
         : [];
       const classMap = new Map(classes.map((c) => [c.id, c]));
 
@@ -2545,7 +2550,7 @@ export const supabaseDataService = {
       await supabaseFetch(
         `institutional_staff_subjects?id=in.(${idsFilter})&institution_id=eq.${encodeURIComponent(params.institutionId)}`,
         { method: 'DELETE' }
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     if (targetSet.size > 0) {
@@ -2595,7 +2600,7 @@ export const supabaseDataService = {
         teacher_id: payload.teacher_id,
         teacher_name: payload.teacher_name || 'Faculty',
         subject_name: payload.subject_name || null,
-        lesson_date: payload.lesson_date || new Date().toISOString().split('T')[0],
+        lesson_date: payload.lesson_date || formatLocalDateYmd(new Date()),
         period_number: payload.period_number ?? null,
         chapter_title: payload.chapter_title.trim(),
         topic_covered: payload.topic_covered?.trim() || null,

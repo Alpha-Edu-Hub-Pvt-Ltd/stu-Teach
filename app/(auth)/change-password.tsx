@@ -106,7 +106,15 @@ export default function ChangePasswordScreen() {
             <View>
               <View className="flex-row items-center justify-between mb-4">
                 <Pressable
-                  onPress={() => (router.canGoBack() ? router.back() : router.replace('/(teacher)/(tabs)/home'))}
+                  onPress={() =>
+                    router.canGoBack()
+                      ? router.back()
+                      : router.replace(
+                          user?.role === 'TEACHER'
+                            ? '/(teacher)/(tabs)/home'
+                            : '/(student)/(tabs)/home'
+                        )
+                  }
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   className="w-10 h-10 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                   accessibilityLabel="Back"
