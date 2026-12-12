@@ -287,6 +287,7 @@ export interface TeacherAssignmentItem {
 }
 
 export interface TimetableSlot {
+  isBreak?: boolean;
   period: number;
   time: string;
   subject: string;
