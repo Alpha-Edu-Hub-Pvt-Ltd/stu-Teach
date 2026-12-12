@@ -161,10 +161,10 @@ export default function StudentAcademicScreen() {
   });
 
   const timetableQuery = useQuery({
-    queryKey: ['student-timetable', user?.userId],
+    queryKey: ['student-timetable', 'website', user?.userId, user?.tenantId],
     queryFn: () =>
       fetchWithLocalFallback(
-        `student-timetable:${user?.userId || 'anon'}`,
+        `student-timetable:website:${user?.userId || 'anon'}`,
         () => studentService.getTimetable()
       ),
     enabled:
@@ -184,7 +184,8 @@ export default function StudentAcademicScreen() {
   const studentSection =
     studentBundleQuery.data?.homeroom?.section || student?.section || '';
   const hasActiveClass = Boolean(studentGrade && studentSection);
-  const hasScheduleError = studentBundleQuery.isError && !studentBundleQuery.data;
+  const hasBundleTimetable = Boolean(studentBundleQuery.data?.timetable?.length);
+  const hasScheduleError = !hasBundleTimetable && timetableQuery.isError && !timetableQuery.data;
 
   const assignmentsQuery = useQuery({
     queryKey: ['student-assignments', studentGrade, studentSection, user?.tenantId],
@@ -249,25 +250,8 @@ export default function StudentAcademicScreen() {
       }
       return grouped;
     }
-    if (studentBundleQuery.data) {
-      return {};
-    }
-    if (!hasActiveClass) return {};
-    const rawSchedule = timetableQuery.data?.schedule ?? {};
-    const gradeToken = studentGrade.toLowerCase();
-    const matched: typeof rawSchedule = {};
-    for (const [k, v] of Object.entries(rawSchedule)) {
-      if (k.toLowerCase().includes(gradeToken)) {
-        matched[k] = v;
-      }
-    }
-    return matched;
-  }, [
-    hasActiveClass,
-    studentBundleQuery.data,
-    studentGrade,
-    timetableQuery.data?.schedule,
-  ]);
+    return timetableQuery.data?.schedule ?? {};
+  }, [studentBundleQuery.data, timetableQuery.data?.schedule]);
   const classKeys = Object.keys(schedule);
 
   const studyMaterials = useMemo(
@@ -754,7 +738,7 @@ export default function StudentAcademicScreen() {
             />
           }
         >
-          {studentBundleQuery.isLoading ? (
+          {studentBundleQuery.isLoading || timetableQuery.isLoading ? (
             <SkeletonList count={3} />
           ) : hasScheduleError ? (
             <View style={styles.centeredErrorContainer}>
@@ -766,7 +750,7 @@ export default function StudentAcademicScreen() {
                 isRetrying={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
               />
             </View>
-          ) : !hasActiveClass && !profileQuery.isLoading ? (
+          ) : !hasActiveClass && !profileQuery.isLoading && !classKeys.length ? (
             <View style={styles.emptyContainer}>
               <GraduationCap size={36} color="#94A3B8" />
               <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
@@ -1186,7 +1170,7 @@ export default function StudentAcademicScreen() {
             />
           }
         >
-          {studentBundleQuery.isLoading ? (
+          {studentBundleQuery.isLoading || timetableQuery.isLoading ? (
             <SkeletonList count={3} />
           ) : hasScheduleError ? (
             <View style={styles.centeredErrorContainer}>

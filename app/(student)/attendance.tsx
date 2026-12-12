@@ -31,7 +31,7 @@ import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
-import { supabaseDataService, AttendanceRecord } from '@/services/supabase';
+import { AttendanceRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -61,11 +61,11 @@ export default function AttendanceScreen() {
     profileQuery.data?.institution_id || user?.tenantId || '';
 
   const attendanceQuery = useQuery({
-    queryKey: ['student-attendance', studentCode, resolvedInstitutionId],
+    queryKey: ['student-attendance', 'website', studentCode, resolvedInstitutionId],
     queryFn: () =>
       fetchWithLocalFallback(
-        `student-attendance:${studentCode}:${resolvedInstitutionId}`,
-        () => supabaseDataService.getStudentAttendance(studentCode, resolvedInstitutionId)
+        `student-attendance:website:${studentCode}:${resolvedInstitutionId}`,
+        () => studentService.getAttendance()
       ),
     enabled: Boolean(studentCode),
   });

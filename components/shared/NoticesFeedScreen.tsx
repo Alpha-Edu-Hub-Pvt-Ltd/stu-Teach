@@ -28,7 +28,7 @@ import {
   Search,
   UserCheck,
 } from 'lucide-react-native';
-import { supabaseDataService } from '@/services/supabase';
+import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
@@ -85,8 +85,8 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
     queryKey: ['campus-notices-all', selectedCategory, user?.tenantId, role],
     queryFn: () =>
       fetchWithLocalFallback(
-        `campus-notices:${user?.tenantId || 'default'}:${role}:${selectedCategory}`,
-        () => supabaseDataService.getNotices(selectedCategory, user?.tenantId, role)
+        `campus-notices:website:${user?.tenantId || 'default'}:${role}:${selectedCategory}`,
+        () => studentService.getNoticeRecords(selectedCategory)
       ),
   });
 

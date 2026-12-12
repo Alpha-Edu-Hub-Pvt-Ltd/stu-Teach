@@ -145,7 +145,7 @@ export default function StudentProfileScreen() {
   });
 
   const { data: timetable } = useQuery({
-    queryKey: ['student-timetable', user?.userId],
+    queryKey: ['student-timetable', 'website', user?.userId, user?.tenantId],
     queryFn: () => studentService.getTimetable(),
     enabled:
       Boolean(user?.userId) &&
@@ -179,7 +179,7 @@ export default function StudentProfileScreen() {
       ? `AY ${timetable.academicYear}`
       : '—';
 
-  // Extract unique subject faculty from Supabase timetable first, falling back to Express timetable
+  // Extract the staff for each subject from the available timetable.
   const subjectFacultyList: { subject: string; teacher: string }[] = [];
   const seenSubjects = new Set<string>();
   if (studentBundle?.timetable && studentBundle.timetable.length > 0) {
@@ -196,7 +196,7 @@ export default function StudentProfileScreen() {
     Object.values(timetable.schedule).forEach((daySchedule) => {
       Object.values(daySchedule).forEach((slotList) => {
         slotList.forEach((slot) => {
-          if (slot.subject && !seenSubjects.has(slot.subject)) {
+          if (slot.subject && !slot.isBreak && !seenSubjects.has(slot.subject)) {
             seenSubjects.add(slot.subject);
             subjectFacultyList.push({
               subject: slot.subject,
