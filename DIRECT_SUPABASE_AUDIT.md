@@ -73,21 +73,26 @@ WHERE n.nspname IN ('public', 'private')
     'get_student_complete_bundle',
     'get_faculty_complete_bundle',
     'join_class_by_invite_code',
-    'respond_to_class_invitation'
+    'respond_to_class_invitation',
+    'decode_alpha_claim'
   )
 ORDER BY n.nspname, p.proname, identity_arguments;
 ```
 
 ```sql
-SELECT schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
-FROM pg_catalog.pg_policies
-WHERE (schemaname = 'public' AND (
-    tablename LIKE 'institutional_%'
-    OR tablename IN (
+SELECT n.nspname AS schemaname, c.relname AS tablename,
+       c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced,
+       p.policyname, p.permissive, p.roles, p.cmd, p.qual, p.with_check
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+LEFT JOIN pg_catalog.pg_policies p ON p.schemaname = n.nspname AND p.tablename = c.relname
+WHERE c.relkind IN ('r', 'p') AND ((n.nspname = 'public' AND (
+    c.relname LIKE 'institutional_%'
+    OR c.relname IN (
       'student_subject_enrollments', 'institutions',
       'user_push_tokens', 'user_notification_preferences'
     )
-  )) OR (schemaname = 'storage' AND tablename = 'objects')
+  )) OR (n.nspname = 'storage' AND c.relname = 'objects'))
 ORDER BY schemaname, tablename, policyname;
 ```
 
