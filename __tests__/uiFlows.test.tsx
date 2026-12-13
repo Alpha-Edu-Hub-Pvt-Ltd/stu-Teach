@@ -23,7 +23,8 @@ describe('UI & Screen Component Flows', () => {
     const onRetry = jest.fn();
     const { getByText } = await render(<QueryErrorBanner onRetry={onRetry} />);
 
-    await fireEvent.press(getByText('Unable to load — Tap to Retry'));
+    expect(getByText('Unable to connect')).toBeTruthy();
+    await fireEvent.press(getByText('Retry'));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

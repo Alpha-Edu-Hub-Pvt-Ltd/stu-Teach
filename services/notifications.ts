@@ -1,21 +1,45 @@
 import Constants from 'expo-constants';
-import * as Notifications from 'expo-notifications';
+import type * as NotificationsType from 'expo-notifications';
 import { Platform } from 'react-native';
 import { apiClient } from '@/services/api';
 import { supabaseDataService } from '@/services/supabase';
 
-try {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
-} catch {
-  // Ignore notification handler setup errors in unsupported environments
+let cachedNotificationsModule: typeof NotificationsType | null | undefined;
+let notificationHandlerConfigured = false;
+
+function getNotificationsModule(): typeof NotificationsType | null {
+  if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+    return null;
+  }
+  if (cachedNotificationsModule !== undefined) {
+    return cachedNotificationsModule;
+  }
+  try {
+    // Lazy-load native module so missing ExpoApplication in Expo Go never crashes app startup
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('expo-notifications') as typeof NotificationsType;
+    cachedNotificationsModule = mod;
+    if (!notificationHandlerConfigured) {
+      notificationHandlerConfigured = true;
+      try {
+        mod.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowAlert: true,
+            shouldPlaySound: true,
+            shouldSetBadge: true,
+            shouldShowBanner: true,
+            shouldShowList: true,
+          }),
+        });
+      } catch {
+        // Ignore notification handler setup errors in unsupported environments
+      }
+    }
+    return mod;
+  } catch {
+    cachedNotificationsModule = null;
+    return null;
+  }
 }
 
 export interface NotificationPreferenceFlags {
@@ -30,12 +54,8 @@ export interface NotificationPreferenceFlags {
  * Safely no-ops in Expo Go or when native notification APIs are unavailable.
  */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    return null;
-  }
-
-  // Expo Go on Android (SDK 53+) does not support full remote notification channels/tokens
-  if (Constants.appOwnership === 'expo') {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) {
     return null;
   }
 
@@ -109,13 +129,37 @@ export async function syncPushTokenAndPreferences(params: {
 }
 
 export async function clearAppNotificationBadge(): Promise<void> {
-  if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) {
     return;
   }
   try {
     await Notifications.setBadgeCountAsync(0);
   } catch {
     // Ignore badge reset errors on unsupported launchers
+  }
+}
+
+export async function getLastNotificationResponseSafe(): Promise<NotificationsType.NotificationResponse | null> {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return null;
+  try {
+    return await Notifications.getLastNotificationResponseAsync();
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeNotificationResponseSafe(
+  listener: (response: NotificationsType.NotificationResponse) => void
+): () => void {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return () => {};
+  try {
+    const sub = Notifications.addNotificationResponseReceivedListener(listener);
+    return () => sub.remove();
+  } catch {
+    return () => {};
   }
 }
 

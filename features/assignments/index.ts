@@ -1,7 +1,14 @@
 import { readLocalCache, writeLocalCache } from '@/utils/localCache';
 import { secureStorage } from '@/utils/storage';
 import { supabaseDataService } from '@/services/supabase';
-import { useAuthStore } from '@/store/authStore';
+
+let activeScopeUserGetter: (() => { userId?: string; tenantId?: string } | null) | null = null;
+
+export function registerAssignmentScopeUserGetter(
+  getter: () => { userId?: string; tenantId?: string } | null
+): void {
+  activeScopeUserGetter = getter;
+}
 
 export type AssignmentType = 'HOMEWORK' | 'ONLINE_TEST' | 'PROJECT';
 export type AssignmentStatus = 'ACTIVE' | 'DUE_SOON' | 'EVALUATED' | 'CLOSED';
@@ -72,7 +79,7 @@ class AssignmentRepository {
   private activeScopeKey: string | null = null;
 
   private getScopeKey(institutionId?: string): string {
-    const user = useAuthStore.getState().user;
+    const user = activeScopeUserGetter?.() ?? null;
     const uid = (user?.userId || 'anon').replace(/[^a-zA-Z0-9._-]/g, '_');
     const inst = (institutionId || user?.tenantId || 'default').replace(/[^a-zA-Z0-9._-]/g, '_');
     return `${inst}_${uid}`;
@@ -227,7 +234,7 @@ class AssignmentRepository {
   }
 
   async createAssignment(assignment: Omit<AssignmentItem, 'id' | 'createdAt'>): Promise<AssignmentItem> {
-    const institutionId = assignment.institutionId || useAuthStore.getState().user?.tenantId;
+    const institutionId = assignment.institutionId || activeScopeUserGetter?.()?.tenantId;
     const assignments = await this.getAssignments(institutionId);
 
     // Synchronize to Supabase institutional_assignments first so we share its real UUID
@@ -263,7 +270,7 @@ class AssignmentRepository {
   }
 
   async extendDueDate(assignmentId: string, newDueDate: string): Promise<void> {
-    const institutionId = useAuthStore.getState().user?.tenantId;
+    const institutionId = activeScopeUserGetter?.()?.tenantId;
     await supabaseDataService.extendAssignmentDueDate(assignmentId, newDueDate, institutionId);
     const assignments = await this.getAssignments(institutionId);
     this.assignmentsCache = assignments.map((a) =>
@@ -273,7 +280,7 @@ class AssignmentRepository {
   }
 
   async submitAssignment(submission: Omit<StudentSubmission, 'id' | 'submittedAt'>): Promise<StudentSubmission> {
-    const institutionId = useAuthStore.getState().user?.tenantId;
+    const institutionId = activeScopeUserGetter?.()?.tenantId;
     const savedInDb = await supabaseDataService.upsertAssignmentSubmission({
       institution_id: institutionId,
       assignment_id: submission.assignmentId,
@@ -340,7 +347,7 @@ class AssignmentRepository {
     feedback: string,
     gradedBy: string
   ): Promise<StudentSubmission> {
-    const institutionId = useAuthStore.getState().user?.tenantId;
+    const institutionId = activeScopeUserGetter?.()?.tenantId;
     const submissions = await this.getSubmissions(undefined, institutionId);
     const index = submissions.findIndex((s) => s.id === submissionId);
     if (index === -1) {
