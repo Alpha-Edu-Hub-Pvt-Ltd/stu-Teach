@@ -106,44 +106,49 @@ describe('secureStorage & useAuthStore', () => {
 });
 
 describe('apiClient security & error helpers', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
   it('injects mobile client platform header and credentials on requests', async () => {
     setApiCredentials('bearer-abc', 'tenant-xyz');
-    const requestHandlers = (apiClient.interceptors.request as any).handlers;
-    const config = await requestHandlers[0].fulfilled({
-      headers: { ...apiClient.defaults.headers },
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => JSON.stringify({ ok: true }),
     });
-    expect(config.headers['x-client-platform']).toBe('mobile');
-    expect(config.headers.Authorization).toBe('Bearer bearer-abc');
-    expect(config.headers['x-institution-id']).toBe('tenant-xyz');
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await apiClient.get('/api/institution/notices', { params: { limit: 10 } });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [calledUrl, init] = fetchMock.mock.calls[0];
+    expect(calledUrl).toContain('/api/institution/notices?limit=10');
+    expect(init.headers['x-client-platform']).toBe('mobile');
+    expect(init.headers.Authorization).toBe('Bearer bearer-abc');
+    expect(init.headers['x-institution-id']).toBe('tenant-xyz');
   });
 
   it('invokes unauthorized handler on 401 except for login attempts', async () => {
     const onUnauth = jest.fn();
     setUnauthorizedHandler(onUnauth);
-    const respHandlers = (apiClient.interceptors.response as any).handlers;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      headers: new Headers(),
+      text: async () => JSON.stringify({ error: 'Unauthorized' }),
+    }) as unknown as typeof fetch;
 
-    await expect(
-      respHandlers[0].rejected({
-        response: { status: 401 },
-        config: { url: '/api/auth/login' },
-      })
-    ).rejects.toBeDefined();
+    await expect(apiClient.post('/api/auth/login', {})).rejects.toBeDefined();
     expect(onUnauth).not.toHaveBeenCalled();
 
-    await expect(
-      respHandlers[0].rejected({
-        response: { status: 401 },
-        config: { url: '/api/auth/change-password' },
-      })
-    ).rejects.toBeDefined();
+    await expect(apiClient.post('/api/auth/change-password', {})).rejects.toBeDefined();
     expect(onUnauth).not.toHaveBeenCalled();
 
-    await expect(
-      respHandlers[0].rejected({
-        response: { status: 401 },
-        config: { url: '/api/institution/notices' },
-      })
-    ).rejects.toBeDefined();
+    await expect(apiClient.get('/api/institution/notices')).rejects.toBeDefined();
     expect(onUnauth).toHaveBeenCalledTimes(1);
   });
 

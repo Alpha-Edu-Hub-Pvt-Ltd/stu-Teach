@@ -510,17 +510,27 @@ export default function StudentProfileScreen() {
                     <InfoRow
                       icon={<MapPin size={15} color="#64748B" />}
                       label="Campus Address"
-                      value={
-                        [
+                      value={(() => {
+                        const rawParts = [
                           studentBundle?.institution?.location,
                           studentBundle?.institution?.city,
                           studentBundle?.institution?.state,
                         ]
                           .filter(Boolean)
-                          .join(', ') ||
-                        student?.address ||
-                        '—'
-                      }
+                          .map((p) => String(p).trim())
+                          .filter(Boolean);
+                        const deduped: string[] = [];
+                        for (const part of rawParts) {
+                          const lower = part.toLowerCase();
+                          const alreadyIncluded = deduped.some((existing) =>
+                            existing.toLowerCase().includes(lower)
+                          );
+                          if (!alreadyIncluded) {
+                            deduped.push(part);
+                          }
+                        }
+                        return deduped.join(', ') || '—';
+                      })()}
                     />
                     <InfoRow
                       icon={<Phone size={15} color="#64748B" />}

@@ -4,6 +4,7 @@
  */
 
 import { formatLocalDateYmd } from '@/utils/date';
+import { fetchWithLocalFallback } from '@/utils/localCache';
 
 const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
 const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
@@ -2080,15 +2081,20 @@ export const supabaseDataService = {
     institutionId?: string
   ): Promise<StudentCompleteBundle | null> {
     if (!studentId) return null;
-    return await supabaseFetch<StudentCompleteBundle | null>(
-      'rpc/get_student_complete_bundle',
-      {
-        method: 'POST',
-        body: {
-          p_student_id: studentId,
-          p_institution_id: institutionId || null,
-        },
-      }
+    const cacheKey = `student_bundle_${institutionId || 'default'}_${studentId}`;
+    return await fetchWithLocalFallback<StudentCompleteBundle | null>(
+      cacheKey,
+      () =>
+        supabaseFetch<StudentCompleteBundle | null>(
+          'rpc/get_student_complete_bundle',
+          {
+            method: 'POST',
+            body: {
+              p_student_id: studentId,
+              p_institution_id: institutionId || null,
+            },
+          }
+        )
     );
   },
 
@@ -2102,15 +2108,20 @@ export const supabaseDataService = {
     institutionId?: string
   ): Promise<FacultyCompleteBundle | null> {
     if (!staffId) return null;
-    return await supabaseFetch<FacultyCompleteBundle | null>(
-      'rpc/get_faculty_complete_bundle',
-      {
-        method: 'POST',
-        body: {
-          p_staff_id: staffId,
-          p_institution_id: institutionId || null,
-        },
-      }
+    const cacheKey = `faculty_bundle_${institutionId || 'default'}_${staffId}`;
+    return await fetchWithLocalFallback<FacultyCompleteBundle | null>(
+      cacheKey,
+      () =>
+        supabaseFetch<FacultyCompleteBundle | null>(
+          'rpc/get_faculty_complete_bundle',
+          {
+            method: 'POST',
+            body: {
+              p_staff_id: staffId,
+              p_institution_id: institutionId || null,
+            },
+          }
+        )
     );
   },
 
@@ -2596,5 +2607,132 @@ export const supabaseDataService = {
     } catch {
       return [];
     }
+  },
+
+  /**
+   * Fetch saved teacher remarks for a student from `institutional_students.remarks`.
+   */
+  async getStudentRemarks(
+    studentId: string,
+    institutionId?: string
+  ): Promise<
+    Array<{
+      id: string;
+      text: string;
+      author_name: string;
+      created_at: string;
+    }>
+  > {
+    if (!studentId) return [];
+    const filters = [`id=eq.${encodeURIComponent(studentId)}`, 'select=id,remarks', 'limit=1'];
+    if (institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+    }
+    try {
+      const rows = await supabaseFetch<Array<{ id: string; remarks?: unknown }>>(
+        `institutional_students?${filters.join('&')}`
+      );
+      const raw = rows?.[0]?.remarks;
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Append a teacher remark to `institutional_students.remarks` JSONB array.
+   */
+  async addStudentRemark(params: {
+    studentId: string;
+    institutionId?: string;
+    text: string;
+    authorName: string;
+  }): Promise<
+    Array<{
+      id: string;
+      text: string;
+      author_name: string;
+      created_at: string;
+    }>
+  > {
+    const existing = await this.getStudentRemarks(params.studentId, params.institutionId);
+    const nextEntry = {
+      id: `rem-${Date.now()}`,
+      text: params.text.trim(),
+      author_name: params.authorName || 'Faculty',
+      created_at: new Date().toISOString(),
+    };
+    const nextRemarks = [nextEntry, ...existing].slice(0, 50);
+
+    const filters = [`id=eq.${encodeURIComponent(params.studentId)}`];
+    if (params.institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(params.institutionId)}`);
+    }
+    await supabaseFetch(`institutional_students?${filters.join('&')}`, {
+      method: 'PATCH',
+      body: {
+        remarks: nextRemarks,
+        updated_at: new Date().toISOString(),
+      },
+    });
+    return nextRemarks;
+  },
+
+  /**
+   * Fetch all recorded examination marks & exam titles for a specific student.
+   */
+  async getStudentExamResults(
+    studentId: string,
+    institutionId?: string
+  ): Promise<
+    Array<{
+      id: string;
+      exam_id: string;
+      exam_title: string;
+      subject: string;
+      marks_obtained: number | null;
+      max_marks: number;
+      percentage: number | null;
+      grade: string | null;
+      is_absent: boolean;
+      is_pass: boolean | null;
+      status: string;
+    }>
+  > {
+    if (!studentId) return [];
+    const filters = [
+      `student_id=eq.${encodeURIComponent(studentId)}`,
+      'select=id,exam_id,subject,marks_obtained,max_marks,percentage,grade,is_absent,is_pass,status',
+      'order=updated_at.desc',
+      'limit=200',
+    ];
+    if (institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
+    }
+    const [marks, exams] = await Promise.all([
+      supabaseFetch<any[]>(`institutional_exam_marks?${filters.join('&')}`).catch(
+        () => []
+      ),
+      institutionId
+        ? supabaseFetch<Array<{ id: string; title: string }>>(
+            `institutional_examinations?institution_id=eq.${encodeURIComponent(institutionId)}&select=id,title`
+          ).catch(() => [])
+        : Promise.resolve([] as Array<{ id: string; title: string }>),
+    ]);
+
+    const examTitleMap = new Map(exams.map((e) => [e.id, e.title]));
+    return (marks || []).map((m) => ({
+      id: m.id,
+      exam_id: m.exam_id,
+      exam_title: examTitleMap.get(m.exam_id) || 'Examination',
+      subject: m.subject,
+      marks_obtained: m.marks_obtained !== null ? Number(m.marks_obtained) : null,
+      max_marks: Number(m.max_marks ?? 100),
+      percentage: m.percentage !== null ? Number(m.percentage) : null,
+      grade: m.grade ?? null,
+      is_absent: Boolean(m.is_absent),
+      is_pass: m.is_pass ?? null,
+      status: m.status || 'published',
+    }));
   },
 };

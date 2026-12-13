@@ -24,8 +24,8 @@ export default function TeacherLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
-        animationDuration: 200,
+        animation: 'fade_from_bottom',
+        animationDuration: 220,
         contentStyle: { backgroundColor: '#F8FAFC' },
       }}
     >

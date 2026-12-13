@@ -1,5 +1,4 @@
-import { isAxiosError } from 'axios';
-import { apiClient } from '@/services/api';
+import { apiClient, isApiError } from '@/services/api';
 
 export class RazorpayDisabledError extends Error {
   readonly code = 'RAZORPAY_CHECKOUT_DISABLED';
@@ -11,7 +10,7 @@ export class RazorpayDisabledError extends Error {
 
 export function isRazorpayDisabledError(err: unknown): boolean {
   if (err instanceof RazorpayDisabledError) return true;
-  if (isAxiosError(err)) {
+  if (isApiError(err)) {
     const status = err.response?.status;
     const data = err.response?.data as { code?: string; error?: string } | undefined;
     if (status === 503 || data?.code === 'RAZORPAY_CHECKOUT_DISABLED') {
@@ -94,7 +93,7 @@ export async function createRazorpayPaymentSession(
   } catch (err) {
     if (isRazorpayDisabledError(err)) {
       const serverMsg =
-        isAxiosError(err) && (err.response?.data as { error?: string } | undefined)?.error;
+        isApiError(err) && (err.response?.data as { error?: string } | undefined)?.error;
       throw new RazorpayDisabledError(
         serverMsg || 'Online fee payments are not enabled for this school yet.'
       );

@@ -3,48 +3,67 @@ import {
   ActivityIndicator,
   BackHandler,
   FlatList,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   ArrowLeft,
+  Award,
   Calendar,
   ChevronRight,
+  ClipboardCheck,
   GraduationCap,
   Heart,
   Mail,
   MapPin,
+  MessageSquarePlus,
   Phone,
   Search,
+  Send,
   User,
   UserCheck,
   Users,
-  X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { formatRosterFeeStatus } from '@/utils/feeStatus';
+import { showSuccessToast } from '@/store/toastStore';
+import { showAppAlert } from '@/store/dialogStore';
+import { haptics } from '@/utils/haptics';
 
 export default function TeacherStudentsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
+  const [remarkInput, setRemarkInput] = useState('');
+  const [showStudentResults, setShowStudentResults] = useState(false);
+
+  const topSafeInset =
+    Platform.OS === 'android'
+      ? Math.max(insets.top, RNStatusBar.currentHeight ?? 0)
+      : insets.top;
+  const bottomSafeInset = Math.max(insets.bottom, 10);
 
   const handleBack = useCallback(() => {
     if (selectedStudent) {
@@ -91,6 +110,61 @@ export default function TeacherStudentsScreen() {
 
   const dashboard = dashboardQuery.data;
   const bundle = facultyBundleQuery.data;
+  const resolvedInstitutionId =
+    bundle?.teacher?.institution_id || user?.tenantId || '';
+  const teacherFullName =
+    bundle?.teacher?.full_name ||
+    dashboard?.teacher?.full_name ||
+    `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+    'Faculty';
+
+  const studentRemarksQuery = useQuery({
+    queryKey: ['student-remarks', selectedStudent?.id, resolvedInstitutionId],
+    queryFn: () =>
+      supabaseDataService.getStudentRemarks(
+        selectedStudent!.id,
+        resolvedInstitutionId
+      ),
+    enabled: Boolean(selectedStudent?.id),
+  });
+
+  const studentResultsQuery = useQuery({
+    queryKey: ['teacher-student-results', selectedStudent?.id, resolvedInstitutionId],
+    queryFn: () =>
+      supabaseDataService.getStudentExamResults(
+        selectedStudent!.id,
+        resolvedInstitutionId
+      ),
+    enabled: Boolean(selectedStudent?.id && showStudentResults),
+  });
+
+  const addRemarkMutation = useMutation({
+    mutationFn: async (text: string) => {
+      if (!selectedStudent?.id) throw new Error('No student selected.');
+      return supabaseDataService.addStudentRemark({
+        studentId: selectedStudent.id,
+        institutionId: resolvedInstitutionId || undefined,
+        text,
+        authorName: teacherFullName,
+      });
+    },
+    onSuccess: (updatedRemarks) => {
+      void haptics.success();
+      setRemarkInput('');
+      queryClient.setQueryData(
+        ['student-remarks', selectedStudent?.id, resolvedInstitutionId],
+        updatedRemarks
+      );
+      showSuccessToast('Remark saved to student profile');
+    },
+    onError: (err: unknown) => {
+      void haptics.error();
+      showAppAlert(
+        'Save Failed',
+        err instanceof Error ? err.message : 'Unable to save remark right now.'
+      );
+    },
+  });
   const students = useMemo(() => {
     if (bundle?.roster_students && bundle.roster_students.length > 0) {
       return bundle.roster_students as unknown as NonNullable<
@@ -115,7 +189,10 @@ export default function TeacherStudentsScreen() {
     ({ item: st }: { item: (typeof students)[0] }) => (
       <TouchableOpacity
         activeOpacity={0.75}
-        onPress={() => setSelectedStudent(st)}
+        onPress={() => {
+          setShowStudentResults(false);
+          setSelectedStudent(st);
+        }}
         style={styles.studentCard}
       >
         <View style={styles.studentTopRow}>
@@ -133,20 +210,6 @@ export default function TeacherStudentsScreen() {
               ID: {st.student_code} • Roll {st.roll_number || '—'}
             </Text>
           </View>
-
-          <Pressable
-            onPress={() => {
-              if (st.parent_phone) {
-                void Linking.openURL(`tel:${st.parent_phone.replace(/\s+/g, '')}`);
-              } else {
-                setSelectedStudent(st);
-              }
-            }}
-            style={styles.contactBtn}
-            accessibilityLabel="Contact guardian"
-          >
-            <Phone size={15} color="#059669" strokeWidth={2.2} />
-          </Pressable>
         </View>
 
         <View style={styles.studentFooter}>
@@ -211,9 +274,10 @@ export default function TeacherStudentsScreen() {
   }, [isStudentsLoading, searchQuery]);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <View style={[styles.safeArea, { paddingBottom: bottomSafeInset }]}>
+      <StatusBar style="dark" />
       {/* Top Header */}
-      <View style={styles.topHeader}>
+      <View style={[styles.topHeader, { paddingTop: topSafeInset + 12 }]}>
         <View style={styles.headerLeftCol}>
           <Pressable
             onPress={handleBack}
@@ -277,50 +341,169 @@ export default function TeacherStudentsScreen() {
         }
       />
 
-      {/* STUDENT PROFILE & ACADEMIC DOSSIER MODAL */}
+      {/* FULL-SCREEN STUDENT PROFILE & REMARKS SCREEN */}
       <Modal
         visible={Boolean(selectedStudent)}
-        transparent
         animationType="slide"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
         onRequestClose={() => setSelectedStudent(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <Pressable
-            style={styles.modalBackdropPressable}
-            onPress={() => setSelectedStudent(null)}
-          />
-          <View style={styles.modalSheetContainer}>
-            <View style={styles.modalHandle} />
-
-            {/* Header */}
-            <View style={styles.modalHeaderRow}>
-              <View style={styles.modalStudentAvatarBox}>
-                <Text style={styles.modalStudentAvatarText}>
-                  {selectedStudent?.full_name ? selectedStudent.full_name.charAt(0).toUpperCase() : 'S'}
-                </Text>
+        <View style={styles.fullProfileSafe}>
+          <StatusBar style="dark" />
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            {/* Top Screen Header */}
+            <View style={[styles.topHeader, { paddingTop: topSafeInset + 12 }]}>
+              <View style={styles.headerLeftCol}>
+                <Pressable
+                  onPress={() => setSelectedStudent(null)}
+                  style={styles.headerBackCircle}
+                  accessibilityLabel="Back to directory"
+                  hitSlop={10}
+                >
+                  <ArrowLeft size={18} color="#059669" strokeWidth={2.5} />
+                </Pressable>
+                <View style={styles.headerTitleTextGroup}>
+                  <Text style={styles.headerTitle} numberOfLines={1}>
+                    {selectedStudent?.full_name || 'Student Profile'}
+                  </Text>
+                  <Text style={styles.headerSubtitle}>
+                    ID: {selectedStudent?.student_code || '—'} • Roll:{' '}
+                    {selectedStudent?.roll_number || '—'}
+                  </Text>
+                </View>
               </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalStudentName}>{selectedStudent?.full_name || '—'}</Text>
-                <Text style={styles.modalStudentCode}>
-                  ID: {selectedStudent?.student_code || '—'} • Roll: {selectedStudent?.roll_number || '—'}
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => setSelectedStudent(null)}
-                style={styles.modalCloseBtn}
-                hitSlop={10}
-              >
-                <X size={18} color="#64748B" strokeWidth={2.4} />
-              </Pressable>
             </View>
 
             <ScrollView
-              style={styles.modalScroll}
+              style={{ flex: 1 }}
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 14 }}
             >
+              {/* Student Profile Hero Card */}
+              <View style={styles.profileHeroCard}>
+                <View style={styles.modalStudentAvatarBox}>
+                  <Text style={styles.modalStudentAvatarText}>
+                    {selectedStudent?.full_name
+                      ? selectedStudent.full_name.charAt(0).toUpperCase()
+                      : 'S'}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalStudentName}>
+                    {selectedStudent?.full_name || '—'}
+                  </Text>
+                  <Text style={styles.modalStudentCode}>
+                    Class {selectedStudent?.class_grade || '—'}
+                    {selectedStudent?.section ? `-${selectedStudent.section}` : ''} •{' '}
+                    {selectedStudent?.student_code || '—'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Quick Teacher Actions */}
+              <View style={styles.quickActionRow}>
+                <Pressable
+                  onPress={() => {
+                    const phone = selectedStudent?.parent_phone;
+                    if (phone) {
+                      void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`);
+                    } else {
+                      showAppAlert('Unavailable', 'No guardian phone number on file.');
+                    }
+                  }}
+                  style={styles.quickActionChip}
+                >
+                  <Phone size={15} color="#059669" />
+                  <Text style={styles.quickActionText}>Call Parent</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setShowStudentResults((prev) => !prev)}
+                  style={[
+                    styles.quickActionChip,
+                    showStudentResults && {
+                      backgroundColor: '#EFF6FF',
+                      borderColor: '#93C5FD',
+                    },
+                  ]}
+                >
+                  <Award size={15} color="#0284C7" />
+                  <Text style={[styles.quickActionText, { color: '#0284C7' }]}>
+                    Results
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    setSelectedStudent(null);
+                    router.push('/(teacher)/enter-marks');
+                  }}
+                  style={styles.quickActionChip}
+                >
+                  <ClipboardCheck size={15} color="#4F46E5" />
+                  <Text style={[styles.quickActionText, { color: '#4F46E5' }]}>
+                    Enter Marks
+                  </Text>
+                </Pressable>
+              </View>
+
+              {showStudentResults && (
+                <View style={styles.dossierSectionCard}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 10,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Award size={15} color="#0284C7" />
+                      <Text style={[styles.dossierSectionTitle, { marginBottom: 0 }]}>
+                        Examination Results
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 11.5, color: '#64748B', fontWeight: '600' }}>
+                      {studentResultsQuery.data?.length ?? 0} Subject(s)
+                    </Text>
+                  </View>
+
+                  {studentResultsQuery.isLoading ? (
+                    <ActivityIndicator size="small" color="#0284C7" />
+                  ) : (studentResultsQuery.data?.length ?? 0) > 0 ? (
+                    <View style={{ gap: 8 }}>
+                      {(studentResultsQuery.data ?? []).map((res) => (
+                        <View key={res.id} style={styles.resultRowCard}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.resultSubjectText}>{res.subject}</Text>
+                            <Text style={styles.resultExamTitle}>{res.exam_title}</Text>
+                          </View>
+                          <View style={{ alignItems: 'flex-end' }}>
+                            <Text style={styles.resultScoreText}>
+                              {res.is_absent
+                                ? 'AB'
+                                : `${res.marks_obtained ?? '—'} / ${res.max_marks}`}
+                            </Text>
+                            <Text style={styles.resultGradeText}>
+                              {res.grade ? `Grade ${res.grade}` : res.status.toUpperCase()}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 12.5, color: '#64748B' }}>
+                      No examination marks recorded for this student yet.
+                    </Text>
+                  )}
+                </View>
+              )}
+
               {/* Quick Academic Indicators */}
               <View style={styles.dossierMetricsCard}>
                 <View style={styles.dossierMetricItem}>
@@ -371,7 +554,7 @@ export default function TeacherStudentsScreen() {
 
               {/* Guardian & Emergency Contacts */}
               <View style={styles.dossierSectionCard}>
-                <Text style={styles.dossierSectionTitle}>Family & Guardian Records</Text>
+                <Text style={styles.dossierSectionTitle}>Family &amp; Guardian Records</Text>
 
                 <View style={styles.dossierRow}>
                   <User size={15} color="#64748B" />
@@ -440,19 +623,69 @@ export default function TeacherStudentsScreen() {
                   <Text style={styles.dossierRowVal}>{selectedStudent?.address || '—'}</Text>
                 </View>
               </View>
+
+              {/* Teacher Remarks History */}
+              <View style={styles.dossierSectionCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+                  <MessageSquarePlus size={15} color="#059669" />
+                  <Text style={[styles.dossierSectionTitle, { marginBottom: 0 }]}>
+                    Teacher Remarks
+                  </Text>
+                </View>
+
+                {studentRemarksQuery.isLoading ? (
+                  <ActivityIndicator size="small" color="#059669" />
+                ) : (studentRemarksQuery.data?.length ?? 0) > 0 ? (
+                  <View style={{ gap: 8 }}>
+                    {(studentRemarksQuery.data ?? []).map((rem) => (
+                      <View key={rem.id} style={styles.remarkHistoryItem}>
+                        <Text style={styles.remarkHistoryText}>{rem.text}</Text>
+                        <Text style={styles.remarkHistoryMeta}>
+                          {rem.author_name} • {new Date(rem.created_at).toLocaleDateString()}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 12.5, color: '#64748B' }}>
+                    No teacher remarks added yet.
+                  </Text>
+                )}
+              </View>
             </ScrollView>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSelectedStudent(null)}
-              style={styles.modalDoneBtn}
-            >
-              <Text style={styles.modalDoneBtnText}>Done</Text>
-            </TouchableOpacity>
-          </View>
+            {/* Bottom Teacher Remark Input Bar */}
+            <View style={[styles.remarkComposerBar, { paddingBottom: bottomSafeInset }]}>
+              <TextInput
+                value={remarkInput}
+                onChangeText={setRemarkInput}
+                placeholder="Write a teacher remark for this student..."
+                placeholderTextColor="#94A3B8"
+                multiline
+                style={styles.remarkInputBox}
+              />
+              <Pressable
+                disabled={addRemarkMutation.isPending || !remarkInput.trim()}
+                onPress={() => {
+                  const trimmed = remarkInput.trim();
+                  if (trimmed) addRemarkMutation.mutate(trimmed);
+                }}
+                style={[
+                  styles.remarkSendBtn,
+                  (!remarkInput.trim() || addRemarkMutation.isPending) && { opacity: 0.5 },
+                ]}
+              >
+                {addRemarkMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Send size={16} color="#FFFFFF" />
+                )}
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -827,6 +1060,122 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#059669',
+  },
+  fullProfileSafe: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  profileHeroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  quickActionChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  quickActionText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  remarkHistoryItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 4,
+  },
+  remarkHistoryText: {
+    fontSize: 13,
+    color: '#0F172A',
+    lineHeight: 18,
+  },
+  remarkHistoryMeta: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  remarkComposerBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  remarkInputBox: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 100,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 13.5,
+    color: '#0F172A',
+  },
+  remarkSendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  resultSubjectText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  resultExamTitle: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  resultScoreText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0284C7',
+  },
+  resultGradeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+    marginTop: 2,
   },
   modalDoneBtn: {
     backgroundColor: '#059669',

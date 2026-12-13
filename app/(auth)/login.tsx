@@ -35,8 +35,7 @@ import {
   User,
   X,
 } from 'lucide-react-native';
-import { isAxiosError } from 'axios';
-import { getApiErrorMessage, getRetryAfterSeconds } from '@/services/api';
+import { getApiErrorMessage, getRetryAfterSeconds, isApiError } from '@/services/api';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -177,7 +176,7 @@ export default function LoginScreen() {
       }, 350);
     } catch (error) {
       void haptics.error();
-      const status = isAxiosError(error) ? error.response?.status : undefined;
+      const status = isApiError(error) ? error.response?.status : undefined;
       if (status === 429) {
         const retrySec = getRetryAfterSeconds(error, 10);
         setLockoutSecondsLeft(retrySec);
@@ -189,7 +188,7 @@ export default function LoginScreen() {
         'Unable to sign in. Please verify your credentials.'
       );
       const isServerOrPolicyError =
-        isAxiosError(error) &&
+        isApiError(error) &&
         (!error.response || status === 403 || (status !== undefined && status >= 500));
       if (isServerOrPolicyError) {
         setServerError(message);

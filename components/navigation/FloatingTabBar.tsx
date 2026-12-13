@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Platform,
   StyleSheet,
   Text,
@@ -66,12 +67,71 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
   // Generous bottom margin for floating Apple-style clearance
   const bottomMargin = Math.max(insets.bottom + 14, 28);
   const lastTapRef = React.useRef<{ key: string; time: number }>({ key: '', time: 0 });
+  const [barWidth, setBarWidth] = useState(0);
 
   // Only show main tabs registered in TAB_LABELS
   const visibleRoutes = state.routes.filter((route) => {
     const descriptor = descriptors[route.key];
     if ((descriptor?.options as any)?.href === null) return false;
     return Boolean(TAB_LABELS[route.name]);
+  });
+
+  const activeRouteKey = state.routes[state.index]?.key;
+  const activeVisibleIndex = Math.max(
+    0,
+    visibleRoutes.findIndex((r) => r.key === activeRouteKey)
+  );
+
+  const pillX = useRef(new Animated.Value(0)).current;
+  const morphProgress = useRef(new Animated.Value(0)).current;
+  const hasInitializedRef = useRef(false);
+
+  const tabSlotWidth =
+    barWidth > 20 && visibleRoutes.length > 0
+      ? (barWidth - 20) / visibleRoutes.length
+      : 0;
+  const targetPillX =
+    tabSlotWidth > 0 ? 10 + activeVisibleIndex * tabSlotWidth + (tabSlotWidth - 50) / 2 : 0;
+
+  useEffect(() => {
+    if (tabSlotWidth <= 0) return;
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      pillX.setValue(targetPillX);
+      morphProgress.setValue(0);
+      return;
+    }
+
+    Animated.parallel([
+      Animated.spring(pillX, {
+        toValue: targetPillX,
+        tension: 210,
+        friction: 22,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(morphProgress, {
+          toValue: 1,
+          duration: 110,
+          useNativeDriver: true,
+        }),
+        Animated.spring(morphProgress, {
+          toValue: 0,
+          tension: 190,
+          friction: 16,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }, [morphProgress, pillX, tabSlotWidth, targetPillX]);
+
+  const pillScaleX = morphProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.42],
+  });
+  const pillScaleY = morphProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.84],
   });
 
   return (
@@ -85,7 +145,15 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
       ]}
     >
       <View style={styles.floatingBarShadow}>
-        <View style={styles.floatingBar}>
+        <View
+          style={styles.floatingBar}
+          onLayout={(e) => {
+            const nextWidth = e.nativeEvent.layout.width;
+            if (nextWidth > 0 && Math.abs(nextWidth - barWidth) > 1) {
+              setBarWidth(nextWidth);
+            }
+          }}
+        >
           {Platform.OS === 'ios' ? (
             <BlurView
               intensity={75}
@@ -97,6 +165,23 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
               style={[
                 StyleSheet.absoluteFill,
                 { backgroundColor: 'rgba(255, 255, 255, 0.96)' },
+              ]}
+            />
+          )}
+
+          {tabSlotWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.morphPill,
+                {
+                  backgroundColor: activeColor,
+                  transform: [
+                    { translateX: pillX },
+                    { scaleX: pillScaleX },
+                    { scaleY: pillScaleY },
+                  ],
+                },
               ]}
             />
           )}
@@ -154,7 +239,7 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
               <View
                 style={[
                   styles.iconBox,
-                  isFocused
+                  tabSlotWidth === 0 && isFocused
                     ? [styles.iconBoxActive, { backgroundColor: activeColor }]
                     : styles.iconBoxInactive,
                 ]}
@@ -232,6 +317,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden', // REQUIRED FOR ANDROID: fixes the bug where dynamic focus reverts to square rectangle
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  morphPill: {
+    position: 'absolute',
+    top: 9,
+    left: 0,
+    width: 50,
+    height: 32,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
   },
   iconBoxActive: {
     backgroundColor: '#0066FF',

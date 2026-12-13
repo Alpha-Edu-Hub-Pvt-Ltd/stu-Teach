@@ -115,12 +115,18 @@ interface QuickActionItem {
 
 export default function TeacherHomeScreen() {
   const user = useAuthStore((s) => s.user);
+  const hasDismissedPasswordReminder = useAuthStore(
+    (s) => s.hasDismissedPasswordReminder
+  );
+  const dismissPasswordReminder = useAuthStore(
+    (s) => s.dismissPasswordReminder
+  );
   const router = useRouter();
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [isPasswordNoticeDismissed, setIsPasswordNoticeDismissed] = useState(false);
-  const showPasswordNotice = Boolean(user?.mustChangePassword) && !isPasswordNoticeDismissed;
+  const showPasswordNotice =
+    Boolean(user?.mustChangePassword) && !hasDismissedPasswordReminder;
 
   // Smooth scroll to top when re-tapping active Home navigation tab
   useEffect(() => {
@@ -153,6 +159,7 @@ export default function TeacherHomeScreen() {
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 15,
   });
 
   const dashboardQuery = useQuery({
@@ -167,13 +174,21 @@ export default function TeacherHomeScreen() {
   const institutionNicknameQuery = useQuery({
     queryKey: ['institution-app-display-name', user?.tenantId],
     queryFn: () => supabaseDataService.getInstitutionAppDisplayName(user?.tenantId),
-    enabled: Boolean(user?.tenantId),
+    enabled:
+      Boolean(user?.tenantId) &&
+      !facultyBundleQuery.isLoading &&
+      !facultyBundleQuery.data?.institution?.app_display_name,
+    staleTime: 1000 * 60 * 60 * 6,
   });
 
   const noticesQuery = useQuery({
     queryKey: ['campus-notices', user?.tenantId, 'TEACHER'],
     queryFn: () => studentService.getNotices(),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !facultyBundleQuery.isLoading &&
+      facultyBundleQuery.data?.notices === undefined,
+    staleTime: 1000 * 60 * 10,
   });
 
   const pendingQueueQuery = useQuery({
@@ -195,16 +210,45 @@ export default function TeacherHomeScreen() {
 
   const onRefresh = () => {
     void facultyBundleQuery.refetch();
-    void dashboardQuery.refetch();
-    void noticesQuery.refetch();
-    void institutionNicknameQuery.refetch();
+    if (!facultyBundleQuery.data?.teacher) void dashboardQuery.refetch();
+    if (facultyBundleQuery.data?.notices === undefined) void noticesQuery.refetch();
+    if (!facultyBundleQuery.data?.institution?.app_display_name) {
+      void institutionNicknameQuery.refetch();
+    }
     void pendingQueueQuery.refetch();
   };
 
   const bundle = facultyBundleQuery.data;
   const dashboard = dashboardQuery.data;
-  const noticesData = noticesQuery.data;
-  const allNotices = useMemo(() => noticesData ?? [], [noticesData]);
+  const bundleNotices = useMemo(() => {
+    const raw = bundle?.notices ?? [];
+    return raw.map((n) => {
+      const rawPriority = String(n.priority || '').toLowerCase();
+      const priority =
+        rawPriority === 'high' ? 'High' : rawPriority === 'low' ? 'Low' : 'Medium';
+      return {
+        id: n.id,
+        title: n.title,
+        content: n.content,
+        category: n.category || 'Academic',
+        targetAudience: n.target_audience || 'all',
+        priority,
+        date: n.created_at ? n.created_at.split('T')[0] : '',
+        createdAt: n.created_at,
+        isBanner: Boolean(n.is_banner),
+        bannerTitle: n.banner_title ?? null,
+        bannerSubtitle: n.banner_subtitle ?? null,
+        bannerTag1: n.banner_tag_1 ?? null,
+        bannerTag2: n.banner_tag_2 ?? null,
+        bannerTag3: n.banner_tag_3 ?? null,
+      };
+    });
+  }, [bundle?.notices]);
+
+  const allNotices = useMemo(
+    () => (bundleNotices.length > 0 ? bundleNotices : (noticesQuery.data ?? [])),
+    [bundleNotices, noticesQuery.data]
+  );
   const bannerNotices = useMemo(
     () => allNotices.filter((n) => Boolean(n.isBanner)),
     [allNotices]
@@ -277,7 +321,11 @@ export default function TeacherHomeScreen() {
     }
   };
 
-  const campusName = institutionNicknameQuery.data || '—';
+  const campusName =
+    bundle?.institution?.app_display_name ||
+    institutionNicknameQuery.data ||
+    bundle?.institution?.name ||
+    '—';
 
   const teacherProfile = (bundle?.teacher as any) || dashboard?.teacher;
   const teacherName =
@@ -807,9 +855,9 @@ export default function TeacherHomeScreen() {
       {/* Password Change Guidance Modal */}
       <PasswordNoticeModal
         visible={showPasswordNotice}
-        onClose={() => setIsPasswordNoticeDismissed(true)}
+        onClose={dismissPasswordReminder}
         onGoToProfile={() => {
-          setIsPasswordNoticeDismissed(true);
+          dismissPasswordReminder();
           router.push('/(teacher)/(tabs)/profile');
         }}
         role="TEACHER"

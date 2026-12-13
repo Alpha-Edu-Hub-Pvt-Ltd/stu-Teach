@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,18 +18,14 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
-  Search,
   Sparkles,
-  UserCheck,
-  Users,
 } from 'lucide-react-native';
 import { HomeroomMarksEntry } from '@/components/teacher/HomeroomMarksEntry';
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
-import { formatRosterFeeStatus } from '@/utils/feeStatus';
 
-type EvalOperation = 'marks' | 'exams' | 'pending' | 'directory';
+type EvalOperation = 'marks' | 'exams' | 'pending';
 
 interface OperationCardConfig {
   id: EvalOperation;
@@ -62,7 +57,7 @@ export default function TeacherEvaluationScreen() {
     selectedOperationOverride === 'HUB'
       ? null
       : selectedOperationOverride ??
-        (params.op && ['marks', 'exams', 'pending', 'directory'].includes(params.op)
+        (params.op && ['marks', 'exams', 'pending'].includes(params.op)
           ? (params.op as EvalOperation)
           : null);
 
@@ -90,8 +85,6 @@ export default function TeacherEvaluationScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
   }, [selectedOperation]);
-
-  const [searchQuery, setSearchQuery] = useState('');
 
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
@@ -136,14 +129,6 @@ export default function TeacherEvaluationScreen() {
     return dashboard?.students ?? [];
   }, [bundle, dashboard]);
 
-  const q = (searchQuery || '').trim().toLowerCase();
-  const filteredStudents = students.filter(
-    (s) =>
-      !q ||
-      (s.full_name || '').toLowerCase().includes(q) ||
-      (s.student_code || '').toLowerCase().includes(q)
-  );
-
   const OPERATION_CARDS: OperationCardConfig[] = [
     {
       id: 'marks',
@@ -172,15 +157,6 @@ export default function TeacherEvaluationScreen() {
       badgeColor: '#D97706',
       actionText: 'Check evaluation queue',
     },
-    {
-      id: 'directory',
-      title: 'Students Directory',
-      subtitle: 'View enrolled students',
-      badge: `${students.length} ENROLLED`,
-      badgeBg: '#ECFDF5',
-      badgeColor: '#059669',
-      actionText: 'Browse student records',
-    },
   ];
 
   const getOperationTitle = () => {
@@ -191,8 +167,6 @@ export default function TeacherEvaluationScreen() {
         return 'Exam Duties';
       case 'pending':
         return 'Pending Reviews';
-      case 'directory':
-        return 'Students Directory';
       default:
         return 'Evaluation & Grading';
     }
@@ -206,8 +180,6 @@ export default function TeacherEvaluationScreen() {
         return 'Invigilation Roster & Examination Hall Schedule';
       case 'pending':
         return 'Evaluation Queue & Unreviewed Submissions';
-      case 'directory':
-        return 'Enrolled Student Records & Attendance Rates';
       default:
         return 'Assessment Registry & Examination Operations';
     }
@@ -221,8 +193,6 @@ export default function TeacherEvaluationScreen() {
         return <Calendar size={24} color="#2563EB" strokeWidth={2.2} />;
       case 'pending':
         return <Clock size={24} color="#D97706" strokeWidth={2.2} />;
-      case 'directory':
-        return <Users size={24} color="#059669" strokeWidth={2.2} />;
     }
   };
 
@@ -487,74 +457,6 @@ export default function TeacherEvaluationScreen() {
                 )}
               </View>
             )}
-
-            {/* OPERATION 4: STUDENTS DIRECTORY */}
-            {selectedOperation === 'directory' && (
-              <View style={styles.cardSection}>
-                <View style={styles.searchBarContainer}>
-                  <Search size={18} color="#94A3B8" />
-                  <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search by student name or code..."
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    placeholderTextColor="#94A3B8"
-                  />
-                </View>
-
-                <View style={styles.sectionTitleRow}>
-                  <Text style={styles.sectionTitle}>Enrolled Students</Text>
-                  <Text style={styles.sectionMeta}>{filteredStudents.length} Found</Text>
-                </View>
-
-                {filteredStudents.length > 0 ? (
-                  <View style={styles.directoryList}>
-                    {filteredStudents.map((student) => (
-                      <View key={student.id} style={styles.directoryCard}>
-                        <View style={styles.dirAvatar}>
-                          <Text style={styles.dirAvatarText}>
-                            {(student.full_name || 'S').charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.dirName}>{student.full_name}</Text>
-                          <Text style={styles.dirMeta}>
-                            {student.student_code}
-                            {student.class_grade ? ` • Class ${student.class_grade}` : ''}
-                            {student.section ? ` - ${student.section}` : ''}
-                          </Text>
-                          <Text style={styles.dirRoll}>Roll No: {student.roll_number ?? '—'}</Text>
-                        </View>
-                        <View style={styles.dirRightColumn}>
-                          <View style={styles.attendanceRateBadge}>
-                            <Text style={styles.attendanceRateText}>
-                              {student.attendance_percentage !== undefined ? `${student.attendance_percentage}%` : '—'}
-                            </Text>
-                          </View>
-                          <Text style={styles.feeStatusText}>
-                            {
-                              formatRosterFeeStatus(
-                                (student as { fee_status?: string | null }).fee_status,
-                                (student as { fee_amount_paid?: number | null }).fee_amount_paid,
-                                (student as { fee_amount_due?: number | null }).fee_amount_due
-                              ).label
-                            }
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <View style={styles.emptyContainer}>
-                    <UserCheck size={36} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>No Students Match Query</Text>
-                    <Text style={styles.emptyDesc}>
-                      Try searching with a different name or admission code.
-                    </Text>
-                  </View>
-                )}
-              </View>
-            )}
           </View>
         )}
 
@@ -571,12 +473,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   topHeader: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
@@ -589,12 +490,12 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '800',
     color: '#0F172A',
+    letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 12,
     color: '#64748B',
     marginTop: 2,
-    fontWeight: '500',
   },
   headerTitleRowWithBack: {
     flexDirection: 'row',
@@ -626,15 +527,13 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
   roleBadge: {
+    backgroundColor: '#ECFDF5',
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderRadius: 8,
   },
   roleBadgeText: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
     color: '#059669',
     letterSpacing: 0.6,
@@ -898,22 +797,6 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontWeight: '600',
   },
-  searchBarContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0F172A',
-  },
   directoryList: {
     gap: 8,
   },
@@ -935,11 +818,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dirAvatarText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#059669',
-  },
   dirName: {
     fontSize: 14.5,
     fontWeight: '700',
@@ -955,10 +833,6 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginTop: 1,
   },
-  dirRightColumn: {
-    alignItems: 'flex-end',
-    gap: 4,
-  },
   attendanceRateBadge: {
     backgroundColor: '#ECFDF5',
     paddingHorizontal: 7,
@@ -968,11 +842,6 @@ const styles = StyleSheet.create({
   attendanceRateText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#059669',
-  },
-  feeStatusText: {
-    fontSize: 10,
-    fontWeight: '700',
     color: '#059669',
   },
   emptyContainer: {

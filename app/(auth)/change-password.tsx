@@ -5,6 +5,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -92,19 +93,19 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
-        className="flex-1"
+        style={styles.flex1}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          className="flex-1"
+          style={styles.flex1}
           contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
         >
-          <View className="w-full max-w-[440px] self-center flex-1 px-6 pt-8 pb-8 justify-between">
+          <View style={styles.container}>
             <View>
-              <View className="flex-row items-center justify-between mb-4">
+              <View style={styles.topRow}>
                 <Pressable
                   onPress={() =>
                     router.canGoBack()
@@ -116,34 +117,33 @@ export default function ChangePasswordScreen() {
                         )
                   }
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  className="w-10 h-10 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
+                  style={({ pressed }) => [
+                    styles.backButton,
+                    pressed && styles.backButtonPressed,
+                  ]}
                   accessibilityLabel="Back"
                 >
                   <ArrowLeft size={20} color="#334155" />
                 </Pressable>
               </View>
 
-              <View className="h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
+              <View style={styles.iconBox}>
                 <KeyRound size={28} color="#0066FF" />
               </View>
 
-              <Text className="mt-5 text-[26px] font-extrabold text-slate-900">
-                Update your password
-              </Text>
-              <Text className="mt-2 text-[15px] leading-5 text-slate-500">
+              <Text style={styles.title}>Update your password</Text>
+              <Text style={styles.subtitle}>
                 For your security, please set a new password before continuing
                 to Alphyn.
               </Text>
 
               {serverError ? (
-                <View className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3">
-                  <Text className="text-sm font-medium text-red-700">
-                    {serverError}
-                  </Text>
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{serverError}</Text>
                 </View>
               ) : null}
 
-              <View className="mt-6 gap-3.5">
+              <View style={styles.formGroup}>
                 <Controller
                   control={control}
                   name="oldPassword"
@@ -197,14 +197,15 @@ export default function ChangePasswordScreen() {
             <Pressable
               onPress={() => void handleSubmit(onSubmit)()}
               disabled={isSubmitting}
-              className="mt-8 h-14 items-center justify-center rounded-full bg-[#0066FF] active:bg-[#0052CC]"
+              style={({ pressed }) => [
+                styles.submitButton,
+                pressed && styles.submitButtonPressed,
+              ]}
             >
               {isSubmitting ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text className="text-[16px] font-bold text-white">
-                  Save & Continue
-                </Text>
+                <Text style={styles.submitButtonText}>Save & Continue</Text>
               )}
             </Pressable>
           </View>
@@ -213,3 +214,94 @@ export default function ChangePasswordScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  flex1: {
+    flex: 1,
+  },
+  container: {
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 32,
+    paddingBottom: 32,
+    justifyContent: 'space-between',
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backButtonPressed: {
+    backgroundColor: '#E2E8F0',
+  },
+  iconBox: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: '#EFF6FF',
+  },
+  title: {
+    marginTop: 20,
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  subtitle: {
+    marginTop: 8,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#64748B',
+  },
+  errorBox: {
+    marginTop: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  errorText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#B91C1C',
+  },
+  formGroup: {
+    marginTop: 24,
+    gap: 14,
+  },
+  submitButton: {
+    marginTop: 32,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: '#0066FF',
+  },
+  submitButtonPressed: {
+    backgroundColor: '#0052CC',
+  },
+  submitButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});

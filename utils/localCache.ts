@@ -5,7 +5,7 @@ const CACHE_PREFIX = 'alpha_eduhub_cache_v2:';
 const LEGACY_CACHE_PREFIX = 'alpha_eduhub_cache_v1:';
 const CACHE_KEY_STORE = 'alpha_local_cache_key_v1';
 const MAX_CACHE_AGE_MS = 1000 * 60 * 60 * 24; // 24 hours
-const MAX_CACHE_ENTRY_BYTES = 256 * 1024; // 256 KB per entry cap
+const MAX_CACHE_ENTRY_BYTES = 512 * 1024; // 512 KB per entry cap
 
 let inMemoryCacheKey: Uint8Array | null = null;
 

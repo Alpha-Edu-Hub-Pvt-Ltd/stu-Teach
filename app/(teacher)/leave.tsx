@@ -82,10 +82,8 @@ export default function TeacherLeaveScreen() {
   const leaveQuery = useQuery({
     queryKey: ['teacher-leave', user?.userId],
     queryFn: () => teacherService.getLeave(user!.userId),
-    enabled:
-      Boolean(user?.userId) &&
-      facultyBundleQuery.isFetched &&
-      !facultyBundleQuery.data?.teacher,
+    enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 10,
   });
 
   const dashboardQuery = useQuery({
@@ -188,7 +186,7 @@ export default function TeacherLeaveScreen() {
     );
   }, [debouncedStudentSearch, historyStudentLeaves, pendingStudentLeaves, studentSubTab]);
 
-  const teacherApplications = useMemo(() => {
+  const leaveApplicationsList = useMemo(() => {
     const sbRows =
       (sbTeacherLeavesQuery.data?.length
         ? sbTeacherLeavesQuery.data
@@ -213,6 +211,45 @@ export default function TeacherLeaveScreen() {
     leaveData?.applications,
     sbTeacherLeavesQuery.data,
   ]);
+
+  const computedQuota = useMemo(() => {
+    if (leaveData?.quota) return leaveData.quota;
+    const approvedDays = (matcher: (t: string) => boolean) =>
+      leaveApplicationsList
+        .filter(
+          (a) =>
+            String(a.status || '').toUpperCase() === 'APPROVED' &&
+            matcher(String(a.leave_type || '').toLowerCase())
+        )
+        .reduce((sum, a) => sum + (Number(a.days_count) || 0), 0);
+
+    const casualTaken = approvedDays((t) => t.includes('casual') || t === 'cl');
+    const earnedTaken = approvedDays((t) => t.includes('earned') || t === 'el');
+    const medicalTaken = approvedDays(
+      (t) => t.includes('medical') || t.includes('sick') || t === 'ml'
+    );
+    const casualBalance = Math.max(0, 12 - casualTaken);
+    const earnedBalance = Math.max(0, 15 - earnedTaken);
+    const medicalBalance = Math.max(0, 10 - medicalTaken);
+
+    return {
+      casual_leave_quota: 12,
+      casual_leave_taken: casualTaken,
+      casual_leave_balance: casualBalance,
+      earned_leave_quota: 15,
+      earned_leave_taken: earnedTaken,
+      earned_leave_balance: earnedBalance,
+      medical_leave_quota: 10,
+      medical_leave_taken: medicalTaken,
+      medical_leave_balance: medicalBalance,
+      total_remaining_days:
+        leaveBalance !== undefined
+          ? Number(leaveBalance)
+          : casualBalance + earnedBalance + medicalBalance,
+    };
+  }, [leaveApplicationsList, leaveBalance, leaveData?.quota]);
+
+  const teacherApplications = leaveApplicationsList;
 
   const applyLeaveMutation = useMutation({
     mutationFn: async (payload: {
@@ -532,11 +569,7 @@ export default function TeacherLeaveScreen() {
                 <View>
                   <Text style={styles.heroLabel}>Total Remaining Balance</Text>
                   <Text style={styles.heroValue}>
-                    {leaveData?.quota?.total_remaining_days !== undefined
-                      ? `${leaveData.quota.total_remaining_days} Days`
-                      : leaveBalance !== undefined
-                        ? `${leaveBalance} Days`
-                        : '—'}
+                    {`${computedQuota.total_remaining_days} Days`}
                   </Text>
                 </View>
                 <View style={styles.heroIconCircle}>
@@ -551,10 +584,7 @@ export default function TeacherLeaveScreen() {
               <View style={styles.quotaCard}>
                 <Text style={styles.quotaType}>Casual (CL)</Text>
                 <Text style={styles.quotaCount}>
-                  {leaveData?.quota?.casual_leave_balance !== undefined &&
-                  leaveData?.quota?.casual_leave_quota !== undefined
-                    ? `${leaveData.quota.casual_leave_balance} / ${leaveData.quota.casual_leave_quota}`
-                    : '—'}
+                  {`${computedQuota.casual_leave_balance} / ${computedQuota.casual_leave_quota}`}
                 </Text>
                 <Text style={styles.quotaSub}>Days remaining</Text>
               </View>
@@ -562,10 +592,7 @@ export default function TeacherLeaveScreen() {
               <View style={styles.quotaCard}>
                 <Text style={styles.quotaType}>Earned (EL)</Text>
                 <Text style={styles.quotaCount}>
-                  {leaveData?.quota?.earned_leave_balance !== undefined &&
-                  leaveData?.quota?.earned_leave_quota !== undefined
-                    ? `${leaveData.quota.earned_leave_balance} / ${leaveData.quota.earned_leave_quota}`
-                    : '—'}
+                  {`${computedQuota.earned_leave_balance} / ${computedQuota.earned_leave_quota}`}
                 </Text>
                 <Text style={styles.quotaSub}>Days remaining</Text>
               </View>
@@ -573,10 +600,7 @@ export default function TeacherLeaveScreen() {
               <View style={styles.quotaCard}>
                 <Text style={styles.quotaType}>Medical (ML)</Text>
                 <Text style={styles.quotaCount}>
-                  {leaveData?.quota?.medical_leave_balance !== undefined &&
-                  leaveData?.quota?.medical_leave_quota !== undefined
-                    ? `${leaveData.quota.medical_leave_balance} / ${leaveData.quota.medical_leave_quota}`
-                    : '—'}
+                  {`${computedQuota.medical_leave_balance} / ${computedQuota.medical_leave_quota}`}
                 </Text>
                 <Text style={styles.quotaSub}>Days remaining</Text>
               </View>

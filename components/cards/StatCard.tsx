@@ -1,17 +1,38 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 interface StatCardProps {
   label: string;
   value: string;
-  accent?: string;
+  accentColor?: string;
 }
 
-export function StatCard({ label, value, accent = 'text-slate-900' }: StatCardProps) {
+export function StatCard({ label, value, accentColor = '#0F172A' }: StatCardProps) {
   return (
-    <View className="flex-1 rounded-2xl border border-slate-200 bg-white p-4">
-      <Text className="text-xs font-medium text-slate-500">{label}</Text>
-      <Text className={`mt-1.5 text-xl font-extrabold ${accent}`}>{value}</Text>
+    <View style={styles.card}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.value, { color: accentColor }]}>{value}</Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  value: {
+    marginTop: 6,
+    fontSize: 20,
+    fontWeight: '800',
+  },
+});

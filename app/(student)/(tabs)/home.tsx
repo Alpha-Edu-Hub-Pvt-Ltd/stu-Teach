@@ -106,11 +106,17 @@ function formatFeeStatus(status?: string): string {
 
 export default function StudentHomeScreen() {
   const user = useAuthStore((s) => s.user);
+  const hasDismissedPasswordReminder = useAuthStore(
+    (s) => s.hasDismissedPasswordReminder
+  );
+  const dismissPasswordReminder = useAuthStore(
+    (s) => s.dismissPasswordReminder
+  );
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const noticesYRef = useRef<number>(0);
-  const [isPasswordNoticeDismissed, setIsPasswordNoticeDismissed] = useState(false);
-  const showPasswordNotice = Boolean(user?.mustChangePassword) && !isPasswordNoticeDismissed;
+  const showPasswordNotice =
+    Boolean(user?.mustChangePassword) && !hasDismissedPasswordReminder;
 
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
@@ -218,7 +224,7 @@ export default function StudentHomeScreen() {
     enabled:
       Boolean(user?.userId) &&
       !studentBundleQuery.isLoading &&
-      !(studentBundleQuery.data?.notices?.length),
+      studentBundleQuery.data?.notices === undefined,
     staleTime: 1000 * 60 * 10,
   });
 
@@ -246,7 +252,7 @@ export default function StudentHomeScreen() {
     void studentBundleQuery.refetch();
     if (!studentBundleQuery.data?.student) void profileQuery.refetch();
     if (!studentBundleQuery.data?.attendance) void attendanceQuery.refetch();
-    if (!(studentBundleQuery.data?.notices?.length)) void noticesQuery.refetch();
+    if (studentBundleQuery.data?.notices === undefined) void noticesQuery.refetch();
     if (!studentBundleQuery.data?.institution?.app_display_name) {
       void institutionNicknameQuery.refetch();
     }
@@ -877,9 +883,9 @@ export default function StudentHomeScreen() {
       {/* Password Change Guidance Modal */}
       <PasswordNoticeModal
         visible={showPasswordNotice}
-        onClose={() => setIsPasswordNoticeDismissed(true)}
+        onClose={dismissPasswordReminder}
         onGoToProfile={() => {
-          setIsPasswordNoticeDismissed(true);
+          dismissPasswordReminder();
           router.navigate('/(student)/(tabs)/profile');
         }}
         role="STUDENT"

@@ -1,4 +1,3 @@
-import axios, { AxiosError, AxiosInstance } from 'axios';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -24,50 +23,226 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorizedCallback = handler;
 }
 
-export const apiClient: AxiosInstance = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 15000,
-  headers: {
+export interface ApiRequestConfig {
+  params?: Record<string, string | number | boolean | null | undefined>;
+  headers?: Record<string, string>;
+  timeout?: number;
+}
+
+export interface ApiResponse<T = unknown> {
+  data: T;
+  status?: number;
+  headers?: Record<string, string>;
+}
+
+export interface ApiErrorShape {
+  isApiError?: boolean;
+  isAxiosError?: boolean;
+  code?: string;
+  config?: { url?: string };
+  response?: {
+    status: number;
+    data?: unknown;
+    headers?: Record<string, string>;
+  };
+}
+
+export class ApiError extends Error implements ApiErrorShape {
+  readonly isApiError = true;
+  readonly isAxiosError = true;
+  readonly code?: string;
+  readonly config?: { url?: string };
+  readonly response?: {
+    status: number;
+    data?: unknown;
+    headers?: Record<string, string>;
+  };
+
+  constructor(
+    message: string,
+    options?: {
+      code?: string;
+      url?: string;
+      status?: number;
+      data?: unknown;
+      headers?: Record<string, string>;
+    }
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = options?.code;
+    this.config = options?.url ? { url: options.url } : undefined;
+    if (options?.status !== undefined) {
+      this.response = {
+        status: options.status,
+        data: options.data,
+        headers: options.headers,
+      };
+    }
+  }
+}
+
+export function isApiError(error: unknown): error is ApiErrorShape & Error {
+  if (error instanceof ApiError) return true;
+  if (error && typeof error === 'object') {
+    const candidate = error as ApiErrorShape;
+    return candidate.isApiError === true || candidate.isAxiosError === true;
+  }
+  return false;
+}
+
+function buildUrl(
+  url: string,
+  params?: Record<string, string | number | boolean | null | undefined>
+): string {
+  const base = url.startsWith('http://') || url.startsWith('https://')
+    ? url
+    : `${API_BASE_URL.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`;
+
+  if (!params) return base;
+  const entries = Object.entries(params).filter(
+    ([, val]) => val !== undefined && val !== null
+  );
+  if (entries.length === 0) return base;
+
+  const qs = entries
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  return base.includes('?') ? `${base}&${qs}` : `${base}?${qs}`;
+}
+
+function normalizeHeaders(headers?: Headers): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!headers) return result;
+  headers.forEach((value, key) => {
+    result[key.toLowerCase()] = value;
+  });
+  return result;
+}
+
+function isAuthEndpoint(url: string): boolean {
+  return (
+    url.includes('/api/auth/login') ||
+    url.includes('/api/auth/change-password') ||
+    url.includes('/api/auth/forgot-password') ||
+    url.includes('/api/auth/reset-password')
+  );
+}
+
+async function request<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string,
+  data?: unknown,
+  config?: ApiRequestConfig
+): Promise<ApiResponse<T>> {
+  const fullUrl = buildUrl(url, config?.params);
+  const timeoutMs = config?.timeout ?? 15000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-client-platform': 'mobile',
-  },
-});
-
-apiClient.interceptors.request.use((config) => {
+    ...(config?.headers ?? {}),
+  };
   if (authToken) {
-    config.headers.Authorization = `Bearer ${authToken}`;
+    headers.Authorization = `Bearer ${authToken}`;
   }
   if (authTenantId) {
-    config.headers['x-institution-id'] = authTenantId;
+    headers['x-institution-id'] = authTenantId;
   }
-  return config;
-});
 
-apiClient.interceptors.response.use(
-  (response) => response,
-  (error: AxiosError<{ error?: string; message?: string }>) => {
-    const status = error.response?.status;
-    const requestUrl = error.config?.url ?? '';
+  let res: Response;
+  try {
+    res = await fetch(fullUrl, {
+      method,
+      headers,
+      body:
+        method === 'GET' || method === 'DELETE' || data === undefined
+          ? undefined
+          : JSON.stringify(data),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError('Request timed out. Check your internet connection.', {
+        code: 'ECONNABORTED',
+        url,
+      });
+    }
+    throw new ApiError(
+      err instanceof Error ? err.message : 'Network error. Please verify your internet connection.',
+      { url }
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
-    // Do not trigger global logout on auth endpoints themselves (e.g. wrong current password)
-    const isAuthEndpoint =
-      requestUrl.includes('/api/auth/login') ||
-      requestUrl.includes('/api/auth/change-password') ||
-      requestUrl.includes('/api/auth/forgot-password') ||
-      requestUrl.includes('/api/auth/reset-password');
-    if (status === 401 && !isAuthEndpoint) {
+  const responseHeaders = normalizeHeaders(res.headers);
+  let parsedData: unknown = undefined;
+  try {
+    const rawText = await res.text();
+    if (rawText) {
+      try {
+        parsedData = JSON.parse(rawText);
+      } catch {
+        parsedData = rawText;
+      }
+    }
+  } catch {
+    parsedData = undefined;
+  }
+
+  if (!res.ok) {
+    if (res.status === 401 && !isAuthEndpoint(url)) {
       onUnauthorizedCallback?.();
     }
-
-    return Promise.reject(error);
+    const errBody = parsedData as
+      | { error?: string; message?: string; detail?: string; msg?: string }
+      | undefined;
+    const msg =
+      (errBody && typeof errBody === 'object'
+        ? errBody.error || errBody.message || errBody.detail || errBody.msg
+        : undefined) || `Request failed with status ${res.status}`;
+    throw new ApiError(msg, {
+      status: res.status,
+      data: parsedData,
+      headers: responseHeaders,
+      url,
+    });
   }
-);
+
+  return {
+    data: parsedData as T,
+    status: res.status,
+    headers: responseHeaders,
+  };
+}
+
+export const apiClient = {
+  get<T = unknown>(url: string, config?: ApiRequestConfig): Promise<ApiResponse<T>> {
+    return request<T>('GET', url, undefined, config);
+  },
+  post<T = unknown>(url: string, data?: unknown, config?: ApiRequestConfig): Promise<ApiResponse<T>> {
+    return request<T>('POST', url, data, config);
+  },
+  put<T = unknown>(url: string, data?: unknown, config?: ApiRequestConfig): Promise<ApiResponse<T>> {
+    return request<T>('PUT', url, data, config);
+  },
+  patch<T = unknown>(url: string, data?: unknown, config?: ApiRequestConfig): Promise<ApiResponse<T>> {
+    return request<T>('PATCH', url, data, config);
+  },
+  delete<T = unknown>(url: string, config?: ApiRequestConfig): Promise<ApiResponse<T>> {
+    return request<T>('DELETE', url, undefined, config);
+  },
+};
 
 /**
  * Extracts Retry-After delay (in seconds) from an HTTP 429 response, falling back cleanly.
  */
 export function getRetryAfterSeconds(error: unknown, fallbackSeconds = 10): number {
-  if (!axios.isAxiosError(error) || !error.response) return fallbackSeconds;
+  if (!isApiError(error) || !error.response) return fallbackSeconds;
   const headerVal =
     error.response.headers?.['retry-after'] ??
     error.response.headers?.['Retry-After'];
@@ -94,10 +269,10 @@ export function getRetryAfterSeconds(error: unknown, fallbackSeconds = 10): numb
 }
 
 /**
- * Extracts a human-readable error message from an Axios error or unknown failure.
+ * Extracts a human-readable error message from an API error or unknown failure.
  */
 export function getApiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
-  if (axios.isAxiosError(error)) {
+  if (isApiError(error)) {
     const status = error.response?.status;
     const data = error.response?.data as
       | { error?: string; message?: string; detail?: string; msg?: string }

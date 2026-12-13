@@ -24,7 +24,6 @@ import {
   ArrowRight,
   BookOpen,
   Bot,
-  BrainCircuit,
   Calendar,
   Check,
   ChevronRight,
@@ -72,7 +71,6 @@ export default function TeacherAssignmentsScreen() {
 
   // Filters
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('ALL');
-  const [selectedTypeFilter, setSelectedTypeFilter] = useState<'ALL' | 'ONLINE_TEST' | 'HOMEWORK'>('ALL');
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -87,7 +85,6 @@ export default function TeacherAssignmentsScreen() {
   const [aiSubject, setAiSubject] = useState('Mathematics');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiGeneratedQuestions, setAiGeneratedQuestions] = useState<TestQuestion[]>([]);
-  const [aiGeneratorSource, setAiGeneratorSource] = useState<'GROQ_AI' | 'CURRICULUM_ENGINE' | null>(null);
   const [aiDueDate, setAiDueDate] = useState('');
   const [aiTimeLimit, setAiTimeLimit] = useState('20');
 
@@ -309,10 +306,9 @@ export default function TeacherAssignmentsScreen() {
         selectedClassFilter === 'ALL' ||
         item.targetClass?.toLowerCase() === selectedClassFilter.toLowerCase() ||
         `${item.classGrade}-${item.section}`.toLowerCase() === selectedClassFilter.toLowerCase();
-      const matchType = selectedTypeFilter === 'ALL' || item.type === selectedTypeFilter;
-      return matchClass && matchType;
+      return matchClass;
     });
-  }, [assignments, selectedClassFilter, selectedTypeFilter]);
+  }, [assignments, selectedClassFilter]);
 
   // Aggregated Metrics
   const totalTasksCount = assignments.length;
@@ -418,7 +414,6 @@ export default function TeacherAssignmentsScreen() {
       });
 
       setAiGeneratedQuestions(result.questions);
-      setAiGeneratorSource(result.source);
       setAiStage('PREVIEW');
       void haptics.success();
     } catch {
@@ -602,58 +597,6 @@ export default function TeacherAssignmentsScreen() {
               );
             })}
           </ScrollView>
-
-          {/* Type Sub-Filter */}
-          <View style={styles.typeSwitcherRow}>
-            <Pressable
-              onPress={() => setSelectedTypeFilter('ALL')}
-              style={[
-                styles.typePill,
-                selectedTypeFilter === 'ALL' && styles.typePillActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.typePillText,
-                  selectedTypeFilter === 'ALL' && styles.typePillTextActive,
-                ]}
-              >
-                All Types
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSelectedTypeFilter('ONLINE_TEST')}
-              style={[
-                styles.typePill,
-                selectedTypeFilter === 'ONLINE_TEST' && styles.typePillActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.typePillText,
-                  selectedTypeFilter === 'ONLINE_TEST' && styles.typePillTextActive,
-                ]}
-              >
-                Online Tests
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSelectedTypeFilter('HOMEWORK')}
-              style={[
-                styles.typePill,
-                selectedTypeFilter === 'HOMEWORK' && styles.typePillActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.typePillText,
-                  selectedTypeFilter === 'HOMEWORK' && styles.typePillTextActive,
-                ]}
-              >
-                Homework / Projects
-              </Text>
-            </Pressable>
-          </View>
         </View>
 
         {/* ASSIGNMENTS ROSTER */}
@@ -774,7 +717,12 @@ export default function TeacherAssignmentsScreen() {
 
             {/* STAGE 1: CONFIGURATION */}
             {aiStage === 'CONFIG' && (
-              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 440 }}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingBottom: 24 }}
+              >
                 <View style={{ gap: 14, paddingVertical: 10 }}>
                   {/* Topic Input */}
                   <View style={{ gap: 5 }}>
@@ -915,16 +863,7 @@ export default function TeacherAssignmentsScreen() {
             {/* STAGE 2: TEACHER PREVIEW ALL 10 MCQS */}
             {aiStage === 'PREVIEW' && (
               <View style={{ flex: 1 }}>
-                <View style={styles.previewNoticeBanner}>
-                  <BrainCircuit size={15} color="#0066FF" />
-                  <Text style={styles.previewNoticeText}>
-                    {aiGeneratorSource === 'GROQ_AI'
-                      ? 'Generated via Institutional AI Engine. Review all 10 MCQs below. Correct answers are revealed to students only after submission.'
-                      : 'Review all 10 MCQs below. Correct answers will be revealed to students only after completion.'}
-                  </Text>
-                </View>
-
-                <View style={{ marginVertical: 6 }}>
+                <View style={{ marginBottom: 6 }}>
                   <DatePickerField
                     label="Due Date"
                     value={aiDueDate}
@@ -2123,12 +2062,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   mcqPreviewCard: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 14,
-    gap: 8,
+    padding: 15,
+    gap: 10,
   },
   mcqCardTop: {
     flexDirection: 'row',
@@ -2150,23 +2089,23 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
   mcqQuestionText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: '#1E293B',
     lineHeight: 20,
   },
   mcqOptionsList: {
-    gap: 6,
+    gap: 7,
     marginTop: 2,
   },
   mcqOptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 7,
+    paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },

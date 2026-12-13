@@ -96,7 +96,7 @@ export function PasswordNoticeModal({
               haptic="selection"
               style={styles.dismissButton}
             >
-              <Text style={styles.dismissButtonText}>Got It</Text>
+              <Text style={styles.dismissButtonText}>OK</Text>
             </AnimatedPressable>
 
             {onGoToProfile ? (

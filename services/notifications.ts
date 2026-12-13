@@ -163,6 +163,21 @@ export function subscribeNotificationResponseSafe(
   }
 }
 
+export function subscribeNotificationReceivedSafe(
+  listener: () => void
+): () => void {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return () => {};
+  try {
+    const sub = Notifications.addNotificationReceivedListener(() => {
+      listener();
+    });
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
 export interface PushDispatchResult {
   success: boolean;
   queued?: boolean;

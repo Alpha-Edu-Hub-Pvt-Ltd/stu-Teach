@@ -1,6 +1,5 @@
-import { isAxiosError } from 'axios';
 import { Linking } from 'react-native';
-import { apiClient, getApiErrorMessage } from '@/services/api';
+import { apiClient, getApiErrorMessage, isApiError } from '@/services/api';
 import { normalizeExternalUrl } from '@/utils/url';
 
 export type R2PresignFolder =
@@ -135,7 +134,7 @@ export async function uploadFileToR2(params: {
       ...(params.institutionId ? { institutionId: params.institutionId } : {}),
     });
   } catch (err) {
-    if (isAxiosError(err) && err.response?.status === 503) {
+    if (isApiError(err) && err.response?.status === 503) {
       throw new StorageNotConfiguredError(getApiErrorMessage(err));
     }
     throw new Error(getApiErrorMessage(err, 'Unable to initialize file upload.'));

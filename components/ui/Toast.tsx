@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Animated, Text, View, useAnimatedValue } from 'react-native';
+import { Animated, StyleSheet, Text, View, useAnimatedValue } from 'react-native';
 import { CheckCircle2 } from 'lucide-react-native';
 
 interface ToastProps {
@@ -35,21 +35,53 @@ export function SuccessToast({ visible, message }: ToastProps) {
 
   return (
     <Animated.View
-      style={{
-        opacity,
-        transform: [{ translateY }],
-        zIndex: 9999,
-        elevation: 20,
-      }}
+      style={[
+        styles.wrapper,
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
+      ]}
       pointerEvents="none"
-      className="absolute top-14 left-5 right-5 z-50 items-center"
     >
-      <View className="w-full max-w-[420px] flex-row items-center rounded-2xl bg-emerald-600 px-4 py-3.5 shadow-lg">
+      <View style={styles.card}>
         <CheckCircle2 size={20} color="#FFFFFF" strokeWidth={2.4} />
-        <Text className="ml-2.5 flex-1 text-sm font-bold text-white">
-          {message}
-        </Text>
+        <Text style={styles.message}>{message}</Text>
       </View>
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrapper: {
+    position: 'absolute',
+    top: 56,
+    left: 20,
+    right: 20,
+    zIndex: 9999,
+    elevation: 20,
+    alignItems: 'center',
+  },
+  card: {
+    width: '100%',
+    maxWidth: 420,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    backgroundColor: '#059669',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  message: {
+    marginLeft: 10,
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});

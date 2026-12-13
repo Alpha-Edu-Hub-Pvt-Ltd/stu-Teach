@@ -5,6 +5,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -22,8 +23,7 @@ import {
   Mail,
   ShieldCheck,
 } from 'lucide-react-native';
-import { isAxiosError } from 'axios';
-import { getApiErrorMessage, getRetryAfterSeconds } from '@/services/api';
+import { getApiErrorMessage, getRetryAfterSeconds, isApiError } from '@/services/api';
 import { authService } from '@/services/auth';
 import { haptics } from '@/utils/haptics';
 
@@ -90,7 +90,7 @@ export default function ForgotPasswordScreen() {
       }
     } catch (err) {
       void haptics.error();
-      if (isAxiosError(err) && err.response?.status === 429) {
+      if (isApiError(err) && err.response?.status === 429) {
         const retrySec = getRetryAfterSeconds(err, 10);
         setCooldownSeconds(retrySec);
         setErrorMessage(`Too many requests. Please wait ${retrySec}s before trying again.`);
@@ -144,7 +144,7 @@ export default function ForgotPasswordScreen() {
       }
     } catch (err) {
       void haptics.error();
-      if (isAxiosError(err) && err.response?.status === 429) {
+      if (isApiError(err) && err.response?.status === 429) {
         const retrySec = getRetryAfterSeconds(err, 10);
         setCooldownSeconds(retrySec);
         setErrorMessage(`Too many attempts. Please wait ${retrySec}s before trying again.`);
@@ -159,18 +159,18 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
-        className="flex-1"
+        style={styles.flex1}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
-          className="flex-1"
+          style={styles.flex1}
           contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View className="w-full max-w-[440px] self-center flex-1 px-6 pt-4 pb-8 justify-between">
+          <View style={styles.container}>
             <View>
               <Pressable
                 onPress={() => {
@@ -182,13 +182,13 @@ export default function ForgotPasswordScreen() {
                   }
                 }}
                 hitSlop={10}
-                className="h-11 w-11 items-center justify-center rounded-full bg-slate-100"
+                style={styles.backButton}
                 accessibilityLabel="Go back"
               >
                 <ArrowLeft size={20} color="#1E293B" />
               </Pressable>
 
-              <View className="mt-6 h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
+              <View style={styles.iconBox}>
                 {step === 'SUCCESS' ? (
                   <CheckCircle2 size={28} color="#16A34A" />
                 ) : step === 'VERIFY_AND_RESET' ? (
@@ -198,14 +198,14 @@ export default function ForgotPasswordScreen() {
                 )}
               </View>
 
-              <Text className="mt-5 text-[26px] font-extrabold text-slate-900">
+              <Text style={styles.title}>
                 {step === 'SUCCESS'
                   ? 'Password Updated'
                   : step === 'VERIFY_AND_RESET'
                   ? 'Verify Code & Reset'
                   : 'Reset your password'}
               </Text>
-              <Text className="mt-2 text-[15px] leading-6 text-slate-500">
+              <Text style={styles.subtitle}>
                 {step === 'SUCCESS'
                   ? 'Your password has been securely updated. You can now sign in with your new credentials.'
                   : step === 'VERIFY_AND_RESET'
@@ -214,30 +214,24 @@ export default function ForgotPasswordScreen() {
               </Text>
 
               {errorMessage && (
-                <View className="mt-4 flex-row items-start rounded-2xl border border-red-200 bg-red-50 p-3.5">
+                <View style={styles.errorBanner}>
                   <AlertCircle size={18} color="#DC2626" style={{ marginTop: 2 }} />
-                  <Text className="ml-2.5 flex-1 text-xs font-semibold leading-5 text-red-700">
-                    {errorMessage}
-                  </Text>
+                  <Text style={styles.errorText}>{errorMessage}</Text>
                 </View>
               )}
 
               {infoMessage && step === 'VERIFY_AND_RESET' && !errorMessage && (
-                <View className="mt-4 flex-row items-start rounded-2xl border border-blue-200 bg-blue-50 p-3.5">
+                <View style={styles.infoBanner}>
                   <ShieldCheck size={18} color="#0066FF" style={{ marginTop: 2 }} />
-                  <Text className="ml-2.5 flex-1 text-xs font-semibold leading-5 text-blue-800">
-                    {infoMessage}
-                  </Text>
+                  <Text style={styles.infoText}>{infoMessage}</Text>
                 </View>
               )}
 
               {step === 'REQUEST_OTP' && (
-                <View className="mt-6 gap-4">
+                <View style={styles.stepSectionLg}>
                   <View>
-                    <Text className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-                      Registered Email Address
-                    </Text>
-                    <View className="h-13 flex-row items-center rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                    <Text style={styles.fieldLabel}>Registered Email Address</Text>
+                    <View style={styles.inputRow}>
                       <Mail size={18} color="#64748B" />
                       <TextInput
                         value={email}
@@ -249,13 +243,13 @@ export default function ForgotPasswordScreen() {
                         autoCorrect={false}
                         returnKeyType="send"
                         onSubmitEditing={() => void handleRequestOtp()}
-                        className="ml-3 flex-1 py-3.5 text-[15px] font-medium text-slate-900"
+                        style={styles.textInput}
                       />
                     </View>
                   </View>
 
-                  <View className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <Text className="text-xs leading-5 text-slate-600">
+                  <View style={styles.noteBox}>
+                    <Text style={styles.noteText}>
                       We&apos;ll send a 6-digit code valid for 10 minutes to your registered email (and SMS if a mobile number is on file).
                     </Text>
                   </View>
@@ -263,10 +257,10 @@ export default function ForgotPasswordScreen() {
               )}
 
               {step === 'VERIFY_AND_RESET' && (
-                <View className="mt-5 gap-4">
+                <View style={styles.stepSectionMd}>
                   <View>
-                    <View className="mb-1.5 flex-row items-center justify-between">
-                      <Text className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                    <View style={styles.otpHeaderRow}>
+                      <Text style={styles.fieldLabelNoMargin}>
                         6-Digit Verification Code
                       </Text>
                       <Pressable
@@ -274,9 +268,12 @@ export default function ForgotPasswordScreen() {
                         onPress={() => void handleRequestOtp()}
                       >
                         <Text
-                          className={`text-xs font-bold ${
-                            cooldownSeconds > 0 ? 'text-slate-400' : 'text-[#0066FF]'
-                          }`}
+                          style={[
+                            styles.resendText,
+                            cooldownSeconds > 0
+                              ? styles.resendDisabled
+                              : styles.resendActive,
+                          ]}
                         >
                           {cooldownSeconds > 0 ? `Resend in ${cooldownSeconds}s` : 'Resend Code'}
                         </Text>
@@ -289,15 +286,13 @@ export default function ForgotPasswordScreen() {
                       placeholderTextColor="#94A3B8"
                       keyboardType="number-pad"
                       maxLength={6}
-                      className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-center text-lg font-bold tracking-[6px] text-slate-900"
+                      style={styles.otpInput}
                     />
                   </View>
 
                   <View>
-                    <Text className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-                      New Password
-                    </Text>
-                    <View className="flex-row items-center rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                    <Text style={styles.fieldLabel}>New Password</Text>
+                    <View style={styles.inputRow}>
                       <Lock size={18} color="#64748B" />
                       <TextInput
                         value={newPassword}
@@ -306,7 +301,7 @@ export default function ForgotPasswordScreen() {
                         placeholderTextColor="#94A3B8"
                         secureTextEntry={!showPassword}
                         autoCapitalize="none"
-                        className="ml-3 flex-1 py-3.5 text-[15px] font-medium text-slate-900"
+                        style={styles.textInput}
                       />
                       <Pressable onPress={() => setShowPassword((prev) => !prev)} hitSlop={8}>
                         {showPassword ? (
@@ -319,10 +314,8 @@ export default function ForgotPasswordScreen() {
                   </View>
 
                   <View>
-                    <Text className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-                      Confirm New Password
-                    </Text>
-                    <View className="flex-row items-center rounded-2xl border border-slate-200 bg-slate-50 px-4">
+                    <Text style={styles.fieldLabel}>Confirm New Password</Text>
+                    <View style={styles.inputRow}>
                       <Lock size={18} color="#64748B" />
                       <TextInput
                         value={confirmPassword}
@@ -333,13 +326,13 @@ export default function ForgotPasswordScreen() {
                         autoCapitalize="none"
                         returnKeyType="go"
                         onSubmitEditing={() => void handleResetPassword()}
-                        className="ml-3 flex-1 py-3.5 text-[15px] font-medium text-slate-900"
+                        style={styles.textInput}
                       />
                     </View>
                   </View>
 
                   {/* Password rules checklist */}
-                  <View className="flex-row flex-wrap gap-2">
+                  <View style={styles.rulesWrap}>
                     {[
                       { label: '8+ chars', ok: hasMinLen },
                       { label: 'Uppercase', ok: hasUpper },
@@ -350,16 +343,16 @@ export default function ForgotPasswordScreen() {
                     ].map((rule) => (
                       <View
                         key={rule.label}
-                        className={`rounded-full px-2.5 py-1 border ${
-                          rule.ok
-                            ? 'border-emerald-200 bg-emerald-50'
-                            : 'border-slate-200 bg-slate-50'
-                        }`}
+                        style={[
+                          styles.ruleChip,
+                          rule.ok ? styles.ruleChipOk : styles.ruleChipDefault,
+                        ]}
                       >
                         <Text
-                          className={`text-[11px] font-bold ${
-                            rule.ok ? 'text-emerald-700' : 'text-slate-500'
-                          }`}
+                          style={[
+                            styles.ruleText,
+                            rule.ok ? styles.ruleTextOk : styles.ruleTextDefault,
+                          ]}
                         >
                           {rule.ok ? '✓ ' : ''}
                           {rule.label}
@@ -371,20 +364,22 @@ export default function ForgotPasswordScreen() {
               )}
             </View>
 
-            <View className="mt-8 gap-3">
+            <View style={styles.footerActions}>
               {step === 'REQUEST_OTP' && (
                 <>
                   <Pressable
                     disabled={isSubmitting || cooldownSeconds > 0}
                     onPress={() => void handleRequestOtp()}
-                    className={`h-14 items-center justify-center rounded-full bg-[#0066FF] ${
-                      isSubmitting || cooldownSeconds > 0 ? 'opacity-70' : 'active:bg-[#0052CC]'
-                    }`}
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      (isSubmitting || cooldownSeconds > 0) && styles.buttonDisabled,
+                      pressed && !(isSubmitting || cooldownSeconds > 0) && styles.primaryButtonPressed,
+                    ]}
                   >
                     {isSubmitting ? (
                       <ActivityIndicator color="#FFFFFF" size="small" />
                     ) : (
-                      <Text className="text-[16px] font-bold text-white">
+                      <Text style={styles.primaryButtonText}>
                         {cooldownSeconds > 0
                           ? `Wait ${cooldownSeconds}s`
                           : 'Send Reset Code'}
@@ -393,11 +388,9 @@ export default function ForgotPasswordScreen() {
                   </Pressable>
                   <Pressable
                     onPress={() => router.back()}
-                    className="h-11 items-center justify-center"
+                    style={styles.secondaryLinkBtn}
                   >
-                    <Text className="text-sm font-semibold text-slate-500">
-                      Back to Sign In
-                    </Text>
+                    <Text style={styles.secondaryLinkText}>Back to Sign In</Text>
                   </Pressable>
                 </>
               )}
@@ -406,14 +399,16 @@ export default function ForgotPasswordScreen() {
                 <Pressable
                   disabled={isSubmitting}
                   onPress={() => void handleResetPassword()}
-                  className={`h-14 items-center justify-center rounded-full bg-[#0066FF] ${
-                    isSubmitting ? 'opacity-70' : 'active:bg-[#0052CC]'
-                  }`}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    isSubmitting && styles.buttonDisabled,
+                    pressed && !isSubmitting && styles.primaryButtonPressed,
+                  ]}
                 >
                   {isSubmitting ? (
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
-                    <Text className="text-[16px] font-bold text-white">
+                    <Text style={styles.primaryButtonText}>
                       Verify &amp; Reset Password
                     </Text>
                   )}
@@ -423,11 +418,12 @@ export default function ForgotPasswordScreen() {
               {step === 'SUCCESS' && (
                 <Pressable
                   onPress={() => router.replace('/(auth)/login')}
-                  className="h-14 items-center justify-center rounded-full bg-[#0066FF] active:bg-[#0052CC]"
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    pressed && styles.primaryButtonPressed,
+                  ]}
                 >
-                  <Text className="text-[16px] font-bold text-white">
-                    Sign In Now
-                  </Text>
+                  <Text style={styles.primaryButtonText}>Sign In Now</Text>
                 </Pressable>
               )}
             </View>
@@ -437,3 +433,230 @@ export default function ForgotPasswordScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  flex1: {
+    flex: 1,
+  },
+  container: {
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 32,
+    justifyContent: 'space-between',
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+  },
+  iconBox: {
+    marginTop: 24,
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: '#EFF6FF',
+  },
+  title: {
+    marginTop: 20,
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  subtitle: {
+    marginTop: 8,
+    fontSize: 15,
+    lineHeight: 24,
+    color: '#64748B',
+  },
+  errorBanner: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+    padding: 14,
+  },
+  errorText: {
+    marginLeft: 10,
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 20,
+    color: '#B91C1C',
+  },
+  infoBanner: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
+    padding: 14,
+  },
+  infoText: {
+    marginLeft: 10,
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 20,
+    color: '#1E40AF',
+  },
+  stepSectionLg: {
+    marginTop: 24,
+    gap: 16,
+  },
+  stepSectionMd: {
+    marginTop: 20,
+    gap: 16,
+  },
+  fieldLabel: {
+    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    color: '#475569',
+  },
+  fieldLabelNoMargin: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    color: '#475569',
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 16,
+  },
+  textInput: {
+    marginLeft: 12,
+    flex: 1,
+    paddingVertical: 14,
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#0F172A',
+  },
+  noteBox: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    padding: 16,
+  },
+  noteText: {
+    fontSize: 12,
+    lineHeight: 20,
+    color: '#475569',
+  },
+  otpHeaderRow: {
+    marginBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  resendText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  resendDisabled: {
+    color: '#94A3B8',
+  },
+  resendActive: {
+    color: '#0066FF',
+  },
+  otpInput: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    textAlign: 'center',
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 6,
+    color: '#0F172A',
+  },
+  rulesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  ruleChip: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+  },
+  ruleChipOk: {
+    borderColor: '#A7F3D0',
+    backgroundColor: '#ECFDF5',
+  },
+  ruleChipDefault: {
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  ruleText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  ruleTextOk: {
+    color: '#047857',
+  },
+  ruleTextDefault: {
+    color: '#64748B',
+  },
+  footerActions: {
+    marginTop: 32,
+    gap: 12,
+  },
+  primaryButton: {
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: '#0066FF',
+  },
+  primaryButtonPressed: {
+    backgroundColor: '#0052CC',
+  },
+  buttonDisabled: {
+    opacity: 0.7,
+  },
+  primaryButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  secondaryLinkBtn: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryLinkText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+});

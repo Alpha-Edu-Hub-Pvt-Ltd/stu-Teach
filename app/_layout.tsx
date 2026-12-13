@@ -1,4 +1,3 @@
-import '../global.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
@@ -17,10 +16,12 @@ import { setSupabaseClaimRefresher } from '@/services/supabase';
 import {
   clearAppNotificationBadge,
   getLastNotificationResponseSafe,
+  subscribeNotificationReceivedSafe,
   subscribeNotificationResponseSafe,
   syncPushTokenAndPreferences,
 } from '@/services/notifications';
-import { useAuthStore } from '@/store/authStore';
+import { registerSessionCleanup, useAuthStore } from '@/store/authStore';
+import { assignmentRepo, registerAssignmentScopeUserGetter } from '@/features/assignments';
 import { showSuccessToast, useToastStore } from '@/store/toastStore';
 import {
   authenticateWithBiometrics,
@@ -30,6 +31,8 @@ import { flushOfflineQueue } from '@/utils/offlineQueue';
 import { captureAppError, initTelemetry, wrapWithTelemetry } from '@/utils/telemetry';
 
 initTelemetry();
+registerAssignmentScopeUserGetter(() => useAuthStore.getState().user);
+registerSessionCleanup(() => assignmentRepo.clearCache());
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const queryClient = new QueryClient({
@@ -276,13 +279,27 @@ function RootLayout() {
 
   useEffect(() => {
     if (!isHydrated || !token) return;
+    const invalidateNotificationCaches = () => {
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['campus-notices'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-leaves'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] });
+    };
     void clearAppNotificationBadge();
     void getLastNotificationResponseSafe().then((response) => {
+      if (response) invalidateNotificationCaches();
       navigateFromNotificationResponse(response);
     });
-    const unsubscribe = subscribeNotificationResponseSafe((response) => {
+    const unsubscribeResponse = subscribeNotificationResponseSafe((response) => {
       void clearAppNotificationBadge();
+      invalidateNotificationCaches();
       navigateFromNotificationResponse(response);
+    });
+    const unsubscribeReceived = subscribeNotificationReceivedSafe(() => {
+      invalidateNotificationCaches();
     });
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
@@ -290,7 +307,8 @@ function RootLayout() {
       }
     });
     return () => {
-      unsubscribe();
+      unsubscribeResponse();
+      unsubscribeReceived();
       appStateSub.remove();
     };
   }, [isHydrated, navigateFromNotificationResponse, token]);

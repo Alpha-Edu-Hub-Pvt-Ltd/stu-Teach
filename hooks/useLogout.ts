@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { authService } from '@/services/auth';
+import { assignmentRepo } from '@/features/assignments';
 import { useAuthStore } from '@/store/authStore';
 import { haptics } from '@/utils/haptics';
 
@@ -22,6 +23,7 @@ export function useLogout() {
         new Promise<void>((resolve) => setTimeout(resolve, 600)),
       ]);
       await clearSession();
+      await assignmentRepo.clearCache();
       queryClient.clear();
       router.replace('/(auth)/login');
     } finally {

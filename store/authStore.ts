@@ -5,8 +5,13 @@ import { UserSession } from '@/types/api';
 import { clearAllLocalCache } from '@/utils/localCache';
 import { clearOfflineQueue } from '@/utils/offlineQueue';
 import { clearNoticeReadMemoryCache } from '@/utils/noticeReadState';
-import { assignmentRepo, registerAssignmentScopeUserGetter } from '@/features/assignments';
 import { secureStorage } from '@/utils/storage';
+
+const sessionCleanupHandlers = new Set<() => Promise<void> | void>();
+
+export function registerSessionCleanup(handler: () => Promise<void> | void): void {
+  sessionCleanupHandlers.add(handler);
+}
 
 const STORAGE_KEYS = {
   TOKEN: 'alpha_edu_token',
@@ -69,6 +74,8 @@ interface AuthState {
   hydrateSession: () => Promise<void>;
   clearSession: () => Promise<void>;
   markPasswordChanged: (newToken?: string) => Promise<void>;
+  hasDismissedPasswordReminder: boolean;
+  dismissPasswordReminder: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -76,11 +83,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   supabaseClaimToken: null,
   user: null,
   isHydrated: false,
+  hasDismissedPasswordReminder: false,
+
+  dismissPasswordReminder: () => set({ hasDismissedPasswordReminder: true }),
 
   setSession: async (token, user, supabaseClaimToken = null, persistSession = true) => {
     setApiCredentials(token, user.tenantId);
     setClientSupabaseClaimToken(supabaseClaimToken ?? null);
-    set({ token, user, supabaseClaimToken: supabaseClaimToken ?? null });
+    set({
+      token,
+      user,
+      supabaseClaimToken: supabaseClaimToken ?? null,
+      hasDismissedPasswordReminder: false,
+    });
     if (!persistSession) {
       await Promise.all([
         secureStorage.removeItem(STORAGE_KEYS.TOKEN),
@@ -163,7 +178,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     setApiCredentials(null, null);
     setClientSupabaseClaimToken(null);
     clearNoticeReadMemoryCache();
-    set({ token: null, supabaseClaimToken: null, user: null });
+    set({
+      token: null,
+      supabaseClaimToken: null,
+      user: null,
+      hasDismissedPasswordReminder: false,
+    });
     await Promise.all([
       secureStorage.removeItem(STORAGE_KEYS.TOKEN),
       secureStorage.removeItem(STORAGE_KEYS.TENANT_ID),
@@ -171,7 +191,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       secureStorage.removeItem(STORAGE_KEYS.SUPABASE_CLAIM),
       clearAllLocalCache(),
       clearOfflineQueue(),
-      assignmentRepo.clearCache(),
+      ...Array.from(sessionCleanupHandlers).map((fn) => Promise.resolve(fn())),
     ]);
   },
 
@@ -188,6 +208,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({
       user: updatedUser,
+      hasDismissedPasswordReminder: true,
       ...(newToken ? { token: newToken } : {}),
     });
     await Promise.all([
@@ -198,5 +219,3 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     ]);
   },
 }));
-
-registerAssignmentScopeUserGetter(() => useAuthStore.getState().user);
