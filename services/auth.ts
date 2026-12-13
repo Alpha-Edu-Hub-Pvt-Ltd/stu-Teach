@@ -4,7 +4,7 @@ import {
   StudentSubmission,
 } from '@/features/assignments';
 import { apiClient } from '@/services/api';
-import { supabaseDataService } from '@/services/supabase';
+import { supabaseDataService, type AttendanceSummary, type NoticeRecord } from '@/services/supabase';
 import {
   ApplyLeaveRequest,
   ChangePasswordRequest,
@@ -22,6 +22,7 @@ import {
   TeacherLeaveResponse,
   TeacherPayrollResponse,
   TeacherProfile,
+  TimetableResponse,
   UpdateTeacherProfileRequest,
   UploadMaterialRequest,
 } from '@/types/api';
@@ -108,15 +109,20 @@ export const studentService = {
     return res.data.student;
   },
 
-  async getNotices(
-    institutionId?: string,
-    audience?: 'STUDENT' | 'TEACHER'
-  ): Promise<NoticeItem[]> {
-    const dbNotices = await supabaseDataService.getNotices(
-      undefined,
-      institutionId,
-      audience
-    );
+  async getTimetable(): Promise<TimetableResponse> {
+    const response = await apiClient.get<TimetableResponse>('/api/student/timetable');
+    return response.data;
+  },
+
+  async getNoticeRecords(category?: string): Promise<NoticeRecord[]> {
+    const response = await apiClient.get<{ notices: NoticeRecord[] }>('/api/mobile/notices', {
+      params: { category },
+    });
+    return response.data.notices;
+  },
+
+  async getNotices(): Promise<NoticeItem[]> {
+    const dbNotices = await this.getNoticeRecords();
     return dbNotices.map((n) => {
       const rawPriority = String(n.priority || '').toLowerCase();
       const priority: NoticeItem['priority'] =
@@ -144,8 +150,9 @@ export const studentService = {
     });
   },
 
-  async getAttendance(studentCode: string, institutionId?: string) {
-    return supabaseDataService.getStudentAttendance(studentCode, institutionId);
+  async getAttendance(): Promise<AttendanceSummary> {
+    const response = await apiClient.get<AttendanceSummary>('/api/student/attendance');
+    return response.data;
   },
 
   async getFeeOverview(
