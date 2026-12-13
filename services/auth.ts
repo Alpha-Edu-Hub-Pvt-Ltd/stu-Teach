@@ -22,7 +22,6 @@ import {
   TeacherLeaveResponse,
   TeacherPayrollResponse,
   TeacherProfile,
-  TimetableResponse,
   UpdateTeacherProfileRequest,
   UploadMaterialRequest,
 } from '@/types/api';
@@ -48,19 +47,6 @@ export const authService = {
     } catch {
       // Logout should still succeed locally even if the network call fails
     }
-  },
-
-  async requestAccountDeletion(payload: {
-    email?: string;
-    reason?: string;
-    role?: string;
-  }): Promise<{ success: boolean; requestId?: string; message?: string }> {
-    const res = await apiClient.post<{
-      success: boolean;
-      requestId?: string;
-      message?: string;
-    }>('/api/auth/delete-account', payload);
-    return res.data;
   },
 
   async refreshMobileSupabaseClaim(): Promise<string | null> {
@@ -120,18 +106,6 @@ export const studentService = {
       `/api/institution/students/${studentId}`
     );
     return res.data.student;
-  },
-
-  async getTimetable(): Promise<TimetableResponse> {
-    // Student timetable is served by supabaseDataService.getStudentBundle().
-    // Avoid hitting admin-only /api/institution/timetable (which returns 403 for STUDENT).
-    return {
-      success: true,
-      academicYear: '',
-      status: 'published',
-      periodsCount: 0,
-      schedule: {},
-    };
   },
 
   async getNotices(

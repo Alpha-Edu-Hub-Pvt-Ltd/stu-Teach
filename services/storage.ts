@@ -1,0 +1,208 @@
+import { isAxiosError } from 'axios';
+import { Linking } from 'react-native';
+import { apiClient, getApiErrorMessage } from '@/services/api';
+import { normalizeExternalUrl } from '@/utils/url';
+
+export type R2PresignFolder =
+  | 'documents'
+  | 'assignments'
+  | 'logos'
+  | 'reports'
+  | 'receipts'
+  | 'avatars';
+
+export const ALLOWED_R2_CONTENT_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'text/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]);
+
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  csv: 'text/csv',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
+const R2_KEY_PATTERN =
+  /^\/?(institutions\/[^/]+\/(documents|assignments|logos|reports|receipts|avatars)\/.+)$/i;
+
+/**
+ * Resolves a presign-compatible MIME type from explicit MIME metadata or file extension.
+ */
+export function resolveR2ContentType(fileName: string, mimeType?: string | null): string {
+  const normalized = (mimeType || '').trim().toLowerCase().split(';')[0].trim();
+  const aliased =
+    normalized === 'image/jpg'
+      ? 'image/jpeg'
+      : normalized === 'application/x-pdf'
+        ? 'application/pdf'
+        : normalized;
+
+  if (ALLOWED_R2_CONTENT_TYPES.has(aliased)) {
+    return aliased;
+  }
+
+  const extMatch = fileName.trim().toLowerCase().match(/\.([a-z0-9]+)$/);
+  const extMime = extMatch ? EXTENSION_MIME_MAP[extMatch[1]] : undefined;
+  if (extMime && ALLOWED_R2_CONTENT_TYPES.has(extMime)) {
+    return extMime;
+  }
+
+  throw new Error(
+    'Unsupported file type. Allowed formats: PDF, PNG, JPG, WEBP, CSV, XLS, XLSX.'
+  );
+}
+
+/**
+ * Extracts a tenant-scoped R2 object key from a raw DB key or unsigned R2 endpoint URL.
+ */
+export function extractR2ObjectKey(rawUrlOrKey: string): string | null {
+  const trimmed = rawUrlOrKey.trim();
+  if (!trimmed) return null;
+
+  const directMatch = trimmed.match(R2_KEY_PATTERN);
+  if (directMatch) {
+    return directMatch[1].replace(/^\/+/, '');
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const isR2Host = parsed.hostname.endsWith('.r2.cloudflarestorage.com');
+      const isAlreadySigned = parsed.searchParams.has('X-Amz-Signature');
+      if (isR2Host && !isAlreadySigned) {
+        const idx = parsed.pathname.indexOf('/institutions/');
+        if (idx >= 0) {
+          return decodeURIComponent(parsed.pathname.slice(idx + 1));
+        }
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+export class StorageNotConfiguredError extends Error {
+  constructor(message = 'Object storage is not configured.') {
+    super(message);
+    this.name = 'StorageNotConfiguredError';
+  }
+}
+
+export interface R2UploadResult {
+  key: string;
+  publicUrl: string | null;
+  contentType: string;
+}
+
+/**
+ * Uploads a local file directly to Cloudflare R2 using a backend-signed PUT URL
+ * and returns the tenant-scoped object `key` to persist in database records.
+ */
+export async function uploadFileToR2(params: {
+  uri: string;
+  fileName: string;
+  mimeType?: string | null;
+  folder?: R2PresignFolder;
+  institutionId?: string;
+}): Promise<R2UploadResult> {
+  const contentType = resolveR2ContentType(params.fileName, params.mimeType);
+  const folder = params.folder ?? 'documents';
+
+  let presignRes;
+  try {
+    presignRes = await apiClient.post<{
+      success?: boolean;
+      uploadUrl?: string;
+      key?: string;
+      publicUrl?: string | null;
+      error?: string;
+    }>('/api/storage/presign', {
+      folder,
+      filename: params.fileName,
+      contentType,
+      ...(params.institutionId ? { institutionId: params.institutionId } : {}),
+    });
+  } catch (err) {
+    if (isAxiosError(err) && err.response?.status === 503) {
+      throw new StorageNotConfiguredError(getApiErrorMessage(err));
+    }
+    throw new Error(getApiErrorMessage(err, 'Unable to initialize file upload.'));
+  }
+
+  const uploadUrl = presignRes.data?.uploadUrl;
+  const key = presignRes.data?.key;
+  if (!presignRes.data?.success || !uploadUrl || !key) {
+    throw new Error(presignRes.data?.error || 'Upload URL generation failed.');
+  }
+
+  const localFileResponse = await fetch(params.uri);
+  const binaryBody = await localFileResponse.blob();
+
+  const putResponse = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': contentType,
+    },
+    body: binaryBody,
+  });
+
+  if (!putResponse.ok) {
+    throw new Error(`Cloud storage upload failed (${putResponse.status}). Please try again.`);
+  }
+
+  return {
+    key,
+    publicUrl: presignRes.data?.publicUrl ?? null,
+    contentType,
+  };
+}
+
+/**
+ * Resolves either an R2 object key (via GET /api/storage/presign) or an external http(s) URL
+ * into a safe, openable download URL.
+ */
+export async function resolveDownloadableFileUrl(rawUrlOrKey: string): Promise<string> {
+  const r2Key = extractR2ObjectKey(rawUrlOrKey);
+  if (r2Key) {
+    const res = await apiClient.get<{
+      success?: boolean;
+      downloadUrl?: string;
+      error?: string;
+    }>('/api/storage/presign', {
+      params: { key: r2Key },
+    });
+    const signedUrl = res.data?.downloadUrl
+      ? normalizeExternalUrl(res.data.downloadUrl)
+      : '';
+    if (!res.data?.success || !signedUrl) {
+      throw new Error(res.data?.error || 'Unable to generate secure download link.');
+    }
+    return signedUrl;
+  }
+
+  const safeUrl = normalizeExternalUrl(rawUrlOrKey);
+  if (!safeUrl) {
+    throw new Error('Only valid http:// or https:// links can be opened.');
+  }
+  return safeUrl;
+}
+
+/**
+ * Resolves and opens an R2 object key or safe external URL in the system handler.
+ */
+export async function openStoredOrExternalFile(rawUrlOrKey: string): Promise<void> {
+  const targetUrl = await resolveDownloadableFileUrl(rawUrlOrKey);
+  await Linking.openURL(targetUrl);
+}

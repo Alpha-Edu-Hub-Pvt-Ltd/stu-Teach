@@ -4,7 +4,6 @@ import {
   BackHandler,
   FlatList,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -40,6 +39,11 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
+import {
+  openStoredOrExternalFile,
+  StorageNotConfiguredError,
+  uploadFileToR2,
+} from '@/services/storage';
 import { normalizeExternalUrl } from '@/utils/url';
 
 export default function TeacherMaterialsScreen() {
@@ -130,10 +134,7 @@ export default function TeacherMaterialsScreen() {
   const materialsQuery = useQuery({
     queryKey: ['teacher-materials', user?.userId],
     queryFn: () => teacherService.getMaterials({ staff_id: user?.userId }),
-    enabled:
-      Boolean(user?.userId) &&
-      sbMaterialsQuery.isFetched &&
-      (sbMaterialsQuery.data?.length ?? 0) === 0,
+    enabled: Boolean(user?.userId) && sbMaterialsQuery.isError,
   });
 
   const uploadMaterialMutation = useMutation({
@@ -154,12 +155,27 @@ export default function TeacherMaterialsScreen() {
       const ext = resolvedFileName.split('.').pop()?.toUpperCase() || 'PDF';
 
       if (payload.file?.uri) {
-        resolvedUrl = await supabaseDataService.uploadStudyMaterialFile({
-          uri: payload.file.uri,
-          fileName: payload.file.name,
-          mimeType: payload.file.mimeType,
-          institutionId: resolvedInstitutionId || undefined,
-        });
+        try {
+          const r2Upload = await uploadFileToR2({
+            uri: payload.file.uri,
+            fileName: payload.file.name,
+            mimeType: payload.file.mimeType,
+            folder: 'documents',
+            institutionId: resolvedInstitutionId || undefined,
+          });
+          resolvedUrl = r2Upload.key;
+        } catch (uploadErr) {
+          if (uploadErr instanceof StorageNotConfiguredError) {
+            resolvedUrl = await supabaseDataService.uploadStudyMaterialFile({
+              uri: payload.file.uri,
+              fileName: payload.file.name,
+              mimeType: payload.file.mimeType,
+              institutionId: resolvedInstitutionId || undefined,
+            });
+          } else {
+            throw uploadErr;
+          }
+        }
       }
 
       if (!resolvedUrl) {
@@ -279,7 +295,15 @@ export default function TeacherMaterialsScreen() {
   const handlePickFile = async () => {
     try {
       const res = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/*', '*/*'],
+        type: [
+          'application/pdf',
+          'image/png',
+          'image/jpeg',
+          'image/webp',
+          'text/csv',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ],
         copyToCacheDirectory: true,
       });
       if (!res.canceled && res.assets?.[0]) {
@@ -360,13 +384,13 @@ export default function TeacherMaterialsScreen() {
       showAppAlert('Unavailable', 'No file URL is attached to this document.');
       return;
     }
-    const targetUrl = normalizeExternalUrl(mat.fileUrl);
-    if (!targetUrl) {
-      showAppAlert('Unsafe or Invalid Link', 'Only valid http:// or https:// links can be opened.');
-      return;
-    }
-    void Linking.openURL(targetUrl).catch(() =>
-      showAppAlert('Cannot Open File', 'Please check your internet connection or file link.')
+    void openStoredOrExternalFile(mat.fileUrl).catch((err) =>
+      showAppAlert(
+        'Cannot Open File',
+        err instanceof Error && err.message
+          ? err.message
+          : 'Please check your internet connection or file link.'
+      )
     );
   };
 

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BackHandler,
   FlatList,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -54,7 +53,7 @@ import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
-import { normalizeExternalUrl } from '@/utils/url';
+import { openStoredOrExternalFile } from '@/services/storage';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
 
@@ -160,22 +159,6 @@ export default function StudentAcademicScreen() {
     refetchOnReconnect: false,
   });
 
-  const timetableQuery = useQuery({
-    queryKey: ['student-timetable', user?.userId],
-    queryFn: () =>
-      fetchWithLocalFallback(
-        `student-timetable:${user?.userId || 'anon'}`,
-        () => studentService.getTimetable()
-      ),
-    enabled:
-      Boolean(user?.userId) &&
-      !studentBundleQuery.isLoading &&
-      !(studentBundleQuery.data?.timetable?.length),
-    staleTime: 1000 * 60 * 60 * 6,
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-  });
-
   const student =
     profileQuery.data ??
     (studentBundleQuery.data?.student as typeof profileQuery.data);
@@ -249,25 +232,8 @@ export default function StudentAcademicScreen() {
       }
       return grouped;
     }
-    if (studentBundleQuery.data) {
-      return {};
-    }
-    if (!hasActiveClass) return {};
-    const rawSchedule = timetableQuery.data?.schedule ?? {};
-    const gradeToken = studentGrade.toLowerCase();
-    const matched: typeof rawSchedule = {};
-    for (const [k, v] of Object.entries(rawSchedule)) {
-      if (k.toLowerCase().includes(gradeToken)) {
-        matched[k] = v;
-      }
-    }
-    return matched;
-  }, [
-    hasActiveClass,
-    studentBundleQuery.data,
-    studentGrade,
-    timetableQuery.data?.schedule,
-  ]);
+    return {};
+  }, [studentBundleQuery.data]);
   const classKeys = Object.keys(schedule);
 
   const studyMaterials = useMemo(
@@ -746,9 +712,8 @@ export default function StudentAcademicScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+              refreshing={studentBundleQuery.isRefetching}
               onRefresh={() => {
-                void timetableQuery.refetch();
                 void studentBundleQuery.refetch();
               }}
             />
@@ -761,9 +726,8 @@ export default function StudentAcademicScreen() {
               <QueryErrorBanner
                 onRetry={() => {
                   void studentBundleQuery.refetch();
-                  void timetableQuery.refetch();
                 }}
-                isRetrying={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+                isRetrying={studentBundleQuery.isRefetching}
               />
             </View>
           ) : !hasActiveClass && !profileQuery.isLoading ? (
@@ -1317,20 +1281,14 @@ export default function StudentAcademicScreen() {
                                       );
                                       return;
                                     }
-                                    const targetUrl = normalizeExternalUrl(
+                                    void openStoredOrExternalFile(
                                       String(item.file_url)
-                                    );
-                                    if (!targetUrl) {
-                                      showAppAlert(
-                                        "Unsafe or Invalid Link",
-                                        "Only valid http:// or https:// links can be opened."
-                                      );
-                                      return;
-                                    }
-                                    void Linking.openURL(targetUrl).catch(() =>
+                                    ).catch((err) =>
                                       showAppAlert(
                                         "Cannot Open File",
-                                        "Please check your internet connection or URL."
+                                        err instanceof Error && err.message
+                                          ? err.message
+                                          : "Please check your internet connection or URL."
                                       )
                                     );
                                   }}

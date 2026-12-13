@@ -119,9 +119,18 @@ export async function clearAppNotificationBadge(): Promise<void> {
   }
 }
 
+export interface PushDispatchResult {
+  success: boolean;
+  queued?: boolean;
+  messageId?: string;
+  sent: number;
+  skipped: number;
+}
+
 /**
  * Triggers a backend Expo Push notification dispatch for institutional updates
  * (new homework, study materials, or notices) without blocking the UI thread.
+ * Supports synchronous 1-on-1 DM delivery (`sent`) and QStash broadcasts (`queued: true`).
  */
 export async function dispatchPushNotification(params: {
   institutionId?: string | null;
@@ -132,10 +141,18 @@ export async function dispatchPushNotification(params: {
   targetUserIds?: string[];
   route?: string;
   data?: Record<string, unknown>;
-}): Promise<{ sent: number; skipped: number }> {
-  if (!params.title.trim() || !params.body.trim()) return { sent: 0, skipped: 0 };
+}): Promise<PushDispatchResult> {
+  if (!params.title.trim() || !params.body.trim()) {
+    return { success: false, sent: 0, skipped: 0 };
+  }
   try {
-    const res = await apiClient.post<{ sent?: number; skipped?: number }>(
+    const res = await apiClient.post<{
+      success?: boolean;
+      queued?: boolean;
+      messageId?: string;
+      sent?: number;
+      skipped?: number;
+    }>(
       '/api/notifications/dispatch',
       {
         institutionId: params.institutionId || undefined,
@@ -150,11 +167,14 @@ export async function dispatchPushNotification(params: {
       { timeout: 8000 }
     );
     return {
+      success: res.data?.success !== false,
+      queued: Boolean(res.data?.queued),
+      messageId: res.data?.messageId,
       sent: Number(res.data?.sent ?? 0),
       skipped: Number(res.data?.skipped ?? 0),
     };
   } catch {
     // Push dispatch is best-effort and must never fail primary mutations
-    return { sent: 0, skipped: 0 };
+    return { success: false, sent: 0, skipped: 0 };
   }
 }

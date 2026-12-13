@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { apiClient } from '@/services/api';
+import { apiClient, getApiErrorMessage, getRetryAfterSeconds } from '@/services/api';
 import { authService } from '@/services/auth';
 import { generate10McqsWithGroq } from '@/services/groq';
 import { dispatchPushNotification } from '@/services/notifications';
@@ -7,6 +7,12 @@ import {
   createRazorpayPaymentSession,
   verifyRazorpayPaymentSession,
 } from '@/services/razorpay';
+import {
+  extractR2ObjectKey,
+  resolveDownloadableFileUrl,
+  resolveR2ContentType,
+  uploadFileToR2,
+} from '@/services/storage';
 
 jest.mock('expo-constants', () => ({
   appOwnership: 'standalone',
@@ -152,5 +158,120 @@ describe('groq AI service proxy & notifications dispatch', () => {
       newPassword: 'StrongPass1!',
       confirmPassword: 'StrongPass1!',
     });
+  });
+
+  it('treats QStash queued push broadcasts as accepted dispatch without requiring sent > 0', async () => {
+    jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        queued: true,
+        messageId: 'qstash_msg_1',
+        sent: 0,
+        skipped: 0,
+      },
+    });
+
+    const result = await dispatchPushNotification({
+      institutionId: 'inst-1',
+      title: 'Holiday Notice',
+      body: 'School closed tomorrow',
+      category: 'circular',
+    });
+
+    expect(result).toEqual({
+      success: true,
+      queued: true,
+      messageId: 'qstash_msg_1',
+      sent: 0,
+      skipped: 0,
+    });
+  });
+
+  it('extracts 429 Retry-After delays and maps WAF/503 HTTP errors cleanly', () => {
+    const rateLimitErr = {
+      isAxiosError: true,
+      response: {
+        status: 429,
+        headers: { 'retry-after': '12' },
+        data: '<html>cloudflare rate limit</html>',
+      },
+    };
+    expect(getRetryAfterSeconds(rateLimitErr)).toBe(12);
+    expect(getApiErrorMessage(rateLimitErr)).toContain('Too many attempts');
+
+    const busyErr = {
+      isAxiosError: true,
+      response: { status: 503, headers: {}, data: null },
+    };
+    expect(getApiErrorMessage(busyErr)).toContain('temporarily busy');
+  });
+
+  it('uploads via Cloudflare R2 presigned PUT storing key and resolves presigned GET download URLs', async () => {
+    const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        uploadUrl: 'https://account.r2.cloudflarestorage.com/alpha-eduhub-storage/institutions/inst-1/documents/1-notes.pdf?X-Amz-Signature=sig',
+        key: 'institutions/inst-1/documents/1-notes.pdf',
+        publicUrl: null,
+        expiresInSeconds: 600,
+      },
+    });
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        success: true,
+        downloadUrl: 'https://account.r2.cloudflarestorage.com/alpha-eduhub-storage/institutions/inst-1/documents/1-notes.pdf?X-Amz-Signature=dl',
+        key: 'institutions/inst-1/documents/1-notes.pdf',
+        expiresInSeconds: 900,
+      },
+    });
+
+    const originalFetch = globalThis.fetch;
+    const mockBlob = { size: 12, type: 'application/pdf' };
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, blob: async () => mockBlob })
+      .mockResolvedValueOnce({ ok: true });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    try {
+      expect(resolveR2ContentType('photo.jpg')).toBe('image/jpeg');
+      expect(extractR2ObjectKey('institutions/inst-1/documents/1-notes.pdf')).toBe(
+        'institutions/inst-1/documents/1-notes.pdf'
+      );
+
+      const uploadRes = await uploadFileToR2({
+        uri: 'file:///cache/notes.pdf',
+        fileName: 'notes.pdf',
+        mimeType: 'application/pdf',
+        folder: 'documents',
+        institutionId: 'inst-1',
+      });
+
+      expect(postSpy).toHaveBeenCalledWith('/api/storage/presign', {
+        folder: 'documents',
+        filename: 'notes.pdf',
+        contentType: 'application/pdf',
+        institutionId: 'inst-1',
+      });
+      expect(fetchMock).toHaveBeenNthCalledWith(1, 'file:///cache/notes.pdf');
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('X-Amz-Signature=sig'),
+        expect.objectContaining({
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/pdf' },
+          body: mockBlob,
+        })
+      );
+      expect(uploadRes.key).toBe('institutions/inst-1/documents/1-notes.pdf');
+
+      const signedDownloadUrl = await resolveDownloadableFileUrl(uploadRes.key);
+      expect(getSpy).toHaveBeenCalledWith('/api/storage/presign', {
+        params: { key: 'institutions/inst-1/documents/1-notes.pdf' },
+      });
+      expect(signedDownloadUrl).toContain('X-Amz-Signature=dl');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

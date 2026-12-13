@@ -144,16 +144,6 @@ export default function StudentProfileScreen() {
     staleTime: 1000 * 60 * 60 * 6,
   });
 
-  const { data: timetable } = useQuery({
-    queryKey: ['student-timetable', user?.userId],
-    queryFn: () => studentService.getTimetable(),
-    enabled:
-      Boolean(user?.userId) &&
-      !isBundleLoading &&
-      !(studentBundle?.timetable?.length),
-    staleTime: 1000 * 60 * 60 * 6,
-  });
-
   const togglePill = (key: string) => {
     void haptics.selection();
     setExpandedPill((prev) => (prev === key ? null : key));
@@ -175,11 +165,9 @@ export default function StudentProfileScreen() {
     '—';
   const academicYear = studentBundle?.homeroom?.academic_year
     ? `AY ${studentBundle.homeroom.academic_year}`
-    : timetable?.academicYear
-      ? `AY ${timetable.academicYear}`
-      : '—';
+    : '—';
 
-  // Extract unique subject faculty from Supabase timetable first, falling back to Express timetable
+  // Extract unique subject faculty from Supabase student bundle timetable
   const subjectFacultyList: { subject: string; teacher: string }[] = [];
   const seenSubjects = new Set<string>();
   if (studentBundle?.timetable && studentBundle.timetable.length > 0) {
@@ -191,20 +179,6 @@ export default function StudentProfileScreen() {
           teacher: slot.teacher_name?.trim() || '—',
         });
       }
-    });
-  } else if (timetable?.schedule) {
-    Object.values(timetable.schedule).forEach((daySchedule) => {
-      Object.values(daySchedule).forEach((slotList) => {
-        slotList.forEach((slot) => {
-          if (slot.subject && !seenSubjects.has(slot.subject)) {
-            seenSubjects.add(slot.subject);
-            subjectFacultyList.push({
-              subject: slot.subject,
-              teacher: slot.teacher?.trim() || '—',
-            });
-          }
-        });
-      });
     });
   }
 

@@ -101,11 +101,15 @@ function RootLayout() {
         '/salary': isTeacher ? '/(teacher)/salary' : '/(student)/(tabs)/home',
       };
 
+      const qIdx = rawRoute.indexOf('?');
+      const rawPath = qIdx >= 0 ? rawRoute.slice(0, qIdx) : rawRoute;
+      const rawQuery = qIdx >= 0 ? rawRoute.slice(qIdx) : '';
+
       let resolvedRoute = '';
       if (rawRoute.startsWith('/(teacher)') || rawRoute.startsWith('/(student)')) {
         resolvedRoute = rawRoute;
-      } else if (rawRoute && genericRouteMap[rawRoute]) {
-        resolvedRoute = genericRouteMap[rawRoute];
+      } else if (rawPath && genericRouteMap[rawPath]) {
+        resolvedRoute = `${genericRouteMap[rawPath]}${rawQuery}`;
       } else if (rawCategory === 'exam') {
         resolvedRoute = isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination';
       } else if (rawCategory === 'homework') {
