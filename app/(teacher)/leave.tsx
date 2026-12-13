@@ -71,18 +71,21 @@ export default function TeacherLeaveScreen() {
   const [reason, setReason] = useState('');
   const [dutyHandover, setDutyHandover] = useState('');
 
-  const leaveQuery = useQuery({
-    queryKey: ['teacher-leave', user?.userId],
-    queryFn: () => teacherService.getLeave(user!.userId),
-    enabled: Boolean(user?.userId),
-  });
-
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
       supabaseDataService.getFacultyBundle(user!.userId, user?.tenantId),
     enabled: Boolean(user?.userId),
     staleTime: 1000 * 60 * 30,
+  });
+
+  const leaveQuery = useQuery({
+    queryKey: ['teacher-leave', user?.userId],
+    queryFn: () => teacherService.getLeave(user!.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !facultyBundleQuery.data?.teacher,
   });
 
   const dashboardQuery = useQuery({
@@ -506,14 +509,18 @@ export default function TeacherLeaveScreen() {
           />
         }
       >
-        {(leaveQuery.isError && teacherApplications.length === 0) && (
+        {sbTeacherLeavesQuery.isError &&
+          facultyBundleQuery.isError &&
+          teacherApplications.length === 0 && (
           <QueryErrorBanner
             onRetry={() => {
-              void leaveQuery.refetch();
               void sbTeacherLeavesQuery.refetch();
               void facultyBundleQuery.refetch();
+              if (leaveQuery.isEnabled) {
+                void leaveQuery.refetch();
+              }
             }}
-            isRetrying={leaveQuery.isRefetching}
+            isRetrying={sbTeacherLeavesQuery.isRefetching || facultyBundleQuery.isRefetching}
           />
         )}
 

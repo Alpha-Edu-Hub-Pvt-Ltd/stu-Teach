@@ -9,12 +9,39 @@ const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
 const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
 
 let supabaseClaimToken: string | null = null;
+let supabaseClaimRefresher: (() => Promise<string | null>) | null = null;
+let inFlightClaimRefresh: Promise<string | null> | null = null;
 
 /**
  * Sets the signed tenant/user claim header sent to Supabase PostgREST & Storage RLS.
  */
 export function setSupabaseClaimToken(token: string | null): void {
   supabaseClaimToken = token || null;
+}
+
+/**
+ * Registers an async callback used to lazily refresh expired/missing Supabase claims.
+ */
+export function setSupabaseClaimRefresher(
+  refresher: (() => Promise<string | null>) | null
+): void {
+  supabaseClaimRefresher = refresher;
+}
+
+async function refreshClaimOnce(): Promise<string | null> {
+  if (!supabaseClaimRefresher) return null;
+  if (!inFlightClaimRefresh) {
+    inFlightClaimRefresh = supabaseClaimRefresher()
+      .then((fresh) => {
+        if (fresh) supabaseClaimToken = fresh;
+        return fresh;
+      })
+      .catch(() => null)
+      .finally(() => {
+        inFlightClaimRefresh = null;
+      });
+  }
+  return inFlightClaimRefresh;
 }
 
 export interface AttendanceRecord {
@@ -675,21 +702,47 @@ async function supabaseFetch<T>(
     headers?: Record<string, string>;
   } = {}
 ): Promise<T> {
-  const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
-  const headers: Record<string, string> = {
-    apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-    'Content-Type': 'application/json',
-    Prefer: 'return=representation',
-    ...(supabaseClaimToken ? { 'x-alpha-claim': supabaseClaimToken } : {}),
-    ...options.headers,
+  if (!supabaseClaimToken && supabaseClaimRefresher) {
+    await refreshClaimOnce();
+  }
+
+  const execute = async (): Promise<Response> => {
+    const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
+    const headers: Record<string, string> = {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+      ...(supabaseClaimToken ? { 'x-alpha-claim': supabaseClaimToken } : {}),
+      ...options.headers,
+    };
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    try {
+      return await fetch(url, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Request timed out. Please check your internet connection.');
+      }
+      throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   };
 
-  const res = await fetch(url, {
-    method: options.method || 'GET',
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  let res = await execute();
+  if ((res.status === 401 || res.status === 403) && supabaseClaimRefresher) {
+    const fresh = await refreshClaimOnce();
+    if (fresh) {
+      res = await execute();
+    }
+  }
 
   if (!res.ok) {
     const errorText = await res.text().catch(() => 'Network response was not ok');

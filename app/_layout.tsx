@@ -5,7 +5,7 @@ import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { Fingerprint } from 'lucide-react-native';
-import * as Notifications from 'expo-notifications';
+import type { NotificationResponse } from 'expo-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppDialog } from '@/components/ui/AppDialog';
@@ -13,8 +13,11 @@ import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
 import { SuccessToast } from '@/components/ui/Toast';
 import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
+import { setSupabaseClaimRefresher } from '@/services/supabase';
 import {
   clearAppNotificationBadge,
+  getLastNotificationResponseSafe,
+  subscribeNotificationResponseSafe,
   syncPushTokenAndPreferences,
 } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
@@ -73,7 +76,7 @@ function RootLayout() {
   );
 
   const navigateFromNotificationResponse = useCallback(
-    (response: Notifications.NotificationResponse | null | undefined) => {
+    (response: NotificationResponse | null | undefined) => {
       if (!response) return;
       const { token: activeToken, user: activeUser } = useAuthStore.getState();
       if (!activeToken || !activeUser) return;
@@ -101,11 +104,15 @@ function RootLayout() {
         '/salary': isTeacher ? '/(teacher)/salary' : '/(student)/(tabs)/home',
       };
 
+      const qIdx = rawRoute.indexOf('?');
+      const rawPath = qIdx >= 0 ? rawRoute.slice(0, qIdx) : rawRoute;
+      const rawQuery = qIdx >= 0 ? rawRoute.slice(qIdx) : '';
+
       let resolvedRoute = '';
       if (rawRoute.startsWith('/(teacher)') || rawRoute.startsWith('/(student)')) {
         resolvedRoute = rawRoute;
-      } else if (rawRoute && genericRouteMap[rawRoute]) {
-        resolvedRoute = genericRouteMap[rawRoute];
+      } else if (rawPath && genericRouteMap[rawPath]) {
+        resolvedRoute = `${genericRouteMap[rawPath]}${rawQuery}`;
       } else if (rawCategory === 'exam') {
         resolvedRoute = isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination';
       } else if (rawCategory === 'homework') {
@@ -237,6 +244,18 @@ function RootLayout() {
   }, [clearSession, hydrateSession]);
 
   useEffect(() => {
+    setSupabaseClaimRefresher(async () => {
+      if (!useAuthStore.getState().token) return null;
+      const freshClaim = await authService.refreshMobileSupabaseClaim();
+      if (freshClaim) {
+        await setSupabaseClaimToken(freshClaim);
+      }
+      return freshClaim;
+    });
+    return () => setSupabaseClaimRefresher(null);
+  }, [setSupabaseClaimToken]);
+
+  useEffect(() => {
     if (!isHydrated || !token || supabaseClaimToken) return;
     void authService.refreshMobileSupabaseClaim().then((freshClaim) => {
       if (freshClaim) {
@@ -258,10 +277,10 @@ function RootLayout() {
   useEffect(() => {
     if (!isHydrated || !token) return;
     void clearAppNotificationBadge();
-    void Notifications.getLastNotificationResponseAsync().then((response) => {
+    void getLastNotificationResponseSafe().then((response) => {
       navigateFromNotificationResponse(response);
     });
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const unsubscribe = subscribeNotificationResponseSafe((response) => {
       void clearAppNotificationBadge();
       navigateFromNotificationResponse(response);
     });
@@ -271,7 +290,7 @@ function RootLayout() {
       }
     });
     return () => {
-      sub.remove();
+      unsubscribe();
       appStateSub.remove();
     };
   }, [isHydrated, navigateFromNotificationResponse, token]);

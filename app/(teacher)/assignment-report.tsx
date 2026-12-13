@@ -178,9 +178,13 @@ export default function AssignmentResultReportScreen() {
     onSuccess: (res) => {
       void haptics.success();
       showSuccessToast(
-        res.sent > 0
-          ? `Push reminder sent to ${res.sent} device(s)`
-          : `Reminder logged for ${res.label}`
+        res.queued
+          ? `Push reminder queued for ${res.label}`
+          : res.sent > 0
+            ? `Push reminder sent to ${res.sent} device(s)`
+            : res.success
+              ? `Reminder dispatched for ${res.label}`
+              : `Reminder logged for ${res.label}`
       );
     },
     onError: (err: any) => {

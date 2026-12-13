@@ -19,93 +19,96 @@ interface QueryErrorBannerProps {
 }
 
 /**
- * Compact offline / failed-fetch retry banner for data-backed screens.
+ * Compact, centered offline / failed-fetch retry card for data-backed screens.
  */
 export function QueryErrorBanner({
-  message = 'Unable to load — Tap to Retry',
+  message = 'Unable to connect',
   onRetry,
   isRetrying = false,
   style,
 }: QueryErrorBannerProps) {
   return (
-    <Pressable
-      onPress={() => {
-        if (isRetrying) return;
-        void haptics.selection();
-        onRetry();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={message}
-      style={({ pressed }) => [
-        styles.container,
-        pressed && styles.containerPressed,
-        style,
-      ]}
-    >
+    <View style={[styles.container, style]}>
       <View style={styles.iconWrap}>
-        <WifiOff size={16} color="#DC2626" strokeWidth={2.2} />
+        <WifiOff size={18} color="#DC2626" strokeWidth={2.2} />
       </View>
-      <View style={styles.textWrap}>
-        <Text style={styles.title}>{message}</Text>
-        <Text style={styles.subtitle}>Check your connection and try again.</Text>
-      </View>
-      <View style={styles.retryPill}>
+      <Text style={styles.title}>{message}</Text>
+      <Pressable
+        onPress={() => {
+          if (isRetrying) return;
+          void haptics.selection();
+          onRetry();
+        }}
+        disabled={isRetrying}
+        accessibilityRole="button"
+        accessibilityLabel={message}
+        style={({ pressed }) => [
+          styles.retryPill,
+          pressed && styles.containerPressed,
+        ]}
+      >
         {isRetrying ? (
           <ActivityIndicator size="small" color="#DC2626" />
         ) : (
-          <RotateCcw size={14} color="#DC2626" strokeWidth={2.4} />
+          <>
+            <RotateCcw size={13} color="#DC2626" strokeWidth={2.4} />
+            <Text style={styles.retryText}>Retry</Text>
+          </>
         )}
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
+    alignSelf: 'center',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'center',
+    gap: 10,
+    width: '100%',
+    maxWidth: 300,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 14,
+    borderRadius: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    marginVertical: 12,
   },
   containerPressed: {
     opacity: 0.85,
   },
   iconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: '#FEE2E2',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textWrap: {
-    flex: 1,
-  },
   title: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#991B1B',
-  },
-  subtitle: {
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: '#B91C1C',
-    marginTop: 2,
+    textAlign: 'center',
   },
   retryPill: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#FECACA',
-    alignItems: 'center',
-    justifyContent: 'center',
+    minWidth: 88,
+  },
+  retryText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#DC2626',
   },
 });

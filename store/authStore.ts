@@ -5,7 +5,7 @@ import { UserSession } from '@/types/api';
 import { clearAllLocalCache } from '@/utils/localCache';
 import { clearOfflineQueue } from '@/utils/offlineQueue';
 import { clearNoticeReadMemoryCache } from '@/utils/noticeReadState';
-import { assignmentRepo } from '@/features/assignments';
+import { assignmentRepo, registerAssignmentScopeUserGetter } from '@/features/assignments';
 import { secureStorage } from '@/utils/storage';
 
 const STORAGE_KEYS = {
@@ -198,3 +198,5 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     ]);
   },
 }));
+
+registerAssignmentScopeUserGetter(() => useAuthStore.getState().user);

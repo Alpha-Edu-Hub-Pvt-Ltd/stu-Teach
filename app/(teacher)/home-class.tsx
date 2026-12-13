@@ -634,7 +634,7 @@ export default function TeacherHomeClassScreen() {
               </View>
             )}
 
-            {homeroomStudentsQuery.isError && (
+            {homeroomStudentsQuery.isError && students.length === 0 && (
               <QueryErrorBanner
                 onRetry={() => void homeroomStudentsQuery.refetch()}
                 isRetrying={homeroomStudentsQuery.isRefetching}

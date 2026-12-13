@@ -64,17 +64,59 @@ apiClient.interceptors.response.use(
 );
 
 /**
+ * Extracts Retry-After delay (in seconds) from an HTTP 429 response, falling back cleanly.
+ */
+export function getRetryAfterSeconds(error: unknown, fallbackSeconds = 10): number {
+  if (!axios.isAxiosError(error) || !error.response) return fallbackSeconds;
+  const headerVal =
+    error.response.headers?.['retry-after'] ??
+    error.response.headers?.['Retry-After'];
+  if (typeof headerVal === 'number' && Number.isFinite(headerVal) && headerVal > 0) {
+    return Math.ceil(headerVal);
+  }
+  if (typeof headerVal === 'string') {
+    const numeric = Number(headerVal.trim());
+    if (Number.isFinite(numeric) && numeric > 0) {
+      return Math.ceil(numeric);
+    }
+    const parsedMs = Date.parse(headerVal);
+    if (!Number.isNaN(parsedMs)) {
+      const diffSec = Math.ceil((parsedMs - Date.now()) / 1000);
+      if (diffSec > 0) return diffSec;
+    }
+  }
+  const bodyCooldown = (error.response.data as { cooldownSeconds?: unknown } | undefined)
+    ?.cooldownSeconds;
+  if (typeof bodyCooldown === 'number' && Number.isFinite(bodyCooldown) && bodyCooldown > 0) {
+    return Math.ceil(bodyCooldown);
+  }
+  return fallbackSeconds;
+}
+
+/**
  * Extracts a human-readable error message from an Axios error or unknown failure.
  */
 export function getApiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
     const data = error.response?.data as
       | { error?: string; message?: string; detail?: string; msg?: string }
       | undefined;
-    if (data?.error) return data.error;
-    if (data?.message) return data.message;
-    if (data?.detail) return data.detail;
-    if (data?.msg) return data.msg;
+    if (data && typeof data === 'object') {
+      if (data.error) return data.error;
+      if (data.message) return data.message;
+      if (data.detail) return data.detail;
+      if (data.msg) return data.msg;
+    }
+    if (status === 429) {
+      return 'Too many attempts. Please wait a few seconds before trying again.';
+    }
+    if (status === 403) {
+      return 'Request blocked by security policy. Please try again.';
+    }
+    if (status === 503) {
+      return 'Server is temporarily busy. Please try again shortly.';
+    }
     if (error.code === 'ECONNABORTED') return 'Request timed out. Check your internet connection.';
     if (!error.response) return 'Network error. Please verify your internet connection.';
   }

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -21,7 +20,7 @@ import {
 } from 'lucide-react-native';
 import { StudentSubmission, TestQuestion } from '@/features/assignments';
 import { haptics } from '@/utils/haptics';
-import { normalizeExternalUrl } from '@/utils/url';
+import { openStoredOrExternalFile } from '@/services/storage';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 
@@ -122,16 +121,13 @@ export function GradingSheetModal({
                       );
                       return;
                     }
-                    const safeUrl = normalizeExternalUrl(submission.attachedFileUrl);
-                    if (!safeUrl) {
+                    void openStoredOrExternalFile(submission.attachedFileUrl).catch((err) =>
                       showAppAlert(
-                        'Unsafe or Invalid Link',
-                        'Only valid http:// or https:// links can be opened.'
-                      );
-                      return;
-                    }
-                    void Linking.openURL(safeUrl).catch(() =>
-                      showAppAlert('Cannot Open Attachment', 'Unable to open the submitted file.')
+                        'Cannot Open Attachment',
+                        err instanceof Error && err.message
+                          ? err.message
+                          : 'Unable to open the submitted file.'
+                      )
                     );
                   }}
                   style={styles.fileChip}

@@ -22,7 +22,8 @@ import {
   Mail,
   ShieldCheck,
 } from 'lucide-react-native';
-import { getApiErrorMessage } from '@/services/api';
+import { isAxiosError } from 'axios';
+import { getApiErrorMessage, getRetryAfterSeconds } from '@/services/api';
 import { authService } from '@/services/auth';
 import { haptics } from '@/utils/haptics';
 
@@ -57,6 +58,12 @@ export default function ForgotPasswordScreen() {
   const passwordsMatch = Boolean(newPassword) && newPassword === confirmPassword;
 
   const handleRequestOtp = async () => {
+    if (isSubmitting || cooldownSeconds > 0) {
+      if (cooldownSeconds > 0) {
+        setErrorMessage(`Please wait ${cooldownSeconds}s before requesting another code.`);
+      }
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       void haptics.warning();
@@ -83,6 +90,12 @@ export default function ForgotPasswordScreen() {
       }
     } catch (err) {
       void haptics.error();
+      if (isAxiosError(err) && err.response?.status === 429) {
+        const retrySec = getRetryAfterSeconds(err, 10);
+        setCooldownSeconds(retrySec);
+        setErrorMessage(`Too many requests. Please wait ${retrySec}s before trying again.`);
+        return;
+      }
       setErrorMessage(
         getApiErrorMessage(err, 'Unable to send verification code right now.')
       );
@@ -131,6 +144,12 @@ export default function ForgotPasswordScreen() {
       }
     } catch (err) {
       void haptics.error();
+      if (isAxiosError(err) && err.response?.status === 429) {
+        const retrySec = getRetryAfterSeconds(err, 10);
+        setCooldownSeconds(retrySec);
+        setErrorMessage(`Too many attempts. Please wait ${retrySec}s before trying again.`);
+        return;
+      }
       setErrorMessage(
         getApiErrorMessage(err, 'Unable to reset password. Please check your code.')
       );
@@ -356,17 +375,19 @@ export default function ForgotPasswordScreen() {
               {step === 'REQUEST_OTP' && (
                 <>
                   <Pressable
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || cooldownSeconds > 0}
                     onPress={() => void handleRequestOtp()}
                     className={`h-14 items-center justify-center rounded-full bg-[#0066FF] ${
-                      isSubmitting ? 'opacity-70' : 'active:bg-[#0052CC]'
+                      isSubmitting || cooldownSeconds > 0 ? 'opacity-70' : 'active:bg-[#0052CC]'
                     }`}
                   >
                     {isSubmitting ? (
                       <ActivityIndicator color="#FFFFFF" size="small" />
                     ) : (
                       <Text className="text-[16px] font-bold text-white">
-                        Send Reset Code
+                        {cooldownSeconds > 0
+                          ? `Wait ${cooldownSeconds}s`
+                          : 'Send Reset Code'}
                       </Text>
                     )}
                   </Pressable>

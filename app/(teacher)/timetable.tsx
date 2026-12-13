@@ -187,7 +187,10 @@ export default function TeacherTimetableScreen() {
         `teacher-timetable:${user!.userId}:${selectedDay}`,
         () => teacherService.getTimetable(user!.userId, selectedDay)
       ),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      facultyBundleQuery.isFetched &&
+      !(facultyBundleQuery.data?.timetable?.length),
     staleTime: 1000 * 60 * 60 * 6,
     refetchOnMount: false,
     refetchOnReconnect: false,
@@ -479,11 +482,15 @@ export default function TeacherTimetableScreen() {
         </View>
 
         {/* Schedule List */}
-        {(facultyTimetableQuery.isError || facultyBundleQuery.isError) && facultySlots.length === 0 && (
+        {facultyBundleQuery.isError &&
+          (!facultyTimetableQuery.isEnabled || facultyTimetableQuery.isError) &&
+          facultySlots.length === 0 && (
           <QueryErrorBanner
             onRetry={() => {
-              void facultyTimetableQuery.refetch();
               void facultyBundleQuery.refetch();
+              if (facultyTimetableQuery.isEnabled) {
+                void facultyTimetableQuery.refetch();
+              }
             }}
             isRetrying={facultyTimetableQuery.isRefetching || facultyBundleQuery.isRefetching}
           />

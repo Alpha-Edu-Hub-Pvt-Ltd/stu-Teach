@@ -4,7 +4,7 @@ import {
   StudentSubmission,
 } from '@/features/assignments';
 import { apiClient } from '@/services/api';
-import { supabaseDataService, type AttendanceSummary, type NoticeRecord } from '@/services/supabase';
+import { supabaseDataService } from '@/services/supabase';
 import {
   ApplyLeaveRequest,
   ChangePasswordRequest,
@@ -22,7 +22,6 @@ import {
   TeacherLeaveResponse,
   TeacherPayrollResponse,
   TeacherProfile,
-  TimetableResponse,
   UpdateTeacherProfileRequest,
   UploadMaterialRequest,
 } from '@/types/api';
@@ -48,19 +47,6 @@ export const authService = {
     } catch {
       // Logout should still succeed locally even if the network call fails
     }
-  },
-
-  async requestAccountDeletion(payload: {
-    email?: string;
-    reason?: string;
-    role?: string;
-  }): Promise<{ success: boolean; requestId?: string; message?: string }> {
-    const res = await apiClient.post<{
-      success: boolean;
-      requestId?: string;
-      message?: string;
-    }>('/api/auth/delete-account', payload);
-    return res.data;
   },
 
   async refreshMobileSupabaseClaim(): Promise<string | null> {
@@ -122,20 +108,15 @@ export const studentService = {
     return res.data.student;
   },
 
-  async getTimetable(): Promise<TimetableResponse> {
-    const response = await apiClient.get<TimetableResponse>('/api/student/timetable');
-    return response.data;
-  },
-
-  async getNoticeRecords(category?: string): Promise<NoticeRecord[]> {
-    const response = await apiClient.get<{ notices: NoticeRecord[] }>('/api/mobile/notices', {
-      params: { category },
-    });
-    return response.data.notices;
-  },
-
-  async getNotices(): Promise<NoticeItem[]> {
-    const dbNotices = await this.getNoticeRecords();
+  async getNotices(
+    institutionId?: string,
+    audience?: 'STUDENT' | 'TEACHER'
+  ): Promise<NoticeItem[]> {
+    const dbNotices = await supabaseDataService.getNotices(
+      undefined,
+      institutionId,
+      audience
+    );
     return dbNotices.map((n) => {
       const rawPriority = String(n.priority || '').toLowerCase();
       const priority: NoticeItem['priority'] =
@@ -163,9 +144,8 @@ export const studentService = {
     });
   },
 
-  async getAttendance(): Promise<AttendanceSummary> {
-    const response = await apiClient.get<AttendanceSummary>('/api/student/attendance');
-    return response.data;
+  async getAttendance(studentCode: string, institutionId?: string) {
+    return supabaseDataService.getStudentAttendance(studentCode, institutionId);
   },
 
   async getFeeOverview(

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BackHandler,
   FlatList,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -54,7 +53,7 @@ import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
-import { normalizeExternalUrl } from '@/utils/url';
+import { openStoredOrExternalFile } from '@/services/storage';
 
 type AcademicTab = 'TIMETABLE' | 'ASSIGNMENTS' | 'MATERIALS';
 
@@ -160,22 +159,6 @@ export default function StudentAcademicScreen() {
     refetchOnReconnect: false,
   });
 
-  const timetableQuery = useQuery({
-    queryKey: ['student-timetable', 'website', user?.userId, user?.tenantId],
-    queryFn: () =>
-      fetchWithLocalFallback(
-        `student-timetable:website:${user?.userId || 'anon'}`,
-        () => studentService.getTimetable()
-      ),
-    enabled:
-      Boolean(user?.userId) &&
-      !studentBundleQuery.isLoading &&
-      !(studentBundleQuery.data?.timetable?.length),
-    staleTime: 1000 * 60 * 60 * 6,
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-  });
-
   const student =
     profileQuery.data ??
     (studentBundleQuery.data?.student as typeof profileQuery.data);
@@ -184,8 +167,7 @@ export default function StudentAcademicScreen() {
   const studentSection =
     studentBundleQuery.data?.homeroom?.section || student?.section || '';
   const hasActiveClass = Boolean(studentGrade && studentSection);
-  const hasBundleTimetable = Boolean(studentBundleQuery.data?.timetable?.length);
-  const hasScheduleError = !hasBundleTimetable && timetableQuery.isError && !timetableQuery.data;
+  const hasScheduleError = studentBundleQuery.isError && !studentBundleQuery.data;
 
   const assignmentsQuery = useQuery({
     queryKey: ['student-assignments', studentGrade, studentSection, user?.tenantId],
@@ -250,8 +232,8 @@ export default function StudentAcademicScreen() {
       }
       return grouped;
     }
-    return timetableQuery.data?.schedule ?? {};
-  }, [studentBundleQuery.data, timetableQuery.data?.schedule]);
+    return {};
+  }, [studentBundleQuery.data]);
   const classKeys = Object.keys(schedule);
 
   const studyMaterials = useMemo(
@@ -730,27 +712,25 @@ export default function StudentAcademicScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+              refreshing={studentBundleQuery.isRefetching}
               onRefresh={() => {
-                void timetableQuery.refetch();
                 void studentBundleQuery.refetch();
               }}
             />
           }
         >
-          {studentBundleQuery.isLoading || timetableQuery.isLoading ? (
+          {studentBundleQuery.isLoading ? (
             <SkeletonList count={3} />
           ) : hasScheduleError ? (
             <View style={styles.centeredErrorContainer}>
               <QueryErrorBanner
                 onRetry={() => {
                   void studentBundleQuery.refetch();
-                  void timetableQuery.refetch();
                 }}
-                isRetrying={timetableQuery.isRefetching || studentBundleQuery.isRefetching}
+                isRetrying={studentBundleQuery.isRefetching}
               />
             </View>
-          ) : !hasActiveClass && !profileQuery.isLoading && !classKeys.length ? (
+          ) : !hasActiveClass && !profileQuery.isLoading ? (
             <View style={styles.emptyContainer}>
               <GraduationCap size={36} color="#94A3B8" />
               <Text style={styles.emptyTitle}>Class Not Assigned Yet</Text>
@@ -1170,7 +1150,7 @@ export default function StudentAcademicScreen() {
             />
           }
         >
-          {studentBundleQuery.isLoading || timetableQuery.isLoading ? (
+          {studentBundleQuery.isLoading ? (
             <SkeletonList count={3} />
           ) : hasScheduleError ? (
             <View style={styles.centeredErrorContainer}>
@@ -1301,20 +1281,14 @@ export default function StudentAcademicScreen() {
                                       );
                                       return;
                                     }
-                                    const targetUrl = normalizeExternalUrl(
+                                    void openStoredOrExternalFile(
                                       String(item.file_url)
-                                    );
-                                    if (!targetUrl) {
-                                      showAppAlert(
-                                        "Unsafe or Invalid Link",
-                                        "Only valid http:// or https:// links can be opened."
-                                      );
-                                      return;
-                                    }
-                                    void Linking.openURL(targetUrl).catch(() =>
+                                    ).catch((err) =>
                                       showAppAlert(
                                         "Cannot Open File",
-                                        "Please check your internet connection or URL."
+                                        err instanceof Error && err.message
+                                          ? err.message
+                                          : "Please check your internet connection or URL."
                                       )
                                     );
                                   }}

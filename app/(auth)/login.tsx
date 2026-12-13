@@ -36,7 +36,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { isAxiosError } from 'axios';
-import { getApiErrorMessage } from '@/services/api';
+import { getApiErrorMessage, getRetryAfterSeconds } from '@/services/api';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -177,14 +177,21 @@ export default function LoginScreen() {
       }, 350);
     } catch (error) {
       void haptics.error();
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 429) {
+        const retrySec = getRetryAfterSeconds(error, 10);
+        setLockoutSecondsLeft(retrySec);
+        setServerError(`Too many sign-in attempts. Please wait ${retrySec}s before trying again.`);
+        return;
+      }
       const message = getApiErrorMessage(
         error,
         'Unable to sign in. Please verify your credentials.'
       );
-      const isServerOrNetworkOutage =
+      const isServerOrPolicyError =
         isAxiosError(error) &&
-        (!error.response || error.response.status >= 500);
-      if (isServerOrNetworkOutage) {
+        (!error.response || status === 403 || (status !== undefined && status >= 500));
+      if (isServerOrPolicyError) {
         setServerError(message);
       } else {
         recordFailedAttempt(message);
@@ -512,6 +519,12 @@ export default function LoginScreen() {
                       <View style={styles.buttonInner}>
                         <ActivityIndicator color="#FFFFFF" size="small" />
                         <Text style={styles.primaryButtonText}>Authenticating...</Text>
+                      </View>
+                    ) : lockoutSecondsLeft > 0 ? (
+                      <View style={styles.buttonInner}>
+                        <Text style={styles.primaryButtonText}>
+                          Wait {lockoutSecondsLeft}s
+                        </Text>
                       </View>
                     ) : (
                       <View style={styles.buttonInner}>
