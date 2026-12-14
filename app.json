@@ -92,7 +92,8 @@
           "organization": "alpha-edu-hub",
           "project": "alphyn-mobile"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

@@ -74,18 +74,37 @@ describe('Supabase claim header injection', () => {
   it('attaches x-alpha-claim header when claim token is active', async () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
-      text: async () => JSON.stringify({ student: null }),
+      text: async () => JSON.stringify([{ app_display_name: 'Alphyn' }]),
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     setSupabaseClaimToken('payload.hmacsig');
-    await supabaseDataService.getStudentBundle(
-      '11111111-1111-1111-1111-111111111111',
+    await supabaseDataService.getInstitutionAppDisplayName(
       '22222222-2222-2222-2222-222222222222'
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, options] = fetchMock.mock.calls[0];
     expect(options.headers['x-alpha-claim']).toBe('payload.hmacsig');
+  });
+
+  it('prefers Redis-cached /api/mobile/bundle before falling back to Supabase RPC', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () =>
+        JSON.stringify({ success: true, bundle: { student: { id: 'stu-1' } } }),
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const bundle = await supabaseDataService.getStudentBundle(
+      '11111111-1111-1111-1111-111111111111',
+      '22222222-2222-2222-2222-222222222222'
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/mobile/bundle');
+    expect(bundle).toEqual({ student: { id: 'stu-1' } });
   });
 });

@@ -3,6 +3,7 @@
  * Single source of truth for institutional attendance, notices, fees, receipts, and leave.
  */
 
+import { apiClient } from '@/services/api';
 import { formatLocalDateYmd } from '@/utils/date';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 
@@ -2084,8 +2085,19 @@ export const supabaseDataService = {
     const cacheKey = `student_bundle_${institutionId || 'default'}_${studentId}`;
     return await fetchWithLocalFallback<StudentCompleteBundle | null>(
       cacheKey,
-      () =>
-        supabaseFetch<StudentCompleteBundle | null>(
+      async () => {
+        try {
+          const res = await apiClient.get<{
+            success?: boolean;
+            bundle?: StudentCompleteBundle | null;
+          }>('/api/mobile/bundle');
+          if (res.data?.success && res.data.bundle !== undefined) {
+            return res.data.bundle;
+          }
+        } catch {
+          // Fallback to direct Supabase RPC if API bundle route is unavailable
+        }
+        return await supabaseFetch<StudentCompleteBundle | null>(
           'rpc/get_student_complete_bundle',
           {
             method: 'POST',
@@ -2094,7 +2106,8 @@ export const supabaseDataService = {
               p_institution_id: institutionId || null,
             },
           }
-        )
+        );
+      }
     );
   },
 
@@ -2111,8 +2124,19 @@ export const supabaseDataService = {
     const cacheKey = `faculty_bundle_${institutionId || 'default'}_${staffId}`;
     return await fetchWithLocalFallback<FacultyCompleteBundle | null>(
       cacheKey,
-      () =>
-        supabaseFetch<FacultyCompleteBundle | null>(
+      async () => {
+        try {
+          const res = await apiClient.get<{
+            success?: boolean;
+            bundle?: FacultyCompleteBundle | null;
+          }>('/api/mobile/bundle');
+          if (res.data?.success && res.data.bundle !== undefined) {
+            return res.data.bundle;
+          }
+        } catch {
+          // Fallback to direct Supabase RPC if API bundle route is unavailable
+        }
+        return await supabaseFetch<FacultyCompleteBundle | null>(
           'rpc/get_faculty_complete_bundle',
           {
             method: 'POST',
@@ -2121,7 +2145,8 @@ export const supabaseDataService = {
               p_institution_id: institutionId || null,
             },
           }
-        )
+        );
+      }
     );
   },
 
