@@ -105,6 +105,8 @@ export interface R2UploadResult {
   contentType: string;
 }
 
+export const MAX_R2_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB limit matching /api/storage/presign
+
 /**
  * Uploads a local file directly to Cloudflare R2 using a backend-signed PUT URL
  * and returns the tenant-scoped object `key` to persist in database records.
@@ -113,9 +115,13 @@ export async function uploadFileToR2(params: {
   uri: string;
   fileName: string;
   mimeType?: string | null;
+  fileSize?: number | null;
   folder?: R2PresignFolder;
   institutionId?: string;
 }): Promise<R2UploadResult> {
+  if (typeof params.fileSize === 'number' && params.fileSize > MAX_R2_UPLOAD_BYTES) {
+    throw new Error('File exceeds the 25 MB maximum upload limit.');
+  }
   const contentType = resolveR2ContentType(params.fileName, params.mimeType);
   const folder = params.folder ?? 'documents';
 
@@ -131,6 +137,9 @@ export async function uploadFileToR2(params: {
       folder,
       filename: params.fileName,
       contentType,
+      ...(typeof params.fileSize === 'number' && params.fileSize > 0
+        ? { fileSize: params.fileSize }
+        : {}),
       ...(params.institutionId ? { institutionId: params.institutionId } : {}),
     });
   } catch (err) {
@@ -148,6 +157,9 @@ export async function uploadFileToR2(params: {
 
   const localFileResponse = await fetch(params.uri);
   const binaryBody = await localFileResponse.blob();
+  if (typeof binaryBody?.size === 'number' && binaryBody.size > MAX_R2_UPLOAD_BYTES) {
+    throw new Error('File exceeds the 25 MB maximum upload limit.');
+  }
 
   const putResponse = await fetch(uploadUrl, {
     method: 'PUT',

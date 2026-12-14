@@ -279,6 +279,9 @@ function RootLayout() {
 
   useEffect(() => {
     if (!isHydrated || !token) return;
+    let isMounted = true;
+    const activeTimers = new Set<ReturnType<typeof setTimeout>>();
+
     const invalidateNotificationCaches = () => {
       void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
@@ -288,10 +291,17 @@ function RootLayout() {
       void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
       void queryClient.invalidateQueries({ queryKey: ['student-exam-reports'] });
     };
+
     void clearAppNotificationBadge();
     void getLastNotificationResponseSafe().then((response) => {
-      if (response) invalidateNotificationCaches();
-      navigateFromNotificationResponse(response);
+      if (!isMounted || !response) return;
+      invalidateNotificationCaches();
+      // Allow app/index.tsx Redirect to settle on the home stack before pushing deep link
+      const coldStartTimer = setTimeout(() => {
+        activeTimers.delete(coldStartTimer);
+        if (isMounted) navigateFromNotificationResponse(response);
+      }, 250);
+      activeTimers.add(coldStartTimer);
     });
     const unsubscribeResponse = subscribeNotificationResponseSafe((response) => {
       void clearAppNotificationBadge();
@@ -299,7 +309,13 @@ function RootLayout() {
       navigateFromNotificationResponse(response);
     });
     const unsubscribeReceived = subscribeNotificationReceivedSafe(() => {
-      invalidateNotificationCaches();
+      // Spread foreground broadcast invalidations across 0-5s to avoid thundering-herd spikes
+      const jitterMs = Math.floor(Math.random() * 5000);
+      const jitterTimer = setTimeout(() => {
+        activeTimers.delete(jitterTimer);
+        if (isMounted) invalidateNotificationCaches();
+      }, jitterMs);
+      activeTimers.add(jitterTimer);
     });
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
@@ -307,6 +323,9 @@ function RootLayout() {
       }
     });
     return () => {
+      isMounted = false;
+      activeTimers.forEach((t) => clearTimeout(t));
+      activeTimers.clear();
       unsubscribeResponse();
       unsubscribeReceived();
       appStateSub.remove();

@@ -160,6 +160,7 @@ export default function TeacherMaterialsScreen() {
             uri: payload.file.uri,
             fileName: payload.file.name,
             mimeType: payload.file.mimeType,
+            fileSize: payload.file.size,
             folder: 'documents',
             institutionId: resolvedInstitutionId || undefined,
           });
