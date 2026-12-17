@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { getApiErrorMessage } from '@/services/api';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
@@ -215,8 +216,12 @@ export default function FeesScreen() {
           />
         }
       >
-        {isError && (
+        {isError && !feeData && (
           <QueryErrorBanner
+            message={getApiErrorMessage(
+              feeQuery.error,
+              'Unable to load fee ledger'
+            )}
             onRetry={() => void refetch()}
             isRetrying={isRefetching}
           />

@@ -1115,6 +1115,45 @@ export const supabaseDataService = {
   },
 
   /**
+   * Fetch all attendance records for a homeroom roster within a single calendar month (YYYY-MM-01..YYYY-MM-31).
+   */
+  async getHomeroomMonthlyAttendance(params: {
+    institutionId: string;
+    studentCodes: string[];
+    monthStart: string;
+    monthEnd: string;
+  }): Promise<
+    Array<{
+      student_code: string;
+      student_id?: string | null;
+      date: string;
+      status: string;
+    }>
+  > {
+    if (!params.institutionId || params.studentCodes.length === 0) return [];
+    const encodedCodes = params.studentCodes
+      .map((code) => encodeURIComponent(code))
+      .join(',');
+    const rows = await supabaseFetch<
+      Array<{
+        student_code: string;
+        student_id?: string | null;
+        date: string;
+        status: string;
+      }>
+    >(
+      `institutional_attendance_records?institution_id=eq.${encodeURIComponent(
+        params.institutionId
+      )}&student_code=in.(${encodedCodes})&date=gte.${encodeURIComponent(
+        params.monthStart
+      )}&date=lte.${encodeURIComponent(
+        params.monthEnd
+      )}&select=student_code,student_id,date,status&limit=5000`
+    );
+    return rows ?? [];
+  },
+
+  /**
    * Fetch active institutional assignments scoped by institution & class target.
    */
   async getAssignments(classTarget?: string, institutionId?: string): Promise<any[]> {
@@ -2079,7 +2118,8 @@ export const supabaseDataService = {
    */
   async getStudentBundle(
     studentId: string,
-    institutionId?: string
+    institutionId?: string,
+    options?: { forceRefresh?: boolean }
   ): Promise<StudentCompleteBundle | null> {
     if (!studentId) return null;
     const cacheKey = `student_bundle_${institutionId || 'default'}_${studentId}`;
@@ -2090,7 +2130,7 @@ export const supabaseDataService = {
           const res = await apiClient.get<{
             success?: boolean;
             bundle?: StudentCompleteBundle | null;
-          }>('/api/mobile/bundle');
+          }>('/api/mobile/bundle', options?.forceRefresh ? { params: { refresh: '1' } } : undefined);
           if (res.data?.success && res.data.bundle !== undefined) {
             return res.data.bundle;
           }
@@ -2118,7 +2158,8 @@ export const supabaseDataService = {
    */
   async getFacultyBundle(
     staffId: string,
-    institutionId?: string
+    institutionId?: string,
+    options?: { forceRefresh?: boolean }
   ): Promise<FacultyCompleteBundle | null> {
     if (!staffId) return null;
     const cacheKey = `faculty_bundle_${institutionId || 'default'}_${staffId}`;
@@ -2129,7 +2170,7 @@ export const supabaseDataService = {
           const res = await apiClient.get<{
             success?: boolean;
             bundle?: FacultyCompleteBundle | null;
-          }>('/api/mobile/bundle');
+          }>('/api/mobile/bundle', options?.forceRefresh ? { params: { refresh: '1' } } : undefined);
           if (res.data?.success && res.data.bundle !== undefined) {
             return res.data.bundle;
           }

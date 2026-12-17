@@ -36,7 +36,6 @@ import {
   Plus,
   Send,
   Sparkles,
-  Trash2,
   Users,
   X,
 } from 'lucide-react-native';
@@ -88,26 +87,15 @@ export default function TeacherAssignmentsScreen() {
   const [aiDueDate, setAiDueDate] = useState('');
   const [aiTimeLimit, setAiTimeLimit] = useState('20');
 
-  // Manual Creation Wizard Form State
-  const [taskType, setTaskType] = useState<AssignmentType>('ONLINE_TEST');
+  // Manual Creation Wizard Form State (Homework / Project only; quizzes are AI-generated)
+  const taskType: AssignmentType = 'HOMEWORK';
   const [taskTitle, setTaskTitle] = useState('');
   const [taskSubject, setTaskSubject] = useState('');
   const [taskSubjectId, setTaskSubjectId] = useState<string | null>(null);
   const [taskDesc, setTaskDesc] = useState('');
   const [taskDueDate, setTaskDueDate] = useState('');
   const [taskTotalMarks, setTaskTotalMarks] = useState('20');
-  const [taskTimeLimit, setTaskTimeLimit] = useState('20');
   const [selectedClassTarget, setSelectedClassTarget] = useState<string>('');
-
-  // Creation Wizard Questions (for online tests) — starts clean with zero hardcoded sample questions
-  const [customQuestions, setCustomQuestions] = useState<TestQuestion[]>([]);
-  const [newQPrompt, setNewQPrompt] = useState('');
-  const [newQOpt1, setNewQOpt1] = useState('');
-  const [newQOpt2, setNewQOpt2] = useState('');
-  const [newQOpt3, setNewQOpt3] = useState('');
-  const [newQOpt4, setNewQOpt4] = useState('');
-  const [newQCorrect, setNewQCorrect] = useState<number>(0);
-  const [newQMarks, setNewQMarks] = useState('5');
 
   // Queries
   const facultyBundleQuery = useQuery({
@@ -170,19 +158,38 @@ export default function TeacherAssignmentsScreen() {
   const activeClassTarget = selectedClassTarget || teacherClasses[0]?.name || '';
   const activeAiClassTarget = aiClassTarget || teacherClasses[0]?.name || '';
 
+  const resetCreateDraft = useCallback(() => {
+    setTaskTitle('');
+    setTaskSubject('');
+    setTaskSubjectId(null);
+    setTaskDesc('');
+    setTaskDueDate('');
+    setTaskTotalMarks('20');
+    setSelectedClassTarget('');
+    setCreateStep(1);
+  }, []);
+
+  const resetAiDraft = useCallback(() => {
+    setAiTopic('');
+    setAiDifficulty('Medium');
+    setAiGeneratedQuestions([]);
+    setAiDueDate('');
+    setAiTimeLimit('20');
+    setAiStage('CONFIG');
+  }, []);
+
   const confirmCloseCreateModal = useCallback(() => {
     const hasDraft =
       taskTitle.trim().length > 0 ||
-      taskDesc.trim().length > 0 ||
-      customQuestions.length > 0;
+      taskDesc.trim().length > 0;
     if (!hasDraft) {
       setIsCreateModalOpen(false);
-      setCreateStep(1);
+      resetCreateDraft();
       return;
     }
     showAppAlert(
       'Discard Draft Assignment?',
-      'Your unsaved task details and questions will be lost.',
+      'Your unsaved task details will be lost.',
       [
         { text: 'Keep Editing', style: 'cancel' },
         {
@@ -190,18 +197,18 @@ export default function TeacherAssignmentsScreen() {
           style: 'destructive',
           onPress: () => {
             setIsCreateModalOpen(false);
-            setCreateStep(1);
+            resetCreateDraft();
           },
         },
       ]
     );
-  }, [customQuestions.length, taskDesc, taskTitle]);
+  }, [resetCreateDraft, taskDesc, taskTitle]);
 
   const confirmCloseAiModal = useCallback(() => {
     const hasDraft = aiTopic.trim().length > 0 || aiGeneratedQuestions.length > 0;
     if (!hasDraft) {
       setIsAiModalOpen(false);
-      setAiStage('CONFIG');
+      resetAiDraft();
       return;
     }
     showAppAlert(
@@ -214,12 +221,12 @@ export default function TeacherAssignmentsScreen() {
           style: 'destructive',
           onPress: () => {
             setIsAiModalOpen(false);
-            setAiStage('CONFIG');
+            resetAiDraft();
           },
         },
       ]
     );
-  }, [aiGeneratedQuestions.length, aiTopic]);
+  }, [aiGeneratedQuestions.length, aiTopic, resetAiDraft]);
 
   // Handle hardware and UI back navigation
   const handleBack = useCallback(() => {
@@ -316,29 +323,6 @@ export default function TeacherAssignmentsScreen() {
   const totalEvaluatedCount = assignments.reduce((acc, a) => acc + (a.evaluatedCount ?? 0), 0);
   const pendingEvaluationCount = Math.max(totalSubmissionsCount - totalEvaluatedCount, 0);
 
-  // Add question to manual builder
-  const handleAddQuestion = () => {
-    if (!newQPrompt.trim() || !newQOpt1.trim() || !newQOpt2.trim()) {
-      showAppAlert('Required Fields', 'Please enter question text and at least 2 options.');
-      return;
-    }
-    const q: TestQuestion = {
-      id: `cq-${Date.now()}`,
-      question: newQPrompt.trim(),
-      options: [newQOpt1.trim(), newQOpt2.trim(), newQOpt3.trim() || 'None of the above', newQOpt4.trim() || 'All of the above'],
-      correctOptionIndex: Math.max(0, Math.min(3, Math.floor(Number(newQCorrect) || 0))),
-      marks: Number(newQMarks) || 5,
-    };
-    setCustomQuestions((prev) => [...prev, q]);
-    setNewQPrompt('');
-    setNewQOpt1('');
-    setNewQOpt2('');
-    setNewQOpt3('');
-    setNewQOpt4('');
-    setNewQCorrect(0);
-    void haptics.selection();
-  };
-
   // Submit manual assignment
   const handlePublishAssignment = () => {
     const targetClassObj = teacherClasses.find((c) => c.name === activeClassTarget) || teacherClasses[0];
@@ -351,10 +335,7 @@ export default function TeacherAssignmentsScreen() {
       return;
     }
 
-    const calculatedMarks =
-      taskType === 'ONLINE_TEST'
-        ? customQuestions.reduce((acc, q) => acc + q.marks, 0)
-        : Number(taskTotalMarks) || 25;
+    const calculatedMarks = Number(taskTotalMarks) || 25;
 
     const normalizedSubject = taskSubject.trim();
     if (!normalizedSubject) {
@@ -387,9 +368,7 @@ export default function TeacherAssignmentsScreen() {
       dueDate: taskDueDate.trim() || formatLocalDateYmd(new Date(Date.now() + 7 * 86400000)),
       totalMarks: calculatedMarks,
       type: taskType,
-      timeLimitMinutes: taskType === 'ONLINE_TEST' ? Number(taskTimeLimit) || 20 : undefined,
       status: 'ACTIVE',
-      questions: taskType === 'ONLINE_TEST' ? customQuestions : undefined,
     });
   };
 
@@ -717,117 +696,132 @@ export default function TeacherAssignmentsScreen() {
 
             {/* STAGE 1: CONFIGURATION */}
             {aiStage === 'CONFIG' && (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                style={{ flex: 1 }}
-                contentContainerStyle={{ paddingBottom: 24 }}
-              >
-                <View style={{ gap: 14, paddingVertical: 10 }}>
-                  {/* Topic Input */}
-                  <View style={{ gap: 5 }}>
-                    <Text style={styles.inputLabel}>Curriculum Topic *</Text>
-                    <TextInput
-                      style={styles.aiTextInput}
-                      placeholder="Curriculum topic"
-                      value={aiTopic}
-                      onChangeText={setAiTopic}
+              <View style={{ flex: 1 }}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ paddingBottom: 16 }}
+                >
+                  <View style={{ gap: 14, paddingVertical: 8 }}>
+                    {/* Topic Input */}
+                    <View style={{ gap: 5 }}>
+                      <Text style={styles.inputLabel}>Curriculum Topic *</Text>
+                      <TextInput
+                        style={styles.aiTextInput}
+                        placeholder="Curriculum topic"
+                        value={aiTopic}
+                        onChangeText={setAiTopic}
+                      />
+                    </View>
+
+                    {/* Difficulty Chooser */}
+                    <View style={{ gap: 5 }}>
+                      <Text style={styles.inputLabel}>Choose Difficulty Level</Text>
+                      <View style={styles.difficultyRow}>
+                        {(['Easy', 'Medium', 'Hard'] as QuestionDifficulty[]).map((level) => {
+                          const isSelected = aiDifficulty === level;
+                          return (
+                            <Pressable
+                              key={level}
+                              onPress={() => {
+                                void haptics.selection();
+                                setAiDifficulty(level);
+                              }}
+                              style={[
+                                styles.difficultyPill,
+                                isSelected && styles.difficultyPillActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.difficultyPillText,
+                                  isSelected && styles.difficultyPillTextActive,
+                                ]}
+                              >
+                                {level}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    {/* Target Class Selection (Dynamic Database Classes) */}
+                    <View style={{ gap: 5 }}>
+                      <Text style={styles.inputLabel}>Allocate to Assigned Class</Text>
+                      <View style={{ gap: 6 }}>
+                        {teacherClasses.map((cls) => {
+                          const isSelected = activeAiClassTarget === cls.name;
+                          return (
+                            <Pressable
+                              key={cls.name}
+                              onPress={() => {
+                                void haptics.selection();
+                                setAiClassTarget(cls.name);
+                                if (cls.subject) setAiSubject(cls.subject);
+                              }}
+                              style={[
+                                styles.classSelectRow,
+                                isSelected && styles.classSelectRowActive,
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  styles.radioCircle,
+                                  isSelected && styles.radioCircleActive,
+                                ]}
+                              >
+                                {isSelected && <View style={styles.radioDot} />}
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.classSelectTitle}>{cls.name}</Text>
+                                <Text style={styles.classSelectSub}>
+                                  Subject: {cls.subject} • {cls.studentCount} Students
+                                </Text>
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    {/* Read-only Subject (derived from class) + Duration */}
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={styles.inputLabel}>Subject</Text>
+                        <View style={styles.aiReadOnlyField}>
+                          <Text style={styles.aiReadOnlyFieldText} numberOfLines={1}>
+                            {teacherClasses.find((c) => c.name === activeAiClassTarget)?.subject ||
+                              aiSubject ||
+                              '—'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={styles.inputLabel}>Duration (Minutes)</Text>
+                        <TextInput
+                          style={styles.aiTextInput}
+                          keyboardType="numeric"
+                          value={aiTimeLimit}
+                          onChangeText={setAiTimeLimit}
+                        />
+                      </View>
+                    </View>
+
+                    {/* Due Date on Page 1 */}
+                    <DatePickerField
+                      label="Due Date"
+                      value={aiDueDate}
+                      onChange={setAiDueDate}
+                      minimumDate={new Date()}
+                      accentColor="#059669"
                     />
                   </View>
+                </ScrollView>
 
-                  {/* Difficulty Chooser */}
-                  <View style={{ gap: 5 }}>
-                    <Text style={styles.inputLabel}>Choose Difficulty Level</Text>
-                    <View style={styles.difficultyRow}>
-                      {(['Easy', 'Medium', 'Hard'] as QuestionDifficulty[]).map((level) => {
-                        const isSelected = aiDifficulty === level;
-                        return (
-                          <Pressable
-                            key={level}
-                            onPress={() => {
-                              void haptics.selection();
-                              setAiDifficulty(level);
-                            }}
-                            style={[
-                              styles.difficultyPill,
-                              isSelected && styles.difficultyPillActive,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.difficultyPillText,
-                                isSelected && styles.difficultyPillTextActive,
-                              ]}
-                            >
-                              {level}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {/* Target Class Selection (Dynamic Database Classes) */}
-                  <View style={{ gap: 5 }}>
-                    <Text style={styles.inputLabel}>Allocate to Assigned Class</Text>
-                    <View style={{ gap: 6 }}>
-                      {teacherClasses.map((cls) => {
-                        const isSelected = activeAiClassTarget === cls.name;
-                        return (
-                          <Pressable
-                            key={cls.name}
-                            onPress={() => {
-                              void haptics.selection();
-                              setAiClassTarget(cls.name);
-                              if (cls.subject) setAiSubject(cls.subject);
-                            }}
-                            style={[
-                              styles.classSelectRow,
-                              isSelected && styles.classSelectRowActive,
-                            ]}
-                          >
-                            <View
-                              style={[
-                                styles.radioCircle,
-                                isSelected && styles.radioCircleActive,
-                              ]}
-                            >
-                              {isSelected && <View style={styles.radioDot} />}
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.classSelectTitle}>{cls.name}</Text>
-                              <Text style={styles.classSelectSub}>
-                                Subject: {cls.subject} • {cls.studentCount} Students
-                              </Text>
-                            </View>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {/* Subject and Time limit */}
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.inputLabel}>Subject</Text>
-                      <TextInput
-                        style={styles.aiTextInput}
-                        value={aiSubject}
-                        onChangeText={setAiSubject}
-                      />
-                    </View>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.inputLabel}>Duration (Minutes)</Text>
-                      <TextInput
-                        style={styles.aiTextInput}
-                        keyboardType="numeric"
-                        value={aiTimeLimit}
-                        onChangeText={setAiTimeLimit}
-                      />
-                    </View>
-                  </View>
-
-                  {/* Trigger AI Button */}
+                {/* Bottom-pinned Generate Button */}
+                <View style={styles.aiConfigBottomBar}>
                   <Pressable
                     onPress={handleGenerateAiMcqs}
                     disabled={isGeneratingAi}
@@ -857,25 +851,15 @@ export default function TeacherAssignmentsScreen() {
                     </LinearGradient>
                   </Pressable>
                 </View>
-              </ScrollView>
+              </View>
             )}
 
             {/* STAGE 2: TEACHER PREVIEW ALL 10 MCQS */}
             {aiStage === 'PREVIEW' && (
               <View style={{ flex: 1 }}>
-                <View style={{ marginBottom: 6 }}>
-                  <DatePickerField
-                    label="Due Date"
-                    value={aiDueDate}
-                    onChange={setAiDueDate}
-                    minimumDate={new Date()}
-                    accentColor="#059669"
-                  />
-                </View>
-
                 <ScrollView
                   style={{ flex: 1 }}
-                  contentContainerStyle={{ paddingVertical: 10, gap: 12, paddingBottom: 24 }}
+                  contentContainerStyle={{ paddingVertical: 10, gap: 12, paddingBottom: 16 }}
                   showsVerticalScrollIndicator={false}
                 >
                   {aiGeneratedQuestions.map((q, idx) => (
@@ -959,9 +943,7 @@ export default function TeacherAssignmentsScreen() {
                     ) : (
                       <>
                         <Send size={15} color="#FFFFFF" />
-                        <Text style={styles.publishAiTestBtnText}>
-                          Publish 10-MCQ Test to {activeAiClassTarget}
-                        </Text>
+                        <Text style={styles.publishAiTestBtnText}>Publish</Text>
                       </>
                     )}
                   </Pressable>
@@ -986,17 +968,13 @@ export default function TeacherAssignmentsScreen() {
           <View style={styles.createModalContent}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>
-                  {taskType === 'ONLINE_TEST' ? 'New Online Test' : 'New Assignment'}
-                </Text>
+                <Text style={styles.modalTitle}>New Homework / Project</Text>
                 <Text style={styles.modalStepIndicator}>
-                  Step {createStep} of {taskType === 'ONLINE_TEST' ? 4 : 3}:{' '}
+                  Step {createStep} of 3:{' '}
                   {createStep === 1
-                    ? 'Format & Details'
+                    ? 'Task Details'
                     : createStep === 2
                     ? 'Class Allocation'
-                    : createStep === 3 && taskType === 'ONLINE_TEST'
-                    ? 'Question Builder'
                     : 'Review & Publish'}
                 </Text>
               </View>
@@ -1010,51 +988,6 @@ export default function TeacherAssignmentsScreen() {
             {createStep === 1 && (
               <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
                 <View style={styles.modalForm}>
-                  <Text style={styles.inputLabel}>Task Format</Text>
-                  <View style={styles.typeChooser}>
-                    <Pressable
-                      onPress={() => setTaskType('ONLINE_TEST')}
-                      style={[
-                        styles.typeChooserBtn,
-                        taskType === 'ONLINE_TEST' && styles.typeChooserBtnActive,
-                      ]}
-                    >
-                      <PenTool
-                        size={15}
-                        color={taskType === 'ONLINE_TEST' ? '#0066FF' : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.typeChooserText,
-                          taskType === 'ONLINE_TEST' && styles.typeChooserTextActive,
-                        ]}
-                      >
-                        Online Test / Quiz
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => setTaskType('HOMEWORK')}
-                      style={[
-                        styles.typeChooserBtn,
-                        taskType === 'HOMEWORK' && styles.typeChooserBtnActive,
-                      ]}
-                    >
-                      <FileText
-                        size={15}
-                        color={taskType === 'HOMEWORK' ? '#059669' : '#64748B'}
-                      />
-                      <Text
-                        style={[
-                          styles.typeChooserText,
-                          taskType === 'HOMEWORK' && styles.typeChooserTextActive,
-                        ]}
-                      >
-                        Homework / Project
-                      </Text>
-                    </Pressable>
-                  </View>
-
                   <Text style={styles.inputLabel}>Title *</Text>
                   <TextInput
                     style={styles.textInput}
@@ -1167,18 +1100,6 @@ export default function TeacherAssignmentsScreen() {
                       />
                     </View>
 
-                    {taskType === 'ONLINE_TEST' ? (
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.inputLabel}>Time Limit (Minutes)</Text>
-                        <TextInput
-                          style={styles.textInput}
-                          keyboardType="numeric"
-                          placeholder="20"
-                          value={taskTimeLimit}
-                          onChangeText={setTaskTimeLimit}
-                        />
-                      </View>
-                    ) : (
                       <View style={{ flex: 1 }}>
                         <Text style={styles.inputLabel}>Total Marks</Text>
                         <TextInput
@@ -1189,7 +1110,6 @@ export default function TeacherAssignmentsScreen() {
                           onChangeText={setTaskTotalMarks}
                         />
                       </View>
-                    )}
                   </View>
 
                   <Pressable
@@ -1266,143 +1186,20 @@ export default function TeacherAssignmentsScreen() {
                     }}
                     style={styles.stepSubmitBtn}
                   >
-                    <Text style={styles.stepSubmitBtnText}>
-                      {taskType === 'ONLINE_TEST' ? 'Next: Add Questions' : 'Next: Review'}
-                    </Text>
+                    <Text style={styles.stepSubmitBtnText}>Next: Review</Text>
                     <ArrowRight size={15} color="#FFFFFF" strokeWidth={2.5} />
                   </Pressable>
                 </View>
               </View>
             )}
 
-            {createStep === 3 && taskType === 'ONLINE_TEST' && (
-              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-                <View style={styles.modalForm}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={styles.inputLabel}>Questions ({customQuestions.length})</Text>
-                    <Text style={styles.totalPointsBadge}>
-                      Total: {customQuestions.reduce((a, q) => a + q.marks, 0)} Marks
-                    </Text>
-                  </View>
-
-                  {customQuestions.map((q, idx) => (
-                    <View key={q.id} style={styles.miniQuestionCard}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.miniQuestionTitle}>
-                          Q{idx + 1}. {q.question} ({q.marks}M)
-                        </Text>
-                        <Text style={styles.miniQuestionCorrect}>
-                          Correct: {q.options[q.correctOptionIndex]}
-                        </Text>
-                      </View>
-                      <Pressable
-                        onPress={() =>
-                          setCustomQuestions((prev) => prev.filter((item) => item.id !== q.id))
-                        }
-                      >
-                        <Trash2 size={16} color="#DC2626" />
-                      </Pressable>
-                    </View>
-                  ))}
-
-                  <View style={styles.addQuestionBox}>
-                    <Text style={styles.addQuestionBoxTitle}>+ Add Another Question</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="Question prompt..."
-                      value={newQPrompt}
-                      onChangeText={setNewQPrompt}
-                    />
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="Option A (Default correct if 0 selected)"
-                      value={newQOpt1}
-                      onChangeText={setNewQOpt1}
-                    />
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="Option B"
-                      value={newQOpt2}
-                      onChangeText={setNewQOpt2}
-                    />
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="Option C"
-                      value={newQOpt3}
-                      onChangeText={setNewQOpt3}
-                    />
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="Option D"
-                      value={newQOpt4}
-                      onChangeText={setNewQOpt4}
-                    />
-
-                    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.inputLabel}>Correct Index (0=A, 1=B, 2=C, 3=D)</Text>
-                        <TextInput
-                          style={styles.textInput}
-                          keyboardType="numeric"
-                          value={String(newQCorrect)}
-                          onChangeText={(t) =>
-                            setNewQCorrect(
-                              Math.max(0, Math.min(3, Math.floor(Number(t) || 0)))
-                            )
-                          }
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.inputLabel}>Question Points</Text>
-                        <TextInput
-                          style={styles.textInput}
-                          keyboardType="numeric"
-                          value={newQMarks}
-                          onChangeText={setNewQMarks}
-                        />
-                      </View>
-                    </View>
-
-                    <Pressable onPress={handleAddQuestion} style={styles.addQBtn}>
-                      <Plus size={14} color="#0066FF" strokeWidth={2.5} />
-                      <Text style={styles.addQBtnText}>Add Question to Test</Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.stepActionsRow}>
-                    <Pressable onPress={() => setCreateStep(2)} style={styles.stepBackBtn}>
-                      <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
-                      <Text style={styles.stepBackBtnText}>Back</Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => {
-                        if (customQuestions.length === 0) {
-                          showAppAlert('Questions Required', 'Please add at least one question.');
-                          return;
-                        }
-                        setCreateStep(4);
-                      }}
-                      style={styles.stepSubmitBtn}
-                    >
-                      <Text style={styles.stepSubmitBtnText}>Review & Publish</Text>
-                      <ArrowRight size={15} color="#FFFFFF" strokeWidth={2.5} />
-                    </Pressable>
-                  </View>
-                </View>
-              </ScrollView>
-            )}
-
-            {((createStep === 4 && taskType === 'ONLINE_TEST') ||
-              (createStep === 3 && taskType === 'HOMEWORK')) && (
+            {createStep === 3 && (
               <View style={styles.modalForm}>
                 <Text style={styles.inputLabel}>Review Assignment Plan</Text>
                 <View style={styles.reviewCard}>
                   <View style={styles.reviewRow}>
                     <Text style={styles.reviewLabel}>Type:</Text>
-                    <Text style={styles.reviewVal}>
-                      {taskType === 'ONLINE_TEST' ? 'Interactive Online Test' : 'Homework Task'}
-                    </Text>
+                    <Text style={styles.reviewVal}>Homework / Project</Text>
                   </View>
                   <View style={styles.reviewRow}>
                     <Text style={styles.reviewLabel}>Title:</Text>
@@ -1419,9 +1216,7 @@ export default function TeacherAssignmentsScreen() {
                   <View style={[styles.reviewRow, { borderBottomWidth: 0 }]}>
                     <Text style={styles.reviewLabel}>Total Marks:</Text>
                     <Text style={[styles.reviewVal, { color: '#059669', fontWeight: '800' }]}>
-                      {taskType === 'ONLINE_TEST'
-                        ? `${customQuestions.reduce((a, q) => a + q.marks, 0)} Marks (${customQuestions.length} Questions)`
-                        : `${taskTotalMarks} Marks`}
+                      {taskTotalMarks} Marks
                     </Text>
                   </View>
                 </View>
@@ -1983,6 +1778,26 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
     color: '#0F172A',
+  },
+  aiReadOnlyField: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    justifyContent: 'center',
+  },
+  aiReadOnlyFieldText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  aiConfigBottomBar: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
   },
   difficultyRow: {
     flexDirection: 'row',

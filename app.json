@@ -3,14 +3,14 @@
     "name": "Alphyn",
     "slug": "ansh",
     "scheme": "alphaeduhub",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.alphaeduhub.mobile",
-      "buildNumber": "1",
+      "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Alphyn uses Face ID to quickly unlock your active student or faculty session."
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "in.alphaeduhub.mobile",
-      "versionCode": 1,
+      "versionCode": 3,
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",

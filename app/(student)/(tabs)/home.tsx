@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Svg, { Path } from 'react-native-svg';
 import {
   ArrowRight,
@@ -173,6 +173,9 @@ export default function StudentHomeScreen() {
     }, [])
   );
 
+  const queryClient = useQueryClient();
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
   const studentBundleQuery = useQuery({
     queryKey: ['student-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
@@ -242,19 +245,33 @@ export default function StudentHomeScreen() {
   );
 
   const isRefreshing =
+    isManualRefreshing ||
     profileQuery.isRefetching ||
     studentBundleQuery.isRefetching ||
     noticesQuery.isRefetching ||
     attendanceQuery.isRefetching ||
     institutionNicknameQuery.isRefetching;
 
-  const onRefresh = () => {
-    void studentBundleQuery.refetch();
-    if (!studentBundleQuery.data?.student) void profileQuery.refetch();
-    if (!studentBundleQuery.data?.attendance) void attendanceQuery.refetch();
-    if (studentBundleQuery.data?.notices === undefined) void noticesQuery.refetch();
-    if (!studentBundleQuery.data?.institution?.app_display_name) {
-      void institutionNicknameQuery.refetch();
+  const onRefresh = async () => {
+    if (!user?.userId) return;
+    setIsManualRefreshing(true);
+    try {
+      const freshBundle = await queryClient.fetchQuery({
+        queryKey: ['student-bundle', user.userId, user?.tenantId],
+        queryFn: () =>
+          supabaseDataService.getStudentBundle(user.userId, user?.tenantId, {
+            forceRefresh: true,
+          }),
+        staleTime: 0,
+      });
+      if (!freshBundle?.student) void profileQuery.refetch();
+      if (!freshBundle?.attendance) void attendanceQuery.refetch();
+      if (freshBundle?.notices === undefined) void noticesQuery.refetch();
+      if (!freshBundle?.institution?.app_display_name) {
+        void institutionNicknameQuery.refetch();
+      }
+    } finally {
+      setIsManualRefreshing(false);
     }
   };
 

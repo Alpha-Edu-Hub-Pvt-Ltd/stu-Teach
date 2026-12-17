@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { getApiErrorMessage } from '@/services/api';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
@@ -459,6 +460,10 @@ export default function StudentExaminationScreen() {
         ) : hasExamError ? (
           <View style={styles.centeredErrorContainer}>
             <QueryErrorBanner
+              message={getApiErrorMessage(
+                examBundleQuery.error || studentBundleQuery.error,
+                'Unable to load examination records'
+              )}
               onRetry={() => {
                 void profileQuery.refetch();
                 void studentBundleQuery.refetch();

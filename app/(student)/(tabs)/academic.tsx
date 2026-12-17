@@ -40,6 +40,7 @@ import {
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
+import { getApiErrorMessage } from '@/services/api';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { showSuccessToast } from '@/store/toastStore';
@@ -724,6 +725,10 @@ export default function StudentAcademicScreen() {
           ) : hasScheduleError ? (
             <View style={styles.centeredErrorContainer}>
               <QueryErrorBanner
+                message={getApiErrorMessage(
+                  studentBundleQuery.error,
+                  'Unable to load timetable'
+                )}
                 onRetry={() => {
                   void studentBundleQuery.refetch();
                 }}
@@ -1007,7 +1012,7 @@ export default function StudentAcademicScreen() {
                 const isSubmitted = Boolean(sub);
 
                 return (
-                  <View style={styles.taskCard}>
+                  <View style={[styles.taskCard, isTest && styles.taskCardQuiz]}>
                     {/* Top Meta */}
                     <View style={styles.taskCardTop}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1155,6 +1160,10 @@ export default function StudentAcademicScreen() {
           ) : hasScheduleError ? (
             <View style={styles.centeredErrorContainer}>
               <QueryErrorBanner
+                message={getApiErrorMessage(
+                  studentBundleQuery.error,
+                  'Unable to load study materials'
+                )}
                 onRetry={() => void studentBundleQuery.refetch()}
                 isRetrying={studentBundleQuery.isRefetching}
               />
@@ -2135,6 +2144,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 1.5,
+  },
+  taskCardQuiz: {
+    backgroundColor: '#F5F7FF',
+    borderColor: '#C7D2FE',
   },
   taskCardTop: {
     flexDirection: 'row',
