@@ -200,13 +200,26 @@ export async function uploadFileToR2(params: {
       throw new Error('File exceeds the 25 MB maximum upload limit.');
     }
 
-    const putResponse = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': contentType,
-      },
-      body: binaryBody,
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 30000) : null;
+    let putResponse: Response;
+    try {
+      putResponse = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': contentType,
+        },
+        body: binaryBody,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('File upload timed out. Please check your internet connection.');
+      }
+      throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
 
     if (!putResponse.ok) {
       throw new Error(`Cloud storage upload failed (${putResponse.status}). Please try again.`);

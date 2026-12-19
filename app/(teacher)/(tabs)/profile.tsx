@@ -142,7 +142,6 @@ export default function TeacherProfileScreen() {
   const [editAltPhone, setEditAltPhone] = useState('');
   const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
-  const [editMaxPeriods, setEditMaxPeriods] = useState('30');
 
   // Re-tap active navigation tab to collapse pill or close modals
   useEffect(() => {
@@ -211,7 +210,6 @@ export default function TeacherProfileScreen() {
           institutionId: instId,
           staffId: user.userId,
           subjectIds: selectedSubjectIds,
-          maxPeriodsPerWeek: Number(editMaxPeriods) || 30,
         });
       }
       return teacherService.updateProfile(payload);
@@ -243,7 +241,6 @@ export default function TeacherProfileScreen() {
     setEditAltPhone(teacher?.alt_phone || '');
     setEditEmergencyPhone(teacher?.emergency_contact || '');
     setSelectedSubjectIds(staffSubjects.map((s) => s.subject_id));
-    setEditMaxPeriods(String(staffSubjects[0]?.max_periods_per_week || 30));
     setIsEditDossierModalOpen(true);
   };
 
@@ -411,7 +408,7 @@ export default function TeacherProfileScreen() {
                   <View style={styles.infoTable}>
                     <InfoRow
                       icon={<Mail size={15} color="#059669" />}
-                      label="Official Institutional Email"
+                      label="Institutional Email"
                       value={email}
                     />
                     <InfoRow
@@ -544,6 +541,7 @@ export default function TeacherProfileScreen() {
                           ? staffSubjects.map((s) => s.subject_name).filter(Boolean).join(', ')
                           : 'Tap Edit to select'
                       }
+                      stacked
                     />
                       <InfoRow
                         icon={<User size={15} color="#059669" />}
@@ -827,15 +825,6 @@ export default function TeacherProfileScreen() {
                   </Text>
                 )}
 
-                <Text style={styles.inputLabel}>Max Periods Per Week</Text>
-                <TextInput
-                  style={styles.textInput}
-                  keyboardType="numeric"
-                  placeholder="30"
-                  value={editMaxPeriods}
-                  onChangeText={(txt) => setEditMaxPeriods(txt.replace(/[^0-9]/g, ''))}
-                />
-
                 <Text style={styles.inputLabel}>Academic Qualifications</Text>
                 <TextInput
                   style={styles.textInput}
@@ -905,17 +894,32 @@ function InfoRow({
   label,
   value,
   isLast = false,
+  stacked = false,
 }: {
   icon?: React.ReactNode;
   label: string;
   value: string;
   isLast?: boolean;
+  stacked?: boolean;
 }) {
+  if (stacked) {
+    return (
+      <View style={[styles.infoRowStacked, isLast && styles.infoRowLast]}>
+        <View style={styles.infoRowLeftStacked}>
+          {icon && <View style={styles.infoRowIcon}>{icon}</View>}
+          <Text style={styles.infoRowLabel}>{label}</Text>
+        </View>
+        <Text style={styles.infoRowValueStacked}>{value}</Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.infoRow, isLast && styles.infoRowLast]}>
       <View style={styles.infoRowLeft}>
         {icon && <View style={styles.infoRowIcon}>{icon}</View>}
-        <Text style={styles.infoRowLabel}>{label}</Text>
+        <Text numberOfLines={2} style={styles.infoRowLabel}>
+          {label}
+        </Text>
       </View>
       <Text numberOfLines={2} style={styles.infoRowValue}>
         {value}
@@ -1080,6 +1084,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 11,
+    gap: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  infoRowStacked: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
@@ -1089,8 +1100,13 @@ const styles = StyleSheet.create({
   infoRowLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
-    paddingRight: 8,
+    flexShrink: 0,
+    maxWidth: '48%',
+  },
+  infoRowLeftStacked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
   },
   infoRowIcon: {
     marginRight: 10,
@@ -1098,12 +1114,22 @@ const styles = StyleSheet.create({
   infoRowLabel: {
     fontSize: 13,
     color: '#64748B',
+    flexShrink: 1,
   },
   infoRowValue: {
+    flex: 1,
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: '600',
     color: '#0F172A',
     textAlign: 'right',
+  },
+  infoRowValueStacked: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+    lineHeight: 19,
+    paddingLeft: 25,
   },
   lanyardWrapper: {
     alignItems: 'center',

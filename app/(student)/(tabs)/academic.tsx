@@ -32,6 +32,7 @@ import {
   FileText,
   FolderOpen,
   GraduationCap,
+  Info,
   PenTool,
   Send,
   Sparkles,
@@ -96,6 +97,7 @@ export default function StudentAcademicScreen() {
 
   // Timetable State
   const [selectedDay, setSelectedDay] = useState<string>(getDefaultWeekDay);
+  const [isSubjectsModalOpen, setIsSubjectsModalOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{
     slot: TimetableSlot;
     day: string;
@@ -785,6 +787,28 @@ export default function StudentAcademicScreen() {
                     </Pressable>
                   );
                 })}
+
+                <Pressable
+                  onPress={() => {
+                    void haptics.selection();
+                    setIsSubjectsModalOpen(true);
+                  }}
+                  style={[
+                    styles.dayPillBtn,
+                    {
+                      paddingHorizontal: 11,
+                      backgroundColor: '#EFF6FF',
+                      borderColor: '#BFDBFE',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="View subjects taught"
+                >
+                  <Info size={16} color="#0066FF" strokeWidth={2.2} />
+                </Pressable>
               </ScrollView>
 
               {classKeys.map((className) => {
@@ -1696,6 +1720,199 @@ export default function StudentAcademicScreen() {
           </View>
         </View>
       </Modal>
+      )}
+
+      {/* Subjects Info Modal */}
+      {isSubjectsModalOpen && (
+        <Modal
+          visible
+          transparent
+          statusBarTranslucent
+          animationType="fade"
+          onRequestClose={() => setIsSubjectsModalOpen(false)}
+        >
+          <Pressable
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(15, 23, 42, 0.45)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: 20,
+            }}
+            onPress={() => setIsSubjectsModalOpen(false)}
+          >
+            <Pressable
+              style={{
+                width: '100%',
+                maxWidth: 420,
+                maxHeight: '72%',
+                backgroundColor: '#FFFFFF',
+                borderRadius: 22,
+                overflow: 'hidden',
+                shadowColor: '#0F172A',
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: 0.16,
+                shadowRadius: 24,
+                elevation: 10,
+              }}
+              onPress={(e) => e.stopPropagation()}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 18,
+                  paddingVertical: 15,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#F1F5F9',
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 10,
+                      backgroundColor: '#EFF6FF',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <BookOpen size={17} color="#0066FF" strokeWidth={2.2} />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A' }}>
+                      Subjects Taught
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>
+                      {studentGrade || 'Class'}{studentSection ? `-${studentSection}` : ''} curriculum & faculty
+                    </Text>
+                  </View>
+                </View>
+                <Pressable
+                  onPress={() => setIsSubjectsModalOpen(false)}
+                  hitSlop={10}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    backgroundColor: '#F1F5F9',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <X size={16} color="#475569" strokeWidth={2.2} />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                contentContainerStyle={{ padding: 16, gap: 10 }}
+                showsVerticalScrollIndicator={false}
+              >
+                {(() => {
+                  const list: { name: string; teacher: string; code?: string | null; isElective?: boolean }[] = [];
+                  const seen = new Set<string>();
+                  const add = (
+                    rawName?: string | null,
+                    rawTeacher?: string | null,
+                    code?: string | null,
+                    isElective?: boolean
+                  ) => {
+                    const name = String(rawName || '').trim();
+                    if (!name) return;
+                    const key = name.toLowerCase();
+                    const teacher = String(rawTeacher || '').trim();
+                    if (!seen.has(key)) {
+                      seen.add(key);
+                      list.push({ name, teacher: teacher || 'Faculty unassigned', code, isElective });
+                    } else if (teacher) {
+                      const existing = list.find((item) => item.name.toLowerCase() === key);
+                      if (existing && existing.teacher === 'Faculty unassigned') {
+                        existing.teacher = teacher;
+                      }
+                    }
+                  };
+                  (studentBundleQuery.data?.class_subjects ?? []).forEach((cs) => {
+                    add(cs.subject_name, cs.teacher_name, cs.subject_code, Boolean(cs.is_elective));
+                  });
+                  (studentBundleQuery.data?.timetable ?? []).forEach((slot) => {
+                    if (slot.subject && !slot.is_break) {
+                      add(slot.subject, slot.teacher_name);
+                    }
+                  });
+                  if (list.length === 0) {
+                    return (
+                      <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+                          No subjects have been assigned to this class yet.
+                        </Text>
+                      </View>
+                    );
+                  }
+                  return list.map((item, idx) => (
+                    <View
+                      key={`${item.name}-${idx}`}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        backgroundColor: '#F8FAFC',
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                        borderRadius: 14,
+                        paddingHorizontal: 14,
+                        paddingVertical: 12,
+                        gap: 12,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>
+                            {item.name}
+                          </Text>
+                          {item.isElective && (
+                            <Text
+                              style={{
+                                fontSize: 10,
+                                fontWeight: '700',
+                                color: '#7C3AED',
+                                backgroundColor: '#F3E8FF',
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                              }}
+                            >
+                              ELECTIVE
+                            </Text>
+                          )}
+                        </View>
+                        <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                          {item.teacher}
+                        </Text>
+                      </View>
+                      {Boolean(item.code) && (
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '600',
+                            color: '#0066FF',
+                            backgroundColor: '#EFF6FF',
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 8,
+                          }}
+                        >
+                          {item.code}
+                        </Text>
+                      )}
+                    </View>
+                  ));
+                })()}
+              </ScrollView>
+            </Pressable>
+          </Pressable>
+        </Modal>
       )}
     </SafeAreaView>
   );

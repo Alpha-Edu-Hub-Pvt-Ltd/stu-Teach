@@ -266,6 +266,7 @@ export default function StudentHomeScreen() {
       });
       if (!freshBundle?.student) void profileQuery.refetch();
       if (!freshBundle?.attendance) void attendanceQuery.refetch();
+      void queryClient.invalidateQueries({ queryKey: ['student-fee-overview'] });
       if (freshBundle?.notices === undefined) void noticesQuery.refetch();
       if (!freshBundle?.institution?.app_display_name) {
         void institutionNicknameQuery.refetch();

@@ -167,17 +167,36 @@ export default function StudentProfileScreen() {
     ? `AY ${studentBundle.homeroom.academic_year}`
     : '—';
 
-  // Extract unique subject faculty from Supabase student bundle timetable
+  // Merge authoritative class_subjects assignments + timetable slots so ALL subject teachers appear
   const subjectFacultyList: { subject: string; teacher: string }[] = [];
-  const seenSubjects = new Set<string>();
+  const seenSubjectKeys = new Set<string>();
+  const addSubjectFaculty = (subjectRaw?: string | null, teacherRaw?: string | null) => {
+    const subject = String(subjectRaw || '').trim();
+    if (!subject) return;
+    const key = subject.toLowerCase();
+    const teacher = String(teacherRaw || '').trim();
+    if (!seenSubjectKeys.has(key)) {
+      seenSubjectKeys.add(key);
+      subjectFacultyList.push({
+        subject,
+        teacher: teacher || '—',
+      });
+    } else if (teacher) {
+      const existing = subjectFacultyList.find((item) => item.subject.toLowerCase() === key);
+      if (existing && (existing.teacher === '—' || !existing.teacher)) {
+        existing.teacher = teacher;
+      }
+    }
+  };
+  if (studentBundle?.class_subjects && studentBundle.class_subjects.length > 0) {
+    studentBundle.class_subjects.forEach((cs) => {
+      addSubjectFaculty(cs.subject_name, cs.teacher_name);
+    });
+  }
   if (studentBundle?.timetable && studentBundle.timetable.length > 0) {
     studentBundle.timetable.forEach((slot) => {
-      if (slot.subject && !slot.is_break && !seenSubjects.has(slot.subject)) {
-        seenSubjects.add(slot.subject);
-        subjectFacultyList.push({
-          subject: slot.subject,
-          teacher: slot.teacher_name?.trim() || '—',
-        });
+      if (slot.subject && !slot.is_break) {
+        addSubjectFaculty(slot.subject, slot.teacher_name);
       }
     });
   }

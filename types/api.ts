@@ -40,7 +40,8 @@ export interface ChangePasswordResponse {
 }
 
 export interface StudentFeeHistoryItem {
-  receiptNo: string;
+  receiptNo?: string;
+  receipt_number?: string;
   date: string;
   amount: number;
   term: string;

@@ -16,9 +16,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { canonicalizeClassGrade } from '@/utils/classGrade';
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
   FileCheck,
@@ -73,6 +75,7 @@ export default function FeesScreen() {
 
   // Razorpay Payment Sheet State
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   const resolvedInstitutionId =
     studentProfile?.institution_id || user?.tenantId || '';
@@ -312,19 +315,33 @@ export default function FeesScreen() {
 
         {/* Breakdown Card */}
         <View style={styles.cardSection}>
-          <View style={styles.cardHeader}>
+          <Pressable
+            onPress={() => setShowBreakdown((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.cardHeader,
+              !showBreakdown && { marginBottom: 0 },
+              pressed && { opacity: 0.75 },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={showBreakdown ? 'Hide Institutional Fee Breakdown' : 'Show Institutional Fee Breakdown'}
+          >
             <View style={styles.cardTitleWrap}>
               <Layers size={18} color="#0066FF" strokeWidth={2.2} />
               <Text style={styles.cardTitle}>Institutional Fee Breakdown</Text>
             </View>
-            {Boolean(feeData?.class_grade || studentProfile?.class_grade) && (
-              <Text style={styles.gradeBadge}>
-                Class {feeData?.class_grade || studentProfile?.class_grade}
-              </Text>
-            )}
-          </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {Boolean(feeData?.class_grade || studentProfile?.class_grade) && (
+                <Text style={styles.gradeBadge}>
+                  {canonicalizeClassGrade(feeData?.class_grade || studentProfile?.class_grade)}
+                </Text>
+              )}
+              <View style={{ transform: [{ rotate: showBreakdown ? '180deg' : '0deg' }] }}>
+                <ChevronDown size={18} color="#64748B" strokeWidth={2.2} />
+              </View>
+            </View>
+          </Pressable>
 
-          {structure ? (
+          {showBreakdown && (structure ? (
             <View style={styles.breakdownTable}>
               <View style={styles.breakdownRow}>
                 <Text style={styles.breakdownName}>Academic Tuition Fee</Text>
@@ -373,7 +390,7 @@ export default function FeesScreen() {
                 Fee structure will appear here once published by your campus accounts office.
               </Text>
             </View>
-          )}
+          ))}
         </View>
 
         {/* Pay with Razorpay Action Button under Breakdown Container */}

@@ -5,6 +5,7 @@ import {
 } from '@/features/assignments';
 import { apiClient } from '@/services/api';
 import { supabaseDataService, type AttendanceSummary, type NoticeRecord } from '@/services/supabase';
+import { normalizeClassGrade } from '@/utils/classGrade';
 import {
   ApplyLeaveRequest,
   ChangePasswordRequest,
@@ -184,9 +185,15 @@ export const studentService = {
   ): Promise<AssignmentItem[]> {
     const all = await assignmentRepo.getAssignments(institutionId);
     if (!classGrade) return all;
+    const normalizedTargetGrade = normalizeClassGrade(classGrade);
+    const normalizedTargetSection = String(section ?? '').trim().toLowerCase();
     return all.filter((a) => {
-      const matchGrade = !classGrade || a.classGrade.toLowerCase() === classGrade.toLowerCase();
-      const matchSec = !section || a.section.toLowerCase() === section.toLowerCase();
+      const matchGrade =
+        !normalizedTargetGrade ||
+        normalizeClassGrade(a.classGrade) === normalizedTargetGrade;
+      const matchSec =
+        !normalizedTargetSection ||
+        String(a.section ?? '').trim().toLowerCase() === normalizedTargetSection;
       return matchGrade && matchSec;
     });
   },

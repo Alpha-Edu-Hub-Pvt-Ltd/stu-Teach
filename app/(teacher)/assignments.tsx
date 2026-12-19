@@ -61,6 +61,10 @@ import { haptics } from '@/utils/haptics';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 import { formatLocalDateYmd } from '@/utils/date';
+import {
+  canonicalizeClassTarget,
+  normalizeClassSectionKey,
+} from '@/utils/classGrade';
 
 export default function TeacherAssignmentsScreen() {
   const router = useRouter();
@@ -126,32 +130,54 @@ export default function TeacherAssignmentsScreen() {
   const teacherClasses = useMemo(() => {
     const base = dashboard?.classes ?? [];
     const bundleClasses = bundle?.assigned_classes ?? [];
-    if (bundleClasses.length === 0) return base;
+    const roster = bundle?.roster_students ?? [];
+    const byKey = new Map<string, (typeof base)[number]>();
 
-    const merged = [...base];
-    for (const bc of bundleClasses) {
-      const label = bc.class_label || `${bc.class_grade}-${bc.section}`;
-      const exists = merged.some(
-        (m) =>
-          (m.name || '').toLowerCase() === label.toLowerCase() ||
-          ((m.class_grade || '').toLowerCase() === bc.class_grade.toLowerCase() &&
-            (m.section || '').toUpperCase() === bc.section.toUpperCase())
-      );
-      if (!exists) {
-        merged.push({
-          name: label,
-          class_grade: bc.class_grade,
-          section: bc.section,
-          subject: bc.subjects?.[0] || 'General',
-          studentCount: (bundle?.roster_students ?? []).filter(
-            (st) =>
-              st.class_grade?.toLowerCase() === bc.class_grade.toLowerCase() &&
-              st.section?.toUpperCase() === bc.section.toUpperCase()
-          ).length,
+    const countRosterFor = (classGrade?: string, section?: string, label?: string) => {
+      const targetKey = normalizeClassSectionKey(classGrade, section, label);
+      if (!targetKey) return 0;
+      return roster.filter(
+        (st) => normalizeClassSectionKey(st.class_grade, st.section) === targetKey
+      ).length;
+    };
+
+    const upsert = (entry: (typeof base)[number]) => {
+      const key = normalizeClassSectionKey(entry.class_grade, entry.section, entry.name);
+      if (!key) return;
+      const canonicalName = canonicalizeClassTarget(entry.class_grade, entry.section, entry.name);
+      const rosterCount = countRosterFor(entry.class_grade, entry.section, entry.name);
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, {
+          ...entry,
+          name: canonicalName,
+          studentCount: Math.max(entry.studentCount || 0, rosterCount),
+        });
+      } else {
+        const prefersNewName =
+          /^class\s+/i.test(canonicalName) && !/^class\s+/i.test(existing.name || '');
+        byKey.set(key, {
+          ...existing,
+          name: prefersNewName ? canonicalName : existing.name,
+          class_grade: prefersNewName ? entry.class_grade : existing.class_grade,
+          studentCount: Math.max(existing.studentCount || 0, entry.studentCount || 0, rosterCount),
         });
       }
+    };
+
+    for (const cls of base) upsert(cls);
+    for (const bc of bundleClasses) {
+      const label = canonicalizeClassTarget(bc.class_grade, bc.section, bc.class_label);
+      upsert({
+        name: label,
+        class_grade: bc.class_grade,
+        section: bc.section,
+        subject: bc.subjects?.[0] || 'General',
+        studentCount: countRosterFor(bc.class_grade, bc.section, label),
+      });
     }
-    return merged;
+
+    return Array.from(byKey.values());
   }, [bundle, dashboard]);
   const assignments = useMemo(() => assignmentsQuery.data ?? [], [assignmentsQuery.data]);
 
@@ -308,12 +334,14 @@ export default function TeacherAssignmentsScreen() {
 
   // Filtered assignments
   const filteredAssignments = useMemo(() => {
+    const selectedKey =
+      selectedClassFilter === 'ALL'
+        ? ''
+        : normalizeClassSectionKey(undefined, undefined, selectedClassFilter);
     return assignments.filter((item) => {
-      const matchClass =
-        selectedClassFilter === 'ALL' ||
-        item.targetClass?.toLowerCase() === selectedClassFilter.toLowerCase() ||
-        `${item.classGrade}-${item.section}`.toLowerCase() === selectedClassFilter.toLowerCase();
-      return matchClass;
+      if (selectedClassFilter === 'ALL') return true;
+      const itemKey = normalizeClassSectionKey(item.classGrade, item.section, item.targetClass);
+      return itemKey === selectedKey;
     });
   }, [assignments, selectedClassFilter]);
 
@@ -559,7 +587,10 @@ export default function TeacherAssignmentsScreen() {
             </Pressable>
 
             {teacherClasses.map((cls) => {
-              const isActive = selectedClassFilter.toLowerCase() === cls.name.toLowerCase();
+              const isActive =
+                selectedClassFilter !== 'ALL' &&
+                normalizeClassSectionKey(undefined, undefined, selectedClassFilter) ===
+                  normalizeClassSectionKey(cls.class_grade, cls.section, cls.name);
               return (
                 <Pressable
                   key={cls.name}
@@ -655,450 +686,450 @@ export default function TeacherAssignmentsScreen() {
       {/* AI 10-MCQ GENERATOR MODAL (GROQ API INTEGRATION)                 */}
       {/* ================================================================ */}
       {isAiModalOpen && (
-      <Modal
-        visible
-        transparent
-        animationType="slide"
-        onRequestClose={handleBack}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={handleBack}
         >
-          <View style={styles.aiModalContent}>
-            {/* Header */}
-            <View style={styles.aiModalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={styles.aiHeaderIconWrap}>
-                  <Bot size={20} color="#0066FF" strokeWidth={2.4} />
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.modalOverlay}
+          >
+            <View style={styles.aiModalContent}>
+              {/* Header */}
+              <View style={styles.aiModalHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={styles.aiHeaderIconWrap}>
+                    <Bot size={20} color="#0066FF" strokeWidth={2.4} />
+                  </View>
+                  <View>
+                    <Text style={styles.aiModalTitle}>AI 10-MCQ Creator</Text>
+                    <Text style={styles.aiModalSubtitle}>
+                      {aiStage === 'CONFIG'
+                        ? 'Instant 10-question assessment generator'
+                        : `10 Questions Ready • ${aiTopic}`}
+                    </Text>
+                  </View>
                 </View>
-                <View>
-                  <Text style={styles.aiModalTitle}>AI 10-MCQ Creator</Text>
-                  <Text style={styles.aiModalSubtitle}>
-                    {aiStage === 'CONFIG'
-                      ? 'Instant 10-question assessment generator'
-                      : `10 Questions Ready • ${aiTopic}`}
-                  </Text>
-                </View>
+
+                <Pressable
+                  onPress={() => {
+                    void haptics.selection();
+                    confirmCloseAiModal();
+                  }}
+                  style={styles.closeCircleBtn}
+                  hitSlop={10}
+                >
+                  <X size={18} color="#475569" strokeWidth={2.4} />
+                </Pressable>
               </View>
 
-              <Pressable
-                onPress={() => {
-                  void haptics.selection();
-                  confirmCloseAiModal();
-                }}
-                style={styles.closeCircleBtn}
-                hitSlop={10}
-              >
-                <X size={18} color="#475569" strokeWidth={2.4} />
-              </Pressable>
-            </View>
-
-            {/* STAGE 1: CONFIGURATION */}
-            {aiStage === 'CONFIG' && (
-              <View style={{ flex: 1 }}>
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  keyboardShouldPersistTaps="handled"
-                  style={{ flex: 1 }}
-                  contentContainerStyle={{ paddingBottom: 16 }}
-                >
-                  <View style={{ gap: 14, paddingVertical: 8 }}>
-                    {/* Topic Input */}
-                    <View style={{ gap: 5 }}>
-                      <Text style={styles.inputLabel}>Curriculum Topic *</Text>
-                      <TextInput
-                        style={styles.aiTextInput}
-                        placeholder="Curriculum topic"
-                        value={aiTopic}
-                        onChangeText={setAiTopic}
-                      />
-                    </View>
-
-                    {/* Difficulty Chooser */}
-                    <View style={{ gap: 5 }}>
-                      <Text style={styles.inputLabel}>Choose Difficulty Level</Text>
-                      <View style={styles.difficultyRow}>
-                        {(['Easy', 'Medium', 'Hard'] as QuestionDifficulty[]).map((level) => {
-                          const isSelected = aiDifficulty === level;
-                          return (
-                            <Pressable
-                              key={level}
-                              onPress={() => {
-                                void haptics.selection();
-                                setAiDifficulty(level);
-                              }}
-                              style={[
-                                styles.difficultyPill,
-                                isSelected && styles.difficultyPillActive,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.difficultyPillText,
-                                  isSelected && styles.difficultyPillTextActive,
-                                ]}
-                              >
-                                {level}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    {/* Target Class Selection (Dynamic Database Classes) */}
-                    <View style={{ gap: 5 }}>
-                      <Text style={styles.inputLabel}>Allocate to Assigned Class</Text>
-                      <View style={{ gap: 6 }}>
-                        {teacherClasses.map((cls) => {
-                          const isSelected = activeAiClassTarget === cls.name;
-                          return (
-                            <Pressable
-                              key={cls.name}
-                              onPress={() => {
-                                void haptics.selection();
-                                setAiClassTarget(cls.name);
-                                if (cls.subject) setAiSubject(cls.subject);
-                              }}
-                              style={[
-                                styles.classSelectRow,
-                                isSelected && styles.classSelectRowActive,
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.radioCircle,
-                                  isSelected && styles.radioCircleActive,
-                                ]}
-                              >
-                                {isSelected && <View style={styles.radioDot} />}
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <Text style={styles.classSelectTitle}>{cls.name}</Text>
-                                <Text style={styles.classSelectSub}>
-                                  Subject: {cls.subject} • {cls.studentCount} Students
-                                </Text>
-                              </View>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    {/* Read-only Subject (derived from class) + Duration */}
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <Text style={styles.inputLabel}>Subject</Text>
-                        <View style={styles.aiReadOnlyField}>
-                          <Text style={styles.aiReadOnlyFieldText} numberOfLines={1}>
-                            {teacherClasses.find((c) => c.name === activeAiClassTarget)?.subject ||
-                              aiSubject ||
-                              '—'}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <Text style={styles.inputLabel}>Duration (Minutes)</Text>
+              {/* STAGE 1: CONFIGURATION */}
+              {aiStage === 'CONFIG' && (
+                <View style={{ flex: 1 }}>
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    style={{ flex: 1 }}
+                    contentContainerStyle={{ paddingBottom: 16 }}
+                  >
+                    <View style={{ gap: 14, paddingVertical: 8 }}>
+                      {/* Topic Input */}
+                      <View style={{ gap: 5 }}>
+                        <Text style={styles.inputLabel}>Curriculum Topic *</Text>
                         <TextInput
                           style={styles.aiTextInput}
-                          keyboardType="numeric"
-                          value={aiTimeLimit}
-                          onChangeText={setAiTimeLimit}
+                          placeholder="Curriculum topic"
+                          value={aiTopic}
+                          onChangeText={setAiTopic}
                         />
                       </View>
-                    </View>
 
-                    {/* Due Date on Page 1 */}
-                    <DatePickerField
-                      label="Due Date"
-                      value={aiDueDate}
-                      onChange={setAiDueDate}
-                      minimumDate={new Date()}
-                      accentColor="#059669"
-                    />
-                  </View>
-                </ScrollView>
-
-                {/* Bottom-pinned Generate Button */}
-                <View style={styles.aiConfigBottomBar}>
-                  <Pressable
-                    onPress={handleGenerateAiMcqs}
-                    disabled={isGeneratingAi}
-                    style={styles.aiGenerateBtn}
-                  >
-                    <LinearGradient
-                      colors={['#4F46E5', '#0066FF']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.aiGenerateGradient}
-                    >
-                      {isGeneratingAi ? (
-                        <>
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                          <Text style={styles.aiGenerateBtnText}>
-                            Generating 10 MCQs...
-                          </Text>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles size={16} color="#FFFFFF" strokeWidth={2.4} />
-                          <Text style={styles.aiGenerateBtnText}>
-                            Generate 10 MCQs with AI
-                          </Text>
-                        </>
-                      )}
-                    </LinearGradient>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            {/* STAGE 2: TEACHER PREVIEW ALL 10 MCQS */}
-            {aiStage === 'PREVIEW' && (
-              <View style={{ flex: 1 }}>
-                <ScrollView
-                  style={{ flex: 1 }}
-                  contentContainerStyle={{ paddingVertical: 10, gap: 12, paddingBottom: 16 }}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {aiGeneratedQuestions.map((q, idx) => (
-                    <View key={q.id} style={styles.mcqPreviewCard}>
-                      <View style={styles.mcqCardTop}>
-                        <Text style={styles.mcqNumberTag}>Question {idx + 1} of 10</Text>
-                        <Text style={styles.mcqMarksTag}>{q.marks} Marks</Text>
-                      </View>
-
-                      <Text style={styles.mcqQuestionText}>{q.question}</Text>
-
-                      <View style={styles.mcqOptionsList}>
-                        {q.options.map((opt, optIdx) => {
-                          const isCorrect = optIdx === q.correctOptionIndex;
-                          const letters = ['A', 'B', 'C', 'D'];
-                          return (
-                            <View
-                              key={`${q.id}-opt-${optIdx}`}
-                              style={[
-                                styles.mcqOptionRow,
-                                isCorrect && styles.mcqOptionRowCorrect,
-                              ]}
-                            >
-                              <View
+                      {/* Difficulty Chooser */}
+                      <View style={{ gap: 5 }}>
+                        <Text style={styles.inputLabel}>Choose Difficulty Level</Text>
+                        <View style={styles.difficultyRow}>
+                          {(['Easy', 'Medium', 'Hard'] as QuestionDifficulty[]).map((level) => {
+                            const isSelected = aiDifficulty === level;
+                            return (
+                              <Pressable
+                                key={level}
+                                onPress={() => {
+                                  void haptics.selection();
+                                  setAiDifficulty(level);
+                                }}
                                 style={[
-                                  styles.mcqRadio,
-                                  isCorrect && styles.mcqRadioCorrect,
+                                  styles.difficultyPill,
+                                  isSelected && styles.difficultyPillActive,
                                 ]}
                               >
-                                {isCorrect ? (
-                                  <Check size={11} color="#FFFFFF" strokeWidth={3} />
-                                ) : (
-                                  <Text style={styles.mcqRadioLetter}>{letters[optIdx]}</Text>
+                                <Text
+                                  style={[
+                                    styles.difficultyPillText,
+                                    isSelected && styles.difficultyPillTextActive,
+                                  ]}
+                                >
+                                  {level}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      {/* Target Class Selection (Dynamic Database Classes) */}
+                      <View style={{ gap: 5 }}>
+                        <Text style={styles.inputLabel}>Allocate to Assigned Class</Text>
+                        <View style={{ gap: 6 }}>
+                          {teacherClasses.map((cls) => {
+                            const isSelected = activeAiClassTarget === cls.name;
+                            return (
+                              <Pressable
+                                key={cls.name}
+                                onPress={() => {
+                                  void haptics.selection();
+                                  setAiClassTarget(cls.name);
+                                  if (cls.subject) setAiSubject(cls.subject);
+                                }}
+                                style={[
+                                  styles.classSelectRow,
+                                  isSelected && styles.classSelectRowActive,
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.radioCircle,
+                                    isSelected && styles.radioCircleActive,
+                                  ]}
+                                >
+                                  {isSelected && <View style={styles.radioDot} />}
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={styles.classSelectTitle}>{cls.name}</Text>
+                                  <Text style={styles.classSelectSub}>
+                                    Subject: {cls.subject} • {cls.studentCount} Students
+                                  </Text>
+                                </View>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      {/* Read-only Subject (derived from class) + Duration */}
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={styles.inputLabel}>Subject</Text>
+                          <View style={styles.aiReadOnlyField}>
+                            <Text style={styles.aiReadOnlyFieldText} numberOfLines={1}>
+                              {teacherClasses.find((c) => c.name === activeAiClassTarget)?.subject ||
+                                aiSubject ||
+                                '—'}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={styles.inputLabel}>Duration (Minutes)</Text>
+                          <TextInput
+                            style={styles.aiTextInput}
+                            keyboardType="numeric"
+                            value={aiTimeLimit}
+                            onChangeText={setAiTimeLimit}
+                          />
+                        </View>
+                      </View>
+
+                      {/* Due Date on Page 1 */}
+                      <DatePickerField
+                        label="Due Date"
+                        value={aiDueDate}
+                        onChange={setAiDueDate}
+                        minimumDate={new Date()}
+                        accentColor="#059669"
+                      />
+                    </View>
+                  </ScrollView>
+
+                  {/* Bottom-pinned Generate Button */}
+                  <View style={styles.aiConfigBottomBar}>
+                    <Pressable
+                      onPress={handleGenerateAiMcqs}
+                      disabled={isGeneratingAi}
+                      style={styles.aiGenerateBtn}
+                    >
+                      <LinearGradient
+                        colors={['#4F46E5', '#0066FF']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.aiGenerateGradient}
+                      >
+                        {isGeneratingAi ? (
+                          <>
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                            <Text style={styles.aiGenerateBtnText}>
+                              Generating 10 MCQs...
+                            </Text>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={16} color="#FFFFFF" strokeWidth={2.4} />
+                            <Text style={styles.aiGenerateBtnText}>
+                              Generate 10 MCQs with AI
+                            </Text>
+                          </>
+                        )}
+                      </LinearGradient>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              {/* STAGE 2: TEACHER PREVIEW ALL 10 MCQS */}
+              {aiStage === 'PREVIEW' && (
+                <View style={{ flex: 1 }}>
+                  <ScrollView
+                    style={{ flex: 1 }}
+                    contentContainerStyle={{ paddingVertical: 10, gap: 12, paddingBottom: 16 }}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {aiGeneratedQuestions.map((q, idx) => (
+                      <View key={q.id} style={styles.mcqPreviewCard}>
+                        <View style={styles.mcqCardTop}>
+                          <Text style={styles.mcqNumberTag}>Question {idx + 1} of 10</Text>
+                          <Text style={styles.mcqMarksTag}>{q.marks} Marks</Text>
+                        </View>
+
+                        <Text style={styles.mcqQuestionText}>{q.question}</Text>
+
+                        <View style={styles.mcqOptionsList}>
+                          {q.options.map((opt, optIdx) => {
+                            const isCorrect = optIdx === q.correctOptionIndex;
+                            const letters = ['A', 'B', 'C', 'D'];
+                            return (
+                              <View
+                                key={`${q.id}-opt-${optIdx}`}
+                                style={[
+                                  styles.mcqOptionRow,
+                                  isCorrect && styles.mcqOptionRowCorrect,
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.mcqRadio,
+                                    isCorrect && styles.mcqRadioCorrect,
+                                  ]}
+                                >
+                                  {isCorrect ? (
+                                    <Check size={11} color="#FFFFFF" strokeWidth={3} />
+                                  ) : (
+                                    <Text style={styles.mcqRadioLetter}>{letters[optIdx]}</Text>
+                                  )}
+                                </View>
+                                <Text
+                                  style={[
+                                    styles.mcqOptionText,
+                                    isCorrect && styles.mcqOptionTextCorrect,
+                                  ]}
+                                >
+                                  {opt}
+                                </Text>
+                                {isCorrect && (
+                                  <View style={styles.correctBadge}>
+                                    <Text style={styles.correctBadgeText}>Answer</Text>
+                                  </View>
                                 )}
                               </View>
-                              <Text
-                                style={[
-                                  styles.mcqOptionText,
-                                  isCorrect && styles.mcqOptionTextCorrect,
-                                ]}
-                              >
-                                {opt}
-                              </Text>
-                              {isCorrect && (
-                                <View style={styles.correctBadge}>
-                                  <Text style={styles.correctBadgeText}>Answer</Text>
-                                </View>
-                              )}
-                            </View>
-                          );
-                        })}
-                      </View>
-
-                      {Boolean(q.explanation) && (
-                        <View style={styles.explanationBox}>
-                          <Text style={styles.explanationLabel}>Solution Rationale:</Text>
-                          <Text style={styles.explanationText}>{q.explanation}</Text>
+                            );
+                          })}
                         </View>
+
+                        {Boolean(q.explanation) && (
+                          <View style={styles.explanationBox}>
+                            <Text style={styles.explanationLabel}>Solution Rationale:</Text>
+                            <Text style={styles.explanationText}>{q.explanation}</Text>
+                          </View>
+                        )}
+                      </View>
+                    ))}
+                  </ScrollView>
+
+                  {/* Publish Bar */}
+                  <View style={styles.previewBottomBar}>
+                    <Pressable
+                      onPress={() => setAiStage('CONFIG')}
+                      style={styles.previewBackBtn}
+                    >
+                      <ArrowLeft size={16} color="#475569" />
+                      <Text style={styles.previewBackBtnText}>Edit Parameters</Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={handlePublishAiTest}
+                      disabled={createAssignmentMutation.isPending}
+                      style={styles.publishAiTestBtn}
+                    >
+                      {createAssignmentMutation.isPending ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Send size={15} color="#FFFFFF" />
+                          <Text style={styles.publishAiTestBtnText}>Publish</Text>
+                        </>
                       )}
-                    </View>
-                  ))}
-                </ScrollView>
-
-                {/* Publish Bar */}
-                <View style={styles.previewBottomBar}>
-                  <Pressable
-                    onPress={() => setAiStage('CONFIG')}
-                    style={styles.previewBackBtn}
-                  >
-                    <ArrowLeft size={16} color="#475569" />
-                    <Text style={styles.previewBackBtnText}>Edit Parameters</Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={handlePublishAiTest}
-                    disabled={createAssignmentMutation.isPending}
-                    style={styles.publishAiTestBtn}
-                  >
-                    {createAssignmentMutation.isPending ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Send size={15} color="#FFFFFF" />
-                        <Text style={styles.publishAiTestBtnText}>Publish</Text>
-                      </>
-                    )}
-                  </Pressable>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            )}
-          </View>
-        </KeyboardAvoidingView>
-        <AppDialogPortalHost />
-      </Modal>
+              )}
+            </View>
+          </KeyboardAvoidingView>
+          <AppDialogPortalHost />
+        </Modal>
       )}
 
       {/* ================================================================ */}
       {/* MANUAL ASSIGNMENT & ONLINE TEST WIZARD                           */}
       {/* ================================================================ */}
       {isCreateModalOpen && (
-      <Modal visible transparent animationType="slide">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
-        >
-          <View style={styles.createModalContent}>
-            <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalTitle}>New Homework / Project</Text>
-                <Text style={styles.modalStepIndicator}>
-                  Step {createStep} of 3:{' '}
-                  {createStep === 1
-                    ? 'Task Details'
-                    : createStep === 2
-                    ? 'Class Allocation'
-                    : 'Review & Publish'}
-                </Text>
+        <Modal visible transparent animationType="slide">
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.modalOverlay}
+          >
+            <View style={styles.createModalContent}>
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={styles.modalTitle}>New Homework / Project</Text>
+                  <Text style={styles.modalStepIndicator}>
+                    Step {createStep} of 3:{' '}
+                    {createStep === 1
+                      ? 'Task Details'
+                      : createStep === 2
+                        ? 'Class Allocation'
+                        : 'Review & Publish'}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={confirmCloseCreateModal}
+                >
+                  <X size={20} color="#64748B" />
+                </Pressable>
               </View>
-              <Pressable
-                onPress={confirmCloseCreateModal}
-              >
-                <X size={20} color="#64748B" />
-              </Pressable>
-            </View>
 
-            {createStep === 1 && (
-              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-                <View style={styles.modalForm}>
-                  <Text style={styles.inputLabel}>Title *</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Assignment title"
-                    value={taskTitle}
-                    onChangeText={setTaskTitle}
-                  />
+              {createStep === 1 && (
+                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+                  <View style={styles.modalForm}>
+                    <Text style={styles.inputLabel}>Title *</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="Assignment title"
+                      value={taskTitle}
+                      onChangeText={setTaskTitle}
+                    />
 
-                  <Text style={styles.inputLabel}>Subject</Text>
-                  {(facultyBundleQuery.data?.staff_subjects?.length ||
-                    facultyBundleQuery.data?.subjects_catalog?.length) ? (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ gap: 6, paddingVertical: 4 }}
-                    >
-                      {(facultyBundleQuery.data?.staff_subjects?.length
-                        ? facultyBundleQuery.data.staff_subjects.map((s) => ({
+                    <Text style={styles.inputLabel}>Subject</Text>
+                    {(facultyBundleQuery.data?.staff_subjects?.length ||
+                      facultyBundleQuery.data?.subjects_catalog?.length) ? (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ gap: 6, paddingVertical: 4 }}
+                      >
+                        {(facultyBundleQuery.data?.staff_subjects?.length
+                          ? facultyBundleQuery.data.staff_subjects.map((s) => ({
                             id: s.subject_id,
                             name: s.subject_name || '',
                           }))
-                        : (facultyBundleQuery.data?.subjects_catalog ?? []).map((s) => ({
+                          : (facultyBundleQuery.data?.subjects_catalog ?? []).map((s) => ({
                             id: s.id,
                             name: s.name,
                           }))
-                      )
-                        .filter((s) => Boolean(s.name))
-                        .map((s) => {
-                          const active =
-                            taskSubjectId === s.id ||
-                            taskSubject.toLowerCase() === s.name.toLowerCase();
-                          return (
-                            <Pressable
-                              key={s.id}
-                              onPress={() => {
-                                setTaskSubject(s.name);
-                                setTaskSubjectId(s.id);
-                              }}
-                              style={{
-                                paddingHorizontal: 10,
-                                paddingVertical: 5,
-                                borderRadius: 9,
-                                borderWidth: 1,
-                                borderColor: active ? '#059669' : '#CBD5E1',
-                                backgroundColor: active ? '#ECFDF5' : '#F8FAFC',
-                              }}
-                            >
-                              <Text
+                        )
+                          .filter((s) => Boolean(s.name))
+                          .map((s) => {
+                            const active =
+                              taskSubjectId === s.id ||
+                              taskSubject.toLowerCase() === s.name.toLowerCase();
+                            return (
+                              <Pressable
+                                key={s.id}
+                                onPress={() => {
+                                  setTaskSubject(s.name);
+                                  setTaskSubjectId(s.id);
+                                }}
                                 style={{
-                                  fontSize: 11.5,
-                                  fontWeight: '700',
-                                  color: active ? '#059669' : '#475569',
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 5,
+                                  borderRadius: 9,
+                                  borderWidth: 1,
+                                  borderColor: active ? '#059669' : '#CBD5E1',
+                                  backgroundColor: active ? '#ECFDF5' : '#F8FAFC',
                                 }}
                               >
-                                {s.name}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                    </ScrollView>
-                  ) : null}
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Subject"
-                    value={taskSubject}
-                    onChangeText={(txt) => {
-                      setTaskSubject(txt);
-                      setTaskSubjectId(null);
-                    }}
-                  />
+                                <Text
+                                  style={{
+                                    fontSize: 11.5,
+                                    fontWeight: '700',
+                                    color: active ? '#059669' : '#475569',
+                                  }}
+                                >
+                                  {s.name}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                      </ScrollView>
+                    ) : null}
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="Subject"
+                      value={taskSubject}
+                      onChangeText={(txt) => {
+                        setTaskSubject(txt);
+                        setTaskSubjectId(null);
+                      }}
+                    />
 
-                  <Text style={styles.inputLabel}>Instructions / Prompt</Text>
-                  <TextInput
-                    style={[styles.textInput, { height: 65, textAlignVertical: 'top' }]}
-                    placeholder="Instructions for students..."
-                    multiline
-                    value={taskDesc}
-                    onChangeText={setTaskDesc}
-                  />
+                    <Text style={styles.inputLabel}>Instructions / Prompt</Text>
+                    <TextInput
+                      style={[styles.textInput, { height: 65, textAlignVertical: 'top' }]}
+                      placeholder="Instructions for students..."
+                      multiline
+                      value={taskDesc}
+                      onChangeText={setTaskDesc}
+                    />
 
-                  <View style={{ flexDirection: 'row', gap: 6, marginBottom: 4 }}>
-                    {[
-                      { label: '+2 Days', days: 2 },
-                      { label: '+5 Days', days: 5 },
-                      { label: '+7 Days', days: 7 },
-                      { label: '+14 Days', days: 14 },
-                    ].map((preset) => (
-                      <Pressable
-                        key={preset.label}
-                        onPress={() => {
-                          const d = new Date();
-                          d.setDate(d.getDate() + preset.days);
-                          setTaskDueDate(formatLocalDateYmd(d));
-                        }}
-                        style={styles.typePill}
-                      >
-                        <Text style={styles.typePillText}>{preset.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <DatePickerField
-                        label="Due Date"
-                        value={taskDueDate}
-                        onChange={setTaskDueDate}
-                        minimumDate={new Date()}
-                        accentColor="#059669"
-                      />
+                    <View style={{ flexDirection: 'row', gap: 6, marginBottom: 4 }}>
+                      {[
+                        { label: '+2 Days', days: 2 },
+                        { label: '+5 Days', days: 5 },
+                        { label: '+7 Days', days: 7 },
+                        { label: '+14 Days', days: 14 },
+                      ].map((preset) => (
+                        <Pressable
+                          key={preset.label}
+                          onPress={() => {
+                            const d = new Date();
+                            d.setDate(d.getDate() + preset.days);
+                            setTaskDueDate(formatLocalDateYmd(d));
+                          }}
+                          style={styles.typePill}
+                        >
+                          <Text style={styles.typePillText}>{preset.label}</Text>
+                        </Pressable>
+                      ))}
                     </View>
+
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <View style={{ flex: 1 }}>
+                        <DatePickerField
+                          label="Due Date"
+                          value={taskDueDate}
+                          onChange={setTaskDueDate}
+                          minimumDate={new Date()}
+                          accentColor="#059669"
+                        />
+                      </View>
 
                       <View style={{ flex: 1 }}>
                         <Text style={styles.inputLabel}>Total Marks</Text>
@@ -1110,150 +1141,150 @@ export default function TeacherAssignmentsScreen() {
                           onChangeText={setTaskTotalMarks}
                         />
                       </View>
+                    </View>
+
+                    <Pressable
+                      onPress={() => {
+                        if (!taskTitle.trim()) {
+                          showAppAlert('Required Field', 'Please enter a task title.');
+                          return;
+                        }
+                        setCreateStep(2);
+                      }}
+                      style={styles.modalNextBtn}
+                    >
+                      <Text style={styles.modalNextBtnText}>Next: Select Class</Text>
+                      <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.5} />
+                    </Pressable>
                   </View>
+                </ScrollView>
+              )}
 
-                  <Pressable
-                    onPress={() => {
-                      if (!taskTitle.trim()) {
-                        showAppAlert('Required Field', 'Please enter a task title.');
-                        return;
-                      }
-                      setCreateStep(2);
-                    }}
-                    style={styles.modalNextBtn}
-                  >
-                    <Text style={styles.modalNextBtnText}>Next: Select Class</Text>
-                    <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.5} />
-                  </Pressable>
-                </View>
-              </ScrollView>
-            )}
+              {createStep === 2 && (
+                <View style={styles.modalForm}>
+                  <Text style={styles.inputLabel}>Select Assigned Class Target</Text>
+                  <Text style={styles.checkboxSubtext}>
+                    Choose from classes assigned to your faculty profile:
+                  </Text>
 
-            {createStep === 2 && (
-              <View style={styles.modalForm}>
-                <Text style={styles.inputLabel}>Select Assigned Class Target</Text>
-                <Text style={styles.checkboxSubtext}>
-                  Choose from classes assigned to your faculty profile:
-                </Text>
-
-                <View style={{ gap: 8, marginVertical: 6 }}>
-                  {teacherClasses.map((cls) => {
-                    const isSelected = activeClassTarget === cls.name;
-                    return (
-                      <Pressable
-                        key={cls.name}
-                        onPress={() => setSelectedClassTarget(cls.name)}
-                        style={[
-                          styles.classSelectRow,
-                          isSelected && styles.classSelectRowActive,
-                        ]}
-                      >
-                        <View
+                  <View style={{ gap: 8, marginVertical: 6 }}>
+                    {teacherClasses.map((cls) => {
+                      const isSelected = activeClassTarget === cls.name;
+                      return (
+                        <Pressable
+                          key={cls.name}
+                          onPress={() => setSelectedClassTarget(cls.name)}
                           style={[
-                            styles.radioCircle,
-                            isSelected && styles.radioCircleActive,
+                            styles.classSelectRow,
+                            isSelected && styles.classSelectRowActive,
                           ]}
                         >
-                          {isSelected && <View style={styles.radioDot} />}
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.classSelectTitle}>{cls.name}</Text>
-                          <Text style={styles.classSelectSub}>
-                            Subject: {cls.subject} • {cls.studentCount} Registered Students
-                          </Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                          <View
+                            style={[
+                              styles.radioCircle,
+                              isSelected && styles.radioCircleActive,
+                            ]}
+                          >
+                            {isSelected && <View style={styles.radioDot} />}
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.classSelectTitle}>{cls.name}</Text>
+                            <Text style={styles.classSelectSub}>
+                              Subject: {cls.subject} • {cls.studentCount} Registered Students
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
 
-                <View style={styles.stepActionsRow}>
-                  <Pressable
-                    onPress={() => setCreateStep(1)}
-                    style={styles.stepBackBtn}
-                  >
-                    <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
-                    <Text style={styles.stepBackBtnText}>Back</Text>
-                  </Pressable>
+                  <View style={styles.stepActionsRow}>
+                    <Pressable
+                      onPress={() => setCreateStep(1)}
+                      style={styles.stepBackBtn}
+                    >
+                      <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
+                      <Text style={styles.stepBackBtnText}>Back</Text>
+                    </Pressable>
 
-                  <Pressable
-                    onPress={() => {
-                      if (!activeClassTarget) {
-                        showAppAlert('Select Class', 'Please pick a class target.');
-                        return;
-                      }
-                      setCreateStep(3);
-                    }}
-                    style={styles.stepSubmitBtn}
-                  >
-                    <Text style={styles.stepSubmitBtnText}>Next: Review</Text>
-                    <ArrowRight size={15} color="#FFFFFF" strokeWidth={2.5} />
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            {createStep === 3 && (
-              <View style={styles.modalForm}>
-                <Text style={styles.inputLabel}>Review Assignment Plan</Text>
-                <View style={styles.reviewCard}>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Type:</Text>
-                    <Text style={styles.reviewVal}>Homework / Project</Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Title:</Text>
-                    <Text style={styles.reviewVal}>{taskTitle}</Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Target Class:</Text>
-                    <Text style={styles.reviewVal}>{activeClassTarget}</Text>
-                  </View>
-                  <View style={styles.reviewRow}>
-                    <Text style={styles.reviewLabel}>Due Date:</Text>
-                    <Text style={styles.reviewVal}>{taskDueDate || 'In 7 Days'}</Text>
-                  </View>
-                  <View style={[styles.reviewRow, { borderBottomWidth: 0 }]}>
-                    <Text style={styles.reviewLabel}>Total Marks:</Text>
-                    <Text style={[styles.reviewVal, { color: '#059669', fontWeight: '800' }]}>
-                      {taskTotalMarks} Marks
-                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        if (!activeClassTarget) {
+                          showAppAlert('Select Class', 'Please pick a class target.');
+                          return;
+                        }
+                        setCreateStep(3);
+                      }}
+                      style={styles.stepSubmitBtn}
+                    >
+                      <Text style={styles.stepSubmitBtnText}>Next: Review</Text>
+                      <ArrowRight size={15} color="#FFFFFF" strokeWidth={2.5} />
+                    </Pressable>
                   </View>
                 </View>
+              )}
 
-                <View style={styles.stepActionsRow}>
-                  <Pressable
-                    onPress={() => setCreateStep((prev) => (prev - 1) as any)}
-                    style={styles.stepBackBtn}
-                  >
-                    <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
-                    <Text style={styles.stepBackBtnText}>Back</Text>
-                  </Pressable>
+              {createStep === 3 && (
+                <View style={styles.modalForm}>
+                  <Text style={styles.inputLabel}>Review Assignment Plan</Text>
+                  <View style={styles.reviewCard}>
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewLabel}>Type:</Text>
+                      <Text style={styles.reviewVal}>Homework / Project</Text>
+                    </View>
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewLabel}>Title:</Text>
+                      <Text style={styles.reviewVal}>{taskTitle}</Text>
+                    </View>
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewLabel}>Target Class:</Text>
+                      <Text style={styles.reviewVal}>{activeClassTarget}</Text>
+                    </View>
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewLabel}>Due Date:</Text>
+                      <Text style={styles.reviewVal}>{taskDueDate || 'In 7 Days'}</Text>
+                    </View>
+                    <View style={[styles.reviewRow, { borderBottomWidth: 0 }]}>
+                      <Text style={styles.reviewLabel}>Total Marks:</Text>
+                      <Text style={[styles.reviewVal, { color: '#059669', fontWeight: '800' }]}>
+                        {taskTotalMarks} Marks
+                      </Text>
+                    </View>
+                  </View>
 
-                  <Pressable
-                    onPress={handlePublishAssignment}
-                    disabled={createAssignmentMutation.isPending}
-                    style={[
-                      styles.stepSubmitBtn,
-                      createAssignmentMutation.isPending && { opacity: 0.7 },
-                    ]}
-                  >
-                    {createAssignmentMutation.isPending ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Sparkles size={16} color="#FFFFFF" />
-                        <Text style={styles.stepSubmitBtnText}>Confirm & Publish</Text>
-                      </>
-                    )}
-                  </Pressable>
+                  <View style={styles.stepActionsRow}>
+                    <Pressable
+                      onPress={() => setCreateStep((prev) => (prev - 1) as any)}
+                      style={styles.stepBackBtn}
+                    >
+                      <ArrowLeft size={15} color="#475569" strokeWidth={2.5} />
+                      <Text style={styles.stepBackBtnText}>Back</Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={handlePublishAssignment}
+                      disabled={createAssignmentMutation.isPending}
+                      style={[
+                        styles.stepSubmitBtn,
+                        createAssignmentMutation.isPending && { opacity: 0.7 },
+                      ]}
+                    >
+                      {createAssignmentMutation.isPending ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Sparkles size={16} color="#FFFFFF" />
+                          <Text style={styles.stepSubmitBtnText}>Confirm & Publish</Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            )}
-          </View>
-        </KeyboardAvoidingView>
-        <AppDialogPortalHost />
-      </Modal>
+              )}
+            </View>
+          </KeyboardAvoidingView>
+          <AppDialogPortalHost />
+        </Modal>
       )}
     </SafeAreaView>
   );

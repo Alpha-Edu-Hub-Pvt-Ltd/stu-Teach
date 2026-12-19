@@ -137,6 +137,9 @@ function buildRazorpayCheckoutHtml(params: {
           });
         };
         opts.modal = {
+          confirm_close: true,
+          escape: false,
+          backdropclose: false,
           ondismiss: function() {
             post({ type: 'DISMISSED' });
           }
@@ -367,7 +370,7 @@ export function FeePaymentModal({
         isVerifyingRef.current = true;
         setIsVerifyingPayment(true);
         try {
-          const verification = await verifyRazorpayOrderPayment({
+          const payload = {
             razorpayOrderId: msg.razorpay_order_id,
             razorpayPaymentId: msg.razorpay_payment_id,
             razorpaySignature: msg.razorpay_signature,
@@ -375,7 +378,30 @@ export function FeePaymentModal({
             studentId,
             institutionId,
             title: `Academic Fee Payment (${studentClassLabel})`,
-          });
+          };
+          const retryDelaysMs = [0, 1200, 2000];
+          let verification: Awaited<ReturnType<typeof verifyRazorpayOrderPayment>> | null = null;
+          let lastVerifyError: unknown = null;
+
+          for (let attempt = 0; attempt < retryDelaysMs.length; attempt++) {
+            const delay = retryDelaysMs[attempt];
+            if (delay > 0) {
+              await new Promise((r) => setTimeout(r, delay));
+            }
+            try {
+              const res = await verifyRazorpayOrderPayment(payload);
+              verification = res;
+              if (res.isPaid && res.receipt?.receipt_number) {
+                break;
+              }
+            } catch (err) {
+              lastVerifyError = err;
+            }
+          }
+
+          if (!verification) {
+            throw lastVerifyError ?? new Error('Unable to verify Razorpay payment.');
+          }
 
           if (!verification.isPaid || !verification.receipt?.receipt_number) {
             showAppAlert(
@@ -581,7 +607,18 @@ export function FeePaymentModal({
                   url.startsWith('bhim://') ||
                   url.startsWith('intent://')
                 ) {
-                  void Linking.openURL(url).catch(() => {
+                  void Linking.openURL(url).catch(async () => {
+                    if (url.startsWith('intent://')) {
+                      const upiFallback = url
+                        .replace(/^intent:\/\//, 'upi://')
+                        .split('#Intent')[0];
+                      try {
+                        await Linking.openURL(upiFallback);
+                        return;
+                      } catch {
+                        // Fall through to alert below
+                      }
+                    }
                     showAppAlert(
                       'UPI App Not Found',
                       'No compatible UPI app was found on this device. You can use UPI QR, UPI ID, or Card instead.'
@@ -618,12 +655,12 @@ export function FeePaymentModal({
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.backdrop}
       >
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
           <View style={styles.handle} />
 
           {/* Clean Institutional Header */}
@@ -1143,7 +1180,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#059669',
     borderRadius: 14,
     height: 50,
   },
