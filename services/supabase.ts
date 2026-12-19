@@ -3,7 +3,12 @@
  * Single source of truth for institutional attendance, notices, fees, receipts, and leave.
  */
 
+import { apiClient } from '@/services/api';
 import { formatLocalDateYmd } from '@/utils/date';
+import {
+  canonicalizeClassGrade,
+  canonicalizeClassTarget,
+} from '@/utils/classGrade';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 
 const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
@@ -12,6 +17,45 @@ const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim
 let supabaseClaimToken: string | null = null;
 let supabaseClaimRefresher: (() => Promise<string | null>) | null = null;
 let inFlightClaimRefresh: Promise<string | null> | null = null;
+
+function isClaimTokenExpiredOrStale(token: string | null): boolean {
+  if (!token) return true;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return false;
+  try {
+    const payloadB64Url = token.slice(0, dotIdx);
+    const base64 = payloadB64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    if (typeof globalThis.atob !== 'function') return false;
+    const json = globalThis.atob(padded);
+    const parsed = JSON.parse(json) as { exp?: unknown };
+    if (typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)) {
+      return Date.now() >= (parsed.exp - 60) * 1000;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function formatSupabaseError(status: number, errorText: string): string {
+  const trimmed = errorText.trim();
+  let code = '';
+  let message = '';
+  try {
+    const parsed = JSON.parse(trimmed) as { code?: unknown; message?: unknown };
+    if (typeof parsed.code === 'string') code = parsed.code;
+    if (typeof parsed.message === 'string') message = parsed.message;
+  } catch {
+    // Non-JSON response body
+  }
+
+  if (code === '42501' || status === 401 || status === 403 || message.toLowerCase().includes('row-level security')) {
+    return 'Your session permissions could not be verified. Please pull to refresh or sign in again.';
+  }
+
+  return message || trimmed || `Request failed (${status}).`;
+}
 
 /**
  * Sets the signed tenant/user claim header sent to Supabase PostgREST & Storage RLS.
@@ -125,7 +169,7 @@ export interface StudentFeeOverview {
   student_phone?: string;
   class_grade: string;
   section?: string;
-  fee_status: 'paid' | 'due' | 'partial';
+  fee_status: 'paid' | 'due' | 'partial' | 'unpaid';
   total_annual_fee: number;
   amount_paid: number;
   amount_due: number;
@@ -551,7 +595,7 @@ export interface StudentCompleteBundle {
     structure: FeeStructureRecord | null;
     amount_paid: number;
     amount_due: number;
-    fee_status: 'paid' | 'partial' | 'due';
+    fee_status: 'paid' | 'partial' | 'due' | 'unpaid';
     receipts: FeeReceiptRecord[];
   };
   assignments: any[];
@@ -703,7 +747,7 @@ async function supabaseFetch<T>(
     headers?: Record<string, string>;
   } = {}
 ): Promise<T> {
-  if (!supabaseClaimToken && supabaseClaimRefresher) {
+  if ((!supabaseClaimToken || isClaimTokenExpiredOrStale(supabaseClaimToken)) && supabaseClaimRefresher) {
     await refreshClaimOnce();
   }
 
@@ -747,7 +791,8 @@ async function supabaseFetch<T>(
 
   if (!res.ok) {
     const errorText = await res.text().catch(() => 'Network response was not ok');
-    throw new Error(`Supabase query failed [${res.status}]: ${errorText}`);
+    console.warn(`Supabase query failed [${res.status}]:`, errorText);
+    throw new Error(formatSupabaseError(res.status, errorText));
   }
 
   const rawText = await res.text();
@@ -782,7 +827,7 @@ export const supabaseDataService = {
     }
 
     // 1. Fetch student record scoped by studentId or (institutionId, studentCode)
-    const studentFilters: string[] = [];
+    const studentFilters: string[] = ['deleted_at=is.null'];
     if (studentId) {
       studentFilters.push(`id=eq.${encodeURIComponent(studentId)}`);
     } else {
@@ -792,7 +837,7 @@ export const supabaseDataService = {
       studentFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
 
-    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due&limit=1`;
+    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due,fee_history&limit=1`;
 
     let students: {
       id: string;
@@ -804,9 +849,10 @@ export const supabaseDataService = {
       emergency_contact?: string;
       class_grade: string;
       section?: string;
-      fee_status: 'paid' | 'due' | 'partial';
+      fee_status: 'paid' | 'due' | 'partial' | 'unpaid';
       fee_amount_paid: number;
       fee_amount_due: number;
+      fee_history?: Array<Record<string, any>>;
     }[];
     let structures: FeeStructureRecord[];
     let receipts: FeeReceiptRecord[];
@@ -821,9 +867,11 @@ export const supabaseDataService = {
       const receiptFilters: string[] = [
         'order=payment_date.desc',
         `institution_id=eq.${encodeURIComponent(institutionId)}`,
-        studentId
-          ? `student_id=eq.${encodeURIComponent(studentId)}`
-          : `student_code=eq.${encodeURIComponent(studentCode)}`,
+        studentId && studentCode
+          ? `or=(student_id.eq.${encodeURIComponent(studentId)},student_code.eq.${encodeURIComponent(studentCode)})`
+          : studentId
+            ? `student_id=eq.${encodeURIComponent(studentId)}`
+            : `student_code=eq.${encodeURIComponent(studentCode)}`,
       ];
       [students, structures, receipts] = await Promise.all([
         supabaseFetch<typeof students>(studentUrl),
@@ -845,7 +893,12 @@ export const supabaseDataService = {
       if (effInstId) {
         receiptFilters.push(`institution_id=eq.${encodeURIComponent(effInstId)}`);
       }
-      if (students[0]?.id) {
+      if (students[0]?.id && (students[0]?.student_code || studentCode)) {
+        const sc = students[0]?.student_code || studentCode;
+        receiptFilters.push(
+          `or=(student_id.eq.${encodeURIComponent(students[0].id)},student_code.eq.${encodeURIComponent(sc)})`
+        );
+      } else if (students[0]?.id) {
         receiptFilters.push(`student_id=eq.${encodeURIComponent(students[0].id)}`);
       } else {
         receiptFilters.push(`student_code=eq.${encodeURIComponent(studentCode)}`);
@@ -863,28 +916,89 @@ export const supabaseDataService = {
     const student = students[0];
     const grade = student?.class_grade || classGrade;
     const effectiveInstitutionId = institutionId || student?.institution_id;
+    const normalizedGrade = canonicalizeClassGrade(grade).toLowerCase();
     const structure =
-      structures.find((s) => grade && s.class_grade.toLowerCase() === grade.toLowerCase()) ||
-      null;
+      structures.find(
+        (s) =>
+          normalizedGrade &&
+          canonicalizeClassGrade(s.class_grade).toLowerCase() === normalizedGrade
+      ) || null;
 
-    const amountPaid =
-      student?.fee_amount_paid !== undefined
-        ? Number(student.fee_amount_paid)
-        : receipts.reduce((acc, r) => acc + Number(r.amount_paid), 0);
-    const amountDue =
-      student?.fee_amount_due !== undefined
+    const seenKeys = new Set<string>();
+    const mergedReceipts: FeeReceiptRecord[] = [];
+    for (const r of receipts || []) {
+      const k = r.receipt_number || r.transaction_id || r.id;
+      if (k) seenKeys.add(String(k));
+      mergedReceipts.push(r);
+    }
+    if (Array.isArray(student?.fee_history)) {
+      for (const h of student.fee_history) {
+        if (!h || typeof h !== 'object') continue;
+        const rNum = String(h.receipt_number || h.id || '').trim();
+        const txId = String(h.transaction_id || '').trim();
+        if ((rNum && seenKeys.has(rNum)) || (txId && seenKeys.has(txId))) continue;
+        const amt = Number(h.amount_paid ?? h.amount ?? 0);
+        if (!Number.isFinite(amt) || amt <= 0) continue;
+        if (rNum) seenKeys.add(rNum);
+        mergedReceipts.push({
+          id: String(h.id || rNum || `hist-${mergedReceipts.length}`),
+          institution_id: effectiveInstitutionId || '',
+          student_id: student?.id || studentId || '',
+          student_code: student?.student_code || studentCode,
+          receipt_number: rNum || `RCP-${mergedReceipts.length + 1}`,
+          title: String(h.title || 'Institutional Fee Payment'),
+          term: h.term ? String(h.term) : '',
+          payment_date: String(h.date || h.created_at || '').split('T')[0] || '',
+          payment_mode: String(h.payment_mode || 'Institutional Counter'),
+          transaction_id: txId || undefined,
+          amount_paid: amt,
+          payment_status: (String(h.status || 'PAID').toUpperCase() === 'PENDING'
+            ? 'PENDING'
+            : String(h.status || 'PAID').toUpperCase() === 'FAILED'
+              ? 'FAILED'
+              : 'PAID') as 'PAID' | 'PENDING' | 'FAILED',
+          breakdown:
+            h.breakdown && typeof h.breakdown === 'object'
+              ? (h.breakdown as Record<string, number>)
+              : {},
+        });
+      }
+    }
+
+    const receiptsPaidTotal = mergedReceipts
+      .filter((r) => String(r.payment_status || 'PAID').toUpperCase() === 'PAID')
+      .reduce((acc, r) => acc + Number(r.amount_paid || 0), 0);
+    const dbAmountPaid = Number(student?.fee_amount_paid ?? 0);
+    const dbAmountDue =
+      student?.fee_amount_due !== undefined && student?.fee_amount_due !== null
         ? Number(student.fee_amount_due)
-        : Math.max(0, (structure?.total_annual_fee || 0) - amountPaid);
-    const totalAnnual = structure?.total_annual_fee ?? amountPaid + amountDue;
+        : null;
+    const amountPaid = Math.max(dbAmountPaid, receiptsPaidTotal);
+    const baseTotalAnnual = Math.max(
+      structure?.total_annual_fee ?? 0,
+      dbAmountDue !== null ? dbAmountPaid + dbAmountDue : 0,
+      amountPaid
+    );
+    const amountDue =
+      receiptsPaidTotal > dbAmountPaid
+        ? Math.max(0, baseTotalAnnual - amountPaid)
+        : dbAmountDue !== null
+          ? dbAmountDue
+          : Math.max(0, baseTotalAnnual - amountPaid);
+    const totalAnnual = Math.max(baseTotalAnnual, amountPaid + amountDue);
 
     const rawStatus = String(student?.fee_status || '').toLowerCase();
-    const hasRecordedPayment = amountPaid > 0 || (receipts?.length ?? 0) > 0;
-    const resolvedFeeStatus: 'paid' | 'due' | 'partial' =
-      amountDue <= 0
+    const hasRecordedPayment = amountPaid > 0 || mergedReceipts.length > 0;
+    const resolvedFeeStatus: 'paid' | 'due' | 'partial' | 'unpaid' =
+      amountDue <= 0 && amountPaid > 0
         ? 'paid'
-        : rawStatus === 'partial' || hasRecordedPayment
+        : amountPaid > 0 && amountDue > 0
           ? 'partial'
-          : 'due';
+          : amountDue > 0
+            ? rawStatus === 'partial' || hasRecordedPayment
+              ? 'partial'
+              : 'due'
+            : 'unpaid';
 
     return {
       student_id: student?.id,
@@ -900,7 +1014,7 @@ export const supabaseDataService = {
       amount_paid: amountPaid,
       amount_due: amountDue,
       structure,
-      receipts: receipts || [],
+      receipts: mergedReceipts,
     };
   },
 
@@ -1038,8 +1152,9 @@ export const supabaseDataService = {
     institutionId: string,
     studentIds: string[]
   ): Promise<LeaveApplicationRecord[]> {
-    if (!institutionId || studentIds.length === 0) return [];
-    const idList = studentIds.map((id) => encodeURIComponent(id)).join(',');
+    const uniqueIds = Array.from(new Set(studentIds.filter(Boolean)));
+    if (!institutionId || uniqueIds.length === 0) return [];
+    const idList = uniqueIds.map((id) => encodeURIComponent(id)).join(',');
     const rows = await supabaseFetch<LeaveApplicationRecord[]>(
       `institutional_leave_applications?applicant_type=eq.STUDENT&institution_id=eq.${encodeURIComponent(institutionId)}&applicant_id=in.(${idList})&select=id,institution_id,applicant_id,applicant_type,applicant_code,applicant_name,leave_type,start_date,end_date,days_count,reason,status,reviewed_by,remarks,applied_at&order=start_date.desc&limit=200`
     );
@@ -1114,6 +1229,46 @@ export const supabaseDataService = {
   },
 
   /**
+   * Fetch all attendance records for a homeroom roster within a single calendar month (YYYY-MM-01..YYYY-MM-31).
+   */
+  async getHomeroomMonthlyAttendance(params: {
+    institutionId: string;
+    studentCodes: string[];
+    monthStart: string;
+    monthEnd: string;
+  }): Promise<
+    Array<{
+      student_code: string;
+      student_id?: string | null;
+      date: string;
+      status: string;
+    }>
+  > {
+    const uniqueCodes = Array.from(new Set(params.studentCodes.filter(Boolean)));
+    if (!params.institutionId || uniqueCodes.length === 0) return [];
+    const encodedCodes = uniqueCodes
+      .map((code) => `"${encodeURIComponent(code)}"`)
+      .join(',');
+    const rows = await supabaseFetch<
+      Array<{
+        student_code: string;
+        student_id?: string | null;
+        date: string;
+        status: string;
+      }>
+    >(
+      `institutional_attendance_records?institution_id=eq.${encodeURIComponent(
+        params.institutionId
+      )}&student_code=in.(${encodedCodes})&date=gte.${encodeURIComponent(
+        params.monthStart
+      )}&date=lte.${encodeURIComponent(
+        params.monthEnd
+      )}&select=student_code,student_id,date,status&limit=5000`
+    );
+    return rows ?? [];
+  },
+
+  /**
    * Fetch active institutional assignments scoped by institution & class target.
    */
   async getAssignments(classTarget?: string, institutionId?: string): Promise<any[]> {
@@ -1154,14 +1309,22 @@ export const supabaseDataService = {
     teacher_name?: string;
   }): Promise<any> {
     try {
+      const resolvedGrade = canonicalizeClassGrade(
+        assignment.class_grade || assignment.class_target.split('-')[0] || ''
+      );
+      const resolvedSection = String(
+        assignment.section || assignment.class_target.split('-')[1] || ''
+      )
+        .trim()
+        .toUpperCase();
       const bodyPayload: Record<string, any> = {
         institution_id: assignment.institution_id ?? null,
         teacher_id: assignment.teacher_id || null,
         title: assignment.title,
         description: assignment.description,
-        class_target: assignment.class_target,
-        class_grade: assignment.class_grade || assignment.class_target.split('-')[0] || '',
-        section: assignment.section || assignment.class_target.split('-')[1] || '',
+        class_target: canonicalizeClassTarget(resolvedGrade, resolvedSection, assignment.class_target),
+        class_grade: resolvedGrade,
+        section: resolvedSection,
         subject: assignment.subject,
         subject_id: assignment.subject_id ?? null,
         assignment_type: assignment.assignment_type,
@@ -1231,7 +1394,9 @@ export const supabaseDataService = {
     const rows = await supabaseFetch<Array<{ status: string }>>(
       `institutional_assignment_submissions?${filters.join('&')}`
     );
-    const evaluatedCount = rows.filter((s) => s.status === 'EVALUATED').length;
+    const evaluatedCount = rows.filter(
+      (s) => String(s.status || '').toUpperCase() === 'EVALUATED'
+    ).length;
     return { totalSubmissions: rows.length, evaluatedCount };
   },
 
@@ -1445,7 +1610,11 @@ export const supabaseDataService = {
     institution_id: string;
     staff_code: string;
     full_name: string;
-    academic_duties?: { homeroomClass?: string; subjectsTaught?: string[] };
+    academic_duties?: {
+      homeroomClass?: string;
+      subjectsTaught?: string[];
+      classes_taught?: string[];
+    };
   } | null> {
     const filters: string[] = [];
     if (params.staffId) {
@@ -1464,7 +1633,11 @@ export const supabaseDataService = {
         institution_id: string;
         staff_code: string;
         full_name: string;
-        academic_duties?: { homeroomClass?: string; subjectsTaught?: string[] };
+        academic_duties?: {
+          homeroomClass?: string;
+          subjectsTaught?: string[];
+          classes_taught?: string[];
+        };
       }>
     >(
       `institutional_staff?${filters.join('&')}&select=id,institution_id,staff_code,full_name,academic_duties&limit=1`
@@ -1594,6 +1767,8 @@ export const supabaseDataService = {
     const filters = [
       `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
       `class_grade=eq.${encodeURIComponent(params.classGrade)}`,
+      'deleted_at=is.null',
+      'status=eq.active',
     ];
     if (params.section) {
       filters.push(`section=eq.${encodeURIComponent(params.section)}`);
@@ -1882,7 +2057,7 @@ export const supabaseDataService = {
         totalMarksObtained: Math.round(totalObtained * 10) / 10,
         maxTotalMarks: Math.round(totalMax * 10) / 10,
         overallPercentage,
-        overallGrade: allPassed ? overallGradeInfo.grade : overallGradeInfo.grade,
+        overallGrade: overallGradeInfo.grade,
         classRank: rankInfo.rank,
         totalClassStudents: rankInfo.totalStudents,
         attendancePercent,
@@ -2041,7 +2216,7 @@ export const supabaseDataService = {
     institutionId?: string
   ): Promise<CanonicalClassRecord | null> {
     if (!staffId) return null;
-    const filters = [`homeroom_teacher_id=eq.${encodeURIComponent(staffId)}`];
+    const filters = [`homeroom_teacher_id=eq.${encodeURIComponent(staffId)}`, 'is_active=eq.true'];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
@@ -2063,7 +2238,7 @@ export const supabaseDataService = {
     if (!params.institutionId || !params.classGrade || !params.section) return null;
     try {
       const rows = await supabaseFetch<CanonicalClassRecord[]>(
-        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&limit=1`
+        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&is_active=eq.true&limit=1`
       );
       return rows?.[0] ?? null;
     } catch {
@@ -2078,14 +2253,26 @@ export const supabaseDataService = {
    */
   async getStudentBundle(
     studentId: string,
-    institutionId?: string
+    institutionId?: string,
+    options?: { forceRefresh?: boolean }
   ): Promise<StudentCompleteBundle | null> {
     if (!studentId) return null;
     const cacheKey = `student_bundle_${institutionId || 'default'}_${studentId}`;
     return await fetchWithLocalFallback<StudentCompleteBundle | null>(
       cacheKey,
-      () =>
-        supabaseFetch<StudentCompleteBundle | null>(
+      async () => {
+        try {
+          const res = await apiClient.get<{
+            success?: boolean;
+            bundle?: StudentCompleteBundle | null;
+          }>('/api/mobile/bundle', options?.forceRefresh ? { params: { refresh: '1' } } : undefined);
+          if (res.data?.success && res.data.bundle !== undefined) {
+            return res.data.bundle;
+          }
+        } catch {
+          // Fallback to direct Supabase RPC if API bundle route is unavailable
+        }
+        return await supabaseFetch<StudentCompleteBundle | null>(
           'rpc/get_student_complete_bundle',
           {
             method: 'POST',
@@ -2094,7 +2281,8 @@ export const supabaseDataService = {
               p_institution_id: institutionId || null,
             },
           }
-        )
+        );
+      }
     );
   },
 
@@ -2105,14 +2293,26 @@ export const supabaseDataService = {
    */
   async getFacultyBundle(
     staffId: string,
-    institutionId?: string
+    institutionId?: string,
+    options?: { forceRefresh?: boolean }
   ): Promise<FacultyCompleteBundle | null> {
     if (!staffId) return null;
     const cacheKey = `faculty_bundle_${institutionId || 'default'}_${staffId}`;
     return await fetchWithLocalFallback<FacultyCompleteBundle | null>(
       cacheKey,
-      () =>
-        supabaseFetch<FacultyCompleteBundle | null>(
+      async () => {
+        try {
+          const res = await apiClient.get<{
+            success?: boolean;
+            bundle?: FacultyCompleteBundle | null;
+          }>('/api/mobile/bundle', options?.forceRefresh ? { params: { refresh: '1' } } : undefined);
+          if (res.data?.success && res.data.bundle !== undefined) {
+            return res.data.bundle;
+          }
+        } catch {
+          // Fallback to direct Supabase RPC if API bundle route is unavailable
+        }
+        return await supabaseFetch<FacultyCompleteBundle | null>(
           'rpc/get_faculty_complete_bundle',
           {
             method: 'POST',
@@ -2121,7 +2321,8 @@ export const supabaseDataService = {
               p_institution_id: institutionId || null,
             },
           }
-        )
+        );
+      }
     );
   },
 
@@ -2154,7 +2355,7 @@ export const supabaseDataService = {
       const classIds = Array.from(new Set(invites.map((i) => i.class_id).filter(Boolean)));
       const classes = classIds.length
         ? await supabaseFetch<CanonicalClassRecord[]>(
-          `institutional_classes?id=in.(${classIds.map((id) => encodeURIComponent(id)).join(',')})`
+          `institutional_classes?id=in.(${classIds.map((id) => encodeURIComponent(id)).join(',')})&is_active=eq.true`
         ).catch(() => [] as CanonicalClassRecord[])
         : [];
       const classMap = new Map(classes.map((c) => [c.id, c]));
@@ -2347,30 +2548,57 @@ export const supabaseDataService = {
     const prefix = params.folderPrefix ? `${params.folderPrefix.replace(/^\/+|\/+$/g, '')}/` : '';
     const objectPath = `${prefix}${folder}/${Date.now()}-${safeFileName}`;
 
-    const formData = new FormData();
-    formData.append('', {
-      uri: params.uri,
-      name: safeFileName,
-      type: params.mimeType || 'application/octet-stream',
-    } as any);
+    if ((!supabaseClaimToken || isClaimTokenExpiredOrStale(supabaseClaimToken)) && supabaseClaimRefresher) {
+      await refreshClaimOnce();
+    }
 
-    const res = await fetch(
-      `${SUPABASE_URL}/storage/v1/object/study-materials/${objectPath}`,
-      {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          'x-upsert': 'true',
-          ...(supabaseClaimToken ? { 'x-alpha-claim': supabaseClaimToken } : {}),
-        },
-        body: formData,
+    const executeUpload = async (): Promise<Response> => {
+      const formData = new FormData();
+      formData.append('', {
+        uri: params.uri,
+        name: safeFileName,
+        type: params.mimeType || 'application/octet-stream',
+      } as any);
+
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+      try {
+        return await fetch(
+          `${SUPABASE_URL}/storage/v1/object/study-materials/${objectPath}`,
+          {
+            method: 'POST',
+            headers: {
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+              'x-upsert': 'true',
+              ...(supabaseClaimToken ? { 'x-alpha-claim': supabaseClaimToken } : {}),
+            },
+            body: formData,
+            ...(controller ? { signal: controller.signal } : {}),
+          }
+        );
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          throw new Error('File upload timed out. Please check your internet connection.');
+        }
+        throw err;
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
       }
-    );
+    };
+
+    let res = await executeUpload();
+    if ((res.status === 401 || res.status === 403) && supabaseClaimRefresher) {
+      const fresh = await refreshClaimOnce();
+      if (fresh) {
+        res = await executeUpload();
+      }
+    }
 
     if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(errText || `File upload failed (${res.status}).`);
+      const errText = await res.text().catch(() => '');
+      console.warn(`Supabase storage upload failed [${res.status}]:`, errText);
+      throw new Error(formatSupabaseError(res.status, errText || `File upload failed (${res.status}).`));
     }
 
     return `${SUPABASE_URL}/storage/v1/object/public/study-materials/${objectPath}`;
@@ -2521,9 +2749,19 @@ export const supabaseDataService = {
     maxPeriodsPerWeek?: number;
   }): Promise<void> {
     if (!params.institutionId || !params.staffId) return;
-    const existing = await supabaseFetch<Array<{ id: string; subject_id: string }>>(
-      `institutional_staff_subjects?institution_id=eq.${encodeURIComponent(params.institutionId)}&staff_id=eq.${encodeURIComponent(params.staffId)}&select=id,subject_id`
+    const existing = await supabaseFetch<
+      Array<{ id: string; subject_id: string; max_periods_per_week?: number | null }>
+    >(
+      `institutional_staff_subjects?institution_id=eq.${encodeURIComponent(params.institutionId)}&staff_id=eq.${encodeURIComponent(params.staffId)}&select=id,subject_id,max_periods_per_week`
     ).catch(() => []);
+    const existingMaxPeriodsBySubject = new Map<string, number>();
+    let fallbackMaxPeriods = 30;
+    for (const row of existing) {
+      if (typeof row.max_periods_per_week === 'number' && row.max_periods_per_week > 0) {
+        existingMaxPeriodsBySubject.set(row.subject_id, row.max_periods_per_week);
+        fallbackMaxPeriods = row.max_periods_per_week;
+      }
+    }
 
     const targetSet = new Set(params.subjectIds.filter(Boolean));
     const toDelete = existing.filter((row) => !targetSet.has(row.subject_id));
@@ -2541,7 +2779,10 @@ export const supabaseDataService = {
         staff_id: params.staffId,
         subject_id: sid,
         is_primary: idx === 0,
-        max_periods_per_week: Number(params.maxPeriodsPerWeek) || 30,
+        max_periods_per_week:
+          params.maxPeriodsPerWeek !== undefined && Number(params.maxPeriodsPerWeek) > 0
+            ? Number(params.maxPeriodsPerWeek)
+            : (existingMaxPeriodsBySubject.get(sid) ?? fallbackMaxPeriods),
         updated_at: new Date().toISOString(),
       }));
       await supabaseFetch(
@@ -2624,7 +2865,12 @@ export const supabaseDataService = {
     }>
   > {
     if (!studentId) return [];
-    const filters = [`id=eq.${encodeURIComponent(studentId)}`, 'select=id,remarks', 'limit=1'];
+    const filters = [
+      `id=eq.${encodeURIComponent(studentId)}`,
+      'deleted_at=is.null',
+      'select=id,remarks',
+      'limit=1',
+    ];
     if (institutionId) {
       filters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
@@ -2655,7 +2901,21 @@ export const supabaseDataService = {
       created_at: string;
     }>
   > {
-    const existing = await this.getStudentRemarks(params.studentId, params.institutionId);
+    const filters = [`id=eq.${encodeURIComponent(params.studentId)}`, 'deleted_at=is.null'];
+    if (params.institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(params.institutionId)}`);
+    }
+    const existingRows = await supabaseFetch<Array<{ id: string; remarks?: unknown }>>(
+      `institutional_students?${filters.join('&')}&select=id,remarks&limit=1`
+    );
+    const existing = Array.isArray(existingRows?.[0]?.remarks)
+      ? (existingRows[0].remarks as Array<{
+          id: string;
+          text: string;
+          author_name: string;
+          created_at: string;
+        }>)
+      : [];
     const nextEntry = {
       id: `rem-${Date.now()}`,
       text: params.text.trim(),
@@ -2664,10 +2924,6 @@ export const supabaseDataService = {
     };
     const nextRemarks = [nextEntry, ...existing].slice(0, 50);
 
-    const filters = [`id=eq.${encodeURIComponent(params.studentId)}`];
-    if (params.institutionId) {
-      filters.push(`institution_id=eq.${encodeURIComponent(params.institutionId)}`);
-    }
     await supabaseFetch(`institutional_students?${filters.join('&')}`, {
       method: 'PATCH',
       body: {

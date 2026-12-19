@@ -33,6 +33,10 @@ import {
 import { teacherService } from '@/services/auth';
 import { dispatchPushNotification } from '@/services/notifications';
 import {
+  canonicalizeClassTarget,
+  normalizeClassSectionKey,
+} from '@/utils/classGrade';
+import {
   parseClassGradeSection,
   supabaseDataService,
 } from '@/services/supabase';
@@ -160,6 +164,7 @@ export default function TeacherMaterialsScreen() {
             uri: payload.file.uri,
             fileName: payload.file.name,
             mimeType: payload.file.mimeType,
+            fileSize: payload.file.size,
             folder: 'documents',
             institutionId: resolvedInstitutionId || undefined,
           });
@@ -257,21 +262,38 @@ export default function TeacherMaterialsScreen() {
   const classes = useMemo(() => {
     const base = dashboard?.classes ?? [];
     const bundleClasses = bundle?.assigned_classes ?? [];
-    if (bundleClasses.length === 0) return base;
-    const merged = [...base];
-    for (const bc of bundleClasses) {
-      const label = bc.class_label || `${bc.class_grade}-${bc.section}`;
-      if (!merged.some((m) => (m.name || '').toLowerCase() === label.toLowerCase())) {
-        merged.push({
-          name: label,
-          class_grade: bc.class_grade,
-          section: bc.section,
-          subject: bc.subjects?.[0] || 'General',
-          studentCount: 0,
+    const byKey = new Map<string, (typeof base)[number]>();
+
+    const upsert = (entry: (typeof base)[number]) => {
+      const key = normalizeClassSectionKey(entry.class_grade, entry.section, entry.name);
+      if (!key) return;
+      const canonicalName = canonicalizeClassTarget(entry.class_grade, entry.section, entry.name);
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, { ...entry, name: canonicalName });
+      } else {
+        const prefersNew =
+          /^class\s+/i.test(canonicalName) && !/^class\s+/i.test(existing.name || '');
+        byKey.set(key, {
+          ...existing,
+          name: prefersNew ? canonicalName : existing.name,
+          class_grade: prefersNew ? entry.class_grade : existing.class_grade,
+          studentCount: Math.max(existing.studentCount || 0, entry.studentCount || 0),
         });
       }
+    };
+
+    for (const cls of base) upsert(cls);
+    for (const bc of bundleClasses) {
+      upsert({
+        name: canonicalizeClassTarget(bc.class_grade, bc.section, bc.class_label),
+        class_grade: bc.class_grade,
+        section: bc.section,
+        subject: bc.subjects?.[0] || 'General',
+        studentCount: 0,
+      });
     }
-    return merged;
+    return Array.from(byKey.values());
   }, [bundle, dashboard]);
   const materials = useMemo(() => {
     const sbList = sbMaterialsQuery.data ?? [];

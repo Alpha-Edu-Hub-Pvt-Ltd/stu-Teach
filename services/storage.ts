@@ -1,4 +1,4 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { apiClient, getApiErrorMessage, isApiError } from '@/services/api';
 import { normalizeExternalUrl } from '@/utils/url';
 
@@ -105,6 +105,8 @@ export interface R2UploadResult {
   contentType: string;
 }
 
+export const MAX_R2_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB limit matching /api/storage/presign
+
 /**
  * Uploads a local file directly to Cloudflare R2 using a backend-signed PUT URL
  * and returns the tenant-scoped object `key` to persist in database records.
@@ -113,9 +115,13 @@ export async function uploadFileToR2(params: {
   uri: string;
   fileName: string;
   mimeType?: string | null;
+  fileSize?: number | null;
   folder?: R2PresignFolder;
   institutionId?: string;
 }): Promise<R2UploadResult> {
+  if (typeof params.fileSize === 'number' && params.fileSize > MAX_R2_UPLOAD_BYTES) {
+    throw new Error('File exceeds the 25 MB maximum upload limit.');
+  }
   const contentType = resolveR2ContentType(params.fileName, params.mimeType);
   const folder = params.folder ?? 'documents';
 
@@ -131,6 +137,9 @@ export async function uploadFileToR2(params: {
       folder,
       filename: params.fileName,
       contentType,
+      ...(typeof params.fileSize === 'number' && params.fileSize > 0
+        ? { fileSize: params.fileSize }
+        : {}),
       ...(params.institutionId ? { institutionId: params.institutionId } : {}),
     });
   } catch (err) {
@@ -146,19 +155,75 @@ export async function uploadFileToR2(params: {
     throw new Error(presignRes.data?.error || 'Upload URL generation failed.');
   }
 
-  const localFileResponse = await fetch(params.uri);
-  const binaryBody = await localFileResponse.blob();
+  let uploadedViaNativeStream = false;
+  if (Platform.OS !== 'web' && process.env.NODE_ENV !== 'test') {
+    try {
+      // Stream binary directly from disk on iOS/Android to avoid buffering 25 MB in JS RAM
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('expo-file-system') as typeof import('expo-file-system');
+      if (fs?.File && fs?.UploadTask && fs?.UploadType) {
+        const fileHandle = new fs.File(params.uri);
+        const task = new fs.UploadTask(fileHandle, uploadUrl, {
+          httpMethod: 'PUT',
+          uploadType: fs.UploadType.BINARY_CONTENT,
+          headers: {
+            'Content-Type': contentType,
+          },
+        });
+        try {
+          const uploadResult = await task.uploadAsync();
+          if (uploadResult.status < 200 || uploadResult.status >= 300) {
+            throw new Error(
+              `Cloud storage upload failed (${uploadResult.status}). Please try again.`
+            );
+          }
+          uploadedViaNativeStream = true;
+        } finally {
+          task.release?.();
+        }
+      }
+    } catch (nativeErr) {
+      if (
+        nativeErr instanceof Error &&
+        nativeErr.message.startsWith('Cloud storage upload failed')
+      ) {
+        throw nativeErr;
+      }
+      // Fall back to fetch+blob if native FileSystem module is unavailable
+    }
+  }
 
-  const putResponse = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': contentType,
-    },
-    body: binaryBody,
-  });
+  if (!uploadedViaNativeStream) {
+    const localFileResponse = await fetch(params.uri);
+    const binaryBody = await localFileResponse.blob();
+    if (typeof binaryBody?.size === 'number' && binaryBody.size > MAX_R2_UPLOAD_BYTES) {
+      throw new Error('File exceeds the 25 MB maximum upload limit.');
+    }
 
-  if (!putResponse.ok) {
-    throw new Error(`Cloud storage upload failed (${putResponse.status}). Please try again.`);
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 30000) : null;
+    let putResponse: Response;
+    try {
+      putResponse = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': contentType,
+        },
+        body: binaryBody,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('File upload timed out. Please check your internet connection.');
+      }
+      throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+
+    if (!putResponse.ok) {
+      throw new Error(`Cloud storage upload failed (${putResponse.status}). Please try again.`);
+    }
   }
 
   return {

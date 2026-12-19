@@ -27,11 +27,12 @@ import {
   TrendingUp,
   XCircle,
 } from 'lucide-react-native';
+import { getApiErrorMessage } from '@/services/api';
 import { studentService } from '@/services/auth';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { fetchWithLocalFallback } from '@/utils/localCache';
-import { AttendanceRecord } from '@/services/supabase';
+import { AttendanceRecord, supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
@@ -40,14 +41,29 @@ export default function AttendanceScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
 
+  const studentBundleQuery = useQuery({
+    queryKey: ['student-bundle', user?.userId, user?.tenantId],
+    queryFn: () =>
+      supabaseDataService.getStudentBundle(user!.userId, user?.tenantId),
+    enabled: Boolean(user?.userId),
+    staleTime: 1000 * 60 * 30,
+  });
+
   const profileQuery = useQuery({
     queryKey: ['student-profile', user?.userId],
     queryFn: () => studentService.getProfile(user!.userId),
-    enabled: Boolean(user?.userId),
+    enabled:
+      Boolean(user?.userId) &&
+      !studentBundleQuery.isLoading &&
+      !studentBundleQuery.data?.student,
   });
 
+  const studentProfile =
+    profileQuery.data ??
+    (studentBundleQuery.data?.student as typeof profileQuery.data);
+
   const studentCode =
-    profileQuery.data?.student_code ||
+    studentProfile?.student_code ||
     (user?.userId && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId) ? user.userId : null) ||
     '';
 
@@ -58,7 +74,7 @@ export default function AttendanceScreen() {
   const [calendarDate, setCalendarDate] = useState(() => new Date());
 
   const resolvedInstitutionId =
-    profileQuery.data?.institution_id || user?.tenantId || '';
+    studentProfile?.institution_id || user?.tenantId || '';
 
   const attendanceQuery = useQuery({
     queryKey: ['student-attendance', 'website', studentCode, resolvedInstitutionId],
@@ -70,7 +86,26 @@ export default function AttendanceScreen() {
     enabled: Boolean(studentCode),
   });
 
-  const { data, isLoading, isError, isRefetching, refetch } = attendanceQuery;
+  const bundleAttendance = studentBundleQuery.data?.attendance
+    ? {
+        totalWorkingDays: studentBundleQuery.data.attendance.totalWorkingDays ?? 0,
+        attendedDays: studentBundleQuery.data.attendance.attendedDays ?? 0,
+        absentDays: studentBundleQuery.data.attendance.absentDays ?? 0,
+        leaveDays: 0,
+        attendancePercentage:
+          studentBundleQuery.data.attendance.attendancePercentage ?? 0,
+        records: studentBundleQuery.data.attendance.records ?? [],
+      }
+    : undefined;
+  const data = attendanceQuery.data ?? bundleAttendance;
+  const isLoading =
+    (studentBundleQuery.isLoading || attendanceQuery.isLoading) && !data;
+  const isError = attendanceQuery.isError && !data;
+  const isRefetching =
+    attendanceQuery.isRefetching || studentBundleQuery.isRefetching;
+  const refetch = async () => {
+    await Promise.all([studentBundleQuery.refetch(), attendanceQuery.refetch()]);
+  };
   const rawRecords = data?.records;
   const records = useMemo(() => rawRecords ?? [], [rawRecords]);
 
@@ -174,6 +209,10 @@ export default function AttendanceScreen() {
       >
         {isError && (
           <QueryErrorBanner
+            message={getApiErrorMessage(
+              attendanceQuery.error,
+              'Unable to load attendance log'
+            )}
             onRetry={() => void refetch()}
             isRetrying={isRefetching}
           />

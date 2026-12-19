@@ -33,6 +33,7 @@ import {
 import { teacherService } from '@/services/auth';
 import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
+import { getApiErrorMessage } from '@/services/api';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { showSuccessToast } from '@/store/toastStore';
 import { fetchWithLocalFallback } from '@/utils/localCache';
@@ -486,6 +487,10 @@ export default function TeacherTimetableScreen() {
           (!facultyTimetableQuery.isEnabled || facultyTimetableQuery.isError) &&
           facultySlots.length === 0 && (
           <QueryErrorBanner
+            message={getApiErrorMessage(
+              facultyTimetableQuery.error || facultyBundleQuery.error,
+              'Unable to load timetable'
+            )}
             onRetry={() => {
               void facultyBundleQuery.refetch();
               if (facultyTimetableQuery.isEnabled) {

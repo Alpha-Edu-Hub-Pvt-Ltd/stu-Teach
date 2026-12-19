@@ -284,51 +284,56 @@ export default function StudentLeaveScreen() {
             <Text style={styles.formHeading}>New Absence Intimation</Text>
 
             {/* Leave Type selector chips */}
-            <Text style={styles.inputLabel}>Leave Classification</Text>
-            <View style={styles.typeChipsRow}>
-              {LEAVE_TYPES.map((lt) => {
-                const isSelected = selectedType === lt;
-                return (
-                  <Pressable
-                    key={lt}
-                    onPress={() => {
-                      void haptics.selection();
-                      setSelectedType(lt);
-                    }}
-                    style={[styles.typeChip, isSelected && styles.typeChipSelected]}
-                  >
-                    <Text style={[styles.typeChipText, isSelected && styles.typeChipTextSelected]}>
-                      {lt}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.formSection}>
+              <Text style={styles.inputLabel}>Leave Classification</Text>
+              <View style={styles.typeChipsRow}>
+                {LEAVE_TYPES.map((lt) => {
+                  const isSelected = selectedType === lt;
+                  return (
+                    <Pressable
+                      key={lt}
+                      onPress={() => {
+                        void haptics.selection();
+                        setSelectedType(lt);
+                      }}
+                      style={[styles.typeChip, isSelected && styles.typeChipSelected]}
+                    >
+                      <Text style={[styles.typeChipText, isSelected && styles.typeChipTextSelected]}>
+                        {lt}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
 
             {/* Quick Date Presets */}
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-              {[
-                { label: 'Today', offset: 0, len: 1 },
-                { label: 'Tomorrow', offset: 1, len: 1 },
-                { label: '2 Days', offset: 0, len: 2 },
-                { label: '3 Days', offset: 0, len: 3 },
-              ].map((preset) => (
-                <Pressable
-                  key={preset.label}
-                  onPress={() => {
-                    void haptics.selection();
-                    const s = new Date();
-                    s.setDate(s.getDate() + preset.offset);
-                    const e = new Date(s);
-                    e.setDate(e.getDate() + preset.len - 1);
-                    setStartDate(formatLocalDateYmd(s));
-                    setEndDate(formatLocalDateYmd(e));
-                  }}
-                  style={styles.typeChip}
-                >
-                  <Text style={styles.typeChipText}>{preset.label}</Text>
-                </Pressable>
-              ))}
+            <View style={styles.formSection}>
+              <Text style={styles.inputLabel}>Quick Duration</Text>
+              <View style={styles.presetChipsRow}>
+                {[
+                  { label: 'Today', offset: 0, len: 1 },
+                  { label: 'Tomorrow', offset: 1, len: 1 },
+                  { label: '2 Days', offset: 0, len: 2 },
+                  { label: '3 Days', offset: 0, len: 3 },
+                ].map((preset) => (
+                  <Pressable
+                    key={preset.label}
+                    onPress={() => {
+                      void haptics.selection();
+                      const s = new Date();
+                      s.setDate(s.getDate() + preset.offset);
+                      const e = new Date(s);
+                      e.setDate(e.getDate() + preset.len - 1);
+                      setStartDate(formatLocalDateYmd(s));
+                      setEndDate(formatLocalDateYmd(e));
+                    }}
+                    style={styles.presetChip}
+                  >
+                    <Text style={styles.presetChipText}>{preset.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
 
             {/* Date Inputs */}
@@ -353,16 +358,18 @@ export default function StudentLeaveScreen() {
             </View>
 
             {/* Reason */}
-            <Text style={styles.inputLabel}>Reason for Absence</Text>
-            <TextInput
-              value={reason}
-              onChangeText={setReason}
-              style={[styles.textInput, styles.textAreaInput]}
-              placeholder="Provide a detailed explanation with doctor/guardian note if applicable..."
-              placeholderTextColor="#94A3B8"
-              multiline
-              numberOfLines={3}
-            />
+            <View style={styles.formSection}>
+              <Text style={styles.inputLabel}>Reason for Absence</Text>
+              <TextInput
+                value={reason}
+                onChangeText={setReason}
+                style={[styles.textInput, styles.textAreaInput]}
+                placeholder="Provide a brief explanation..."
+                placeholderTextColor="#94A3B8"
+                multiline
+                numberOfLines={3}
+              />
+            </View>
 
             {/* Submit Button */}
             <Pressable
@@ -581,7 +588,8 @@ const styles = StyleSheet.create({
   formCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    padding: 16,
+    padding: 18,
+    gap: 14,
     borderWidth: 1,
     borderColor: '#BFDBFE',
     marginBottom: 16,
@@ -591,27 +599,45 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  formSection: {
+    gap: 6,
+  },
   formHeading: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
     color: '#0F172A',
-    marginBottom: 12,
   },
   inputLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#475569',
-    marginBottom: 6,
-    marginTop: 8,
   },
   typeChipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
+  presetChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  presetChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  presetChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
   typeChip: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 10,
     backgroundColor: '#F1F5F9',
     borderWidth: 1,

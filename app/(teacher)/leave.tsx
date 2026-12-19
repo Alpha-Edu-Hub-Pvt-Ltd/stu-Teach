@@ -38,6 +38,7 @@ import { dispatchPushNotification } from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { DatePickerField } from '@/components/ui/DatePickerField';
+import { getApiErrorMessage } from '@/services/api';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
 import { showSuccessToast } from '@/store/toastStore';
@@ -550,6 +551,10 @@ export default function TeacherLeaveScreen() {
           facultyBundleQuery.isError &&
           teacherApplications.length === 0 && (
           <QueryErrorBanner
+            message={getApiErrorMessage(
+              sbTeacherLeavesQuery.error || facultyBundleQuery.error,
+              'Unable to load leave requests'
+            )}
             onRetry={() => {
               void sbTeacherLeavesQuery.refetch();
               void facultyBundleQuery.refetch();
@@ -965,55 +970,64 @@ export default function TeacherLeaveScreen() {
 
             {applyStep === 1 ? (
               <View style={styles.modalForm}>
-                <Text style={styles.inputLabel}>Leave Type</Text>
-                <View style={styles.leaveTypeToggleRow}>
-                  {(['casual', 'earned', 'medical'] as const).map((type) => (
-                    <Pressable
-                      key={type}
-                      onPress={() => setLeaveType(type)}
-                      style={[
-                        styles.leaveTypeBtn,
-                        leaveType === type && styles.leaveTypeBtnActive,
-                      ]}
-                    >
-                      <Text
+                <View style={styles.formSection}>
+                  <Text style={styles.inputLabel}>Leave Classification</Text>
+                  <View style={styles.leaveTypeToggleRow}>
+                    {([
+                      { key: 'casual', label: 'Casual' },
+                      { key: 'earned', label: 'Earned' },
+                      { key: 'medical', label: 'Medical' },
+                    ] as const).map((item) => (
+                      <Pressable
+                        key={item.key}
+                        onPress={() => setLeaveType(item.key)}
                         style={[
-                          styles.leaveTypeBtnText,
-                          leaveType === type && styles.leaveTypeBtnTextActive,
+                          styles.leaveTypeBtn,
+                          leaveType === item.key && styles.leaveTypeBtnActive,
                         ]}
                       >
-                        {type.toUpperCase()}
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          style={[
+                            styles.leaveTypeBtnText,
+                            leaveType === item.key && styles.leaveTypeBtnTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { label: 'Today', offset: 0, len: 1 },
-                    { label: 'Tomorrow', offset: 1, len: 1 },
-                    { label: '2 Days', offset: 0, len: 2 },
-                    { label: '3 Days', offset: 0, len: 3 },
-                  ].map((preset) => (
-                    <Pressable
-                      key={preset.label}
-                      onPress={() => {
-                        const s = new Date();
-                        s.setDate(s.getDate() + preset.offset);
-                        const e = new Date(s);
-                        e.setDate(e.getDate() + preset.len - 1);
-                        setStartDate(formatLocalDateYmd(s));
-                        setEndDate(formatLocalDateYmd(e));
-                        setDaysCount(String(preset.len));
-                      }}
-                      style={styles.leaveTypeBtn}
-                    >
-                      <Text style={styles.leaveTypeBtnText}>{preset.label}</Text>
-                    </Pressable>
-                  ))}
+                <View style={styles.formSection}>
+                  <Text style={styles.inputLabel}>Quick Duration</Text>
+                  <View style={styles.presetChipsRow}>
+                    {[
+                      { label: 'Today', offset: 0, len: 1 },
+                      { label: 'Tomorrow', offset: 1, len: 1 },
+                      { label: '2 Days', offset: 0, len: 2 },
+                      { label: '3 Days', offset: 0, len: 3 },
+                    ].map((preset) => (
+                      <Pressable
+                        key={preset.label}
+                        onPress={() => {
+                          const s = new Date();
+                          s.setDate(s.getDate() + preset.offset);
+                          const e = new Date(s);
+                          e.setDate(e.getDate() + preset.len - 1);
+                          setStartDate(formatLocalDateYmd(s));
+                          setEndDate(formatLocalDateYmd(e));
+                          setDaysCount(String(preset.len));
+                        }}
+                        style={styles.presetChipBtn}
+                      >
+                        <Text style={styles.presetChipText}>{preset.label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={styles.dateSplitRow}>
                   <View style={{ flex: 1 }}>
                     <DatePickerField
                       label="Start Date"
@@ -1044,14 +1058,16 @@ export default function TeacherLeaveScreen() {
                   </View>
                 </View>
 
-                <Text style={styles.inputLabel}>Number of Days</Text>
-                <TextInput
-                  style={styles.textInput}
-                  keyboardType="numeric"
-                  placeholder="1"
-                  value={daysCount}
-                  onChangeText={setDaysCount}
-                />
+                <View style={styles.formSection}>
+                  <Text style={styles.inputLabel}>Total Leave Days</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    placeholder="1"
+                    value={daysCount}
+                    onChangeText={setDaysCount}
+                  />
+                </View>
 
                 <Pressable
                   onPress={() => {
@@ -1060,7 +1076,7 @@ export default function TeacherLeaveScreen() {
                   }}
                   style={styles.modalNextBtn}
                 >
-                  <Text style={styles.modalNextBtnText}>Next: Reason & Review</Text>
+                  <Text style={styles.modalNextBtnText}>Next: Reason &amp; Review</Text>
                   <ArrowRight size={15} color="#FFFFFF" strokeWidth={2.4} />
                 </Pressable>
               </View>
@@ -1663,7 +1679,33 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   modalForm: {
-    gap: 12,
+    gap: 14,
+  },
+  formSection: {
+    gap: 6,
+  },
+  presetChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  presetChipBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  presetChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  dateSplitRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
   },
   inputLabel: {
     fontSize: 12,

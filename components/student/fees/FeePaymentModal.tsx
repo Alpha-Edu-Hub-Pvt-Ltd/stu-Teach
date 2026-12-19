@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   AppState,
   KeyboardAvoidingView,
   Linking,
@@ -7,24 +8,33 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
 import {
   AlertCircle,
   CheckCircle2,
   Clock,
   ExternalLink,
   Lock,
+  Mail,
+  Phone,
   ShieldCheck,
+  User,
   X,
 } from 'lucide-react-native';
 import {
+  createRazorpayOrderSession,
   createRazorpayPaymentSession,
   isRazorpayDisabledError,
   RazorpayLinkSession,
+  RazorpayOrderSession,
+  verifyRazorpayOrderPayment,
   verifyRazorpayPaymentSession,
 } from '@/services/razorpay';
 import { getApiErrorMessage } from '@/services/api';
@@ -42,7 +52,115 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-type PayModalStage = 'DETAILS' | 'CHECKOUT_OPEN' | 'GATEWAY_DISABLED';
+type PayModalStage = 'DETAILS' | 'IN_APP_CHECKOUT' | 'CHECKOUT_OPEN' | 'GATEWAY_DISABLED';
+
+let cachedWebView: React.ComponentType<WebViewProps> | null | undefined;
+function getWebViewComponent(): React.ComponentType<WebViewProps> | null {
+  if (Platform.OS === 'web') return null;
+  if (cachedWebView !== undefined) return cachedWebView;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('react-native-webview') as {
+      WebView?: React.ComponentType<WebViewProps>;
+      default?: React.ComponentType<WebViewProps>;
+    };
+    cachedWebView = mod.WebView ?? mod.default ?? null;
+    return cachedWebView;
+  } catch {
+    cachedWebView = null;
+    return null;
+  }
+}
+
+function LazyWebView(props: WebViewProps) {
+  const Component = getWebViewComponent();
+  if (!Component) return null;
+  return React.createElement(Component, props);
+}
+
+function buildRazorpayCheckoutHtml(params: {
+  order: RazorpayOrderSession;
+  studentName: string;
+  studentEmail: string;
+  studentPhone: string;
+  studentCode: string;
+  classLabel: string;
+}): string {
+  const options = {
+    key: params.order.keyId,
+    amount: params.order.amountPaise,
+    currency: params.order.currency || 'INR',
+    name: params.order.schoolName || 'School Accounts',
+    description: `Fee Payment (${params.studentCode}${params.classLabel && params.classLabel !== '—' ? ` • ${params.classLabel}` : ''})`,
+    order_id: params.order.orderId,
+    prefill: {
+      name: params.studentName,
+      ...(params.studentEmail ? { email: params.studentEmail } : {}),
+      ...(params.studentPhone ? { contact: params.studentPhone } : {}),
+    },
+    theme: {
+      color: '#0066FF',
+    },
+  };
+  const serializedOptions = JSON.stringify(options).replace(/</g, '\\u003c');
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <style>
+    body { margin: 0; padding: 0; background: #F8FAFC; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; color: #334155; }
+    .loader { text-align: center; font-size: 14px; font-weight: 600; }
+  </style>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+  <div class="loader">Loading secure payment options...</div>
+  <script>
+    (function() {
+      function post(payload) {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+        }
+      }
+      function startCheckout() {
+        if (typeof Razorpay === 'undefined') {
+          post({ type: 'FAILED', error: 'Unable to load Razorpay checkout script.' });
+          return;
+        }
+        var opts = ${serializedOptions};
+        opts.handler = function(response) {
+          post({
+            type: 'SUCCESS',
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature
+          });
+        };
+        opts.modal = {
+          confirm_close: true,
+          escape: false,
+          backdropclose: false,
+          ondismiss: function() {
+            post({ type: 'DISMISSED' });
+          }
+        };
+        var rzp = new Razorpay(opts);
+        rzp.on('payment.failed', function(resp) {
+          var errMsg = (resp && resp.error && (resp.error.description || resp.error.reason)) || 'Payment failed or was cancelled.';
+          post({ type: 'FAILED', error: errMsg });
+        });
+        rzp.open();
+      }
+      if (document.readyState === 'complete') {
+        startCheckout();
+      } else {
+        window.addEventListener('load', startCheckout);
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
 
 interface FeePaymentModalProps {
   amountDue: number;
@@ -71,14 +189,30 @@ export function FeePaymentModal({
   onClose,
   onPaymentSuccess,
 }: FeePaymentModalProps) {
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 0) : 0
+  );
   const [payStage, setPayStage] = useState<PayModalStage>('DETAILS');
   const [customPayAmount, setCustomPayAmount] = useState(() =>
     amountDue > 0 ? String(amountDue) : ''
+  );
+  const [payerName, setPayerName] = useState(() =>
+    studentName && studentName !== '—' ? studentName : ''
+  );
+  const [payerEmail, setPayerEmail] = useState(() =>
+    studentEmail && studentEmail !== '—' ? studentEmail : ''
+  );
+  const [payerPhone, setPayerPhone] = useState(() =>
+    studentPhone && studentPhone !== '—' ? studentPhone : ''
   );
   const [isAmountFocused, setIsAmountFocused] = useState(false);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [disabledMessage, setDisabledMessage] = useState('');
+  const [activeOrderSession, setActiveOrderSession] =
+    useState<RazorpayOrderSession | null>(null);
   const [activePaymentSession, setActivePaymentSession] =
     useState<RazorpayLinkSession | null>(null);
   const isVerifyingRef = useRef(false);
@@ -94,12 +228,26 @@ export function FeePaymentModal({
 
   const parsedAmount = Number(customPayAmount.trim()) || 0;
   const schoolDisplayName = institutionName || 'School Accounts';
-  const contactSummary =
-    studentPhone && studentPhone !== '—'
-      ? studentPhone
-      : studentEmail && studentEmail !== '—'
-        ? studentEmail
-        : '—';
+
+  const checkoutHtml = useMemo(() => {
+    if (!activeOrderSession) return '';
+    return buildRazorpayCheckoutHtml({
+      order: activeOrderSession,
+      studentName: payerName.trim() || studentName || 'Student',
+      studentEmail: payerEmail.trim(),
+      studentPhone: payerPhone.trim(),
+      studentCode,
+      classLabel: studentClassLabel,
+    });
+  }, [
+    activeOrderSession,
+    payerEmail,
+    payerName,
+    payerPhone,
+    studentClassLabel,
+    studentCode,
+    studentName,
+  ]);
 
   const handleProceedRazorpay = async () => {
     if (isNaN(parsedAmount) || parsedAmount < 1) {
@@ -110,17 +258,38 @@ export function FeePaymentModal({
       return;
     }
 
+    const cleanName = payerName.trim() || studentName || 'Student';
+    const cleanEmail = payerEmail.trim();
+    const cleanPhone = payerPhone.trim();
+
     setIsCreatingSession(true);
     try {
+      const InAppWebView = getWebViewComponent();
+      if (InAppWebView) {
+        const orderSession = await createRazorpayOrderSession({
+          amountInRupees: parsedAmount,
+          studentName: cleanName,
+          studentCode,
+          studentId,
+          institutionId,
+          classGrade: studentClassLabel,
+          email: cleanEmail,
+          phone: cleanPhone,
+        });
+        setActiveOrderSession(orderSession);
+        setPayStage('IN_APP_CHECKOUT');
+        return;
+      }
+
       const session = await createRazorpayPaymentSession({
         amountInRupees: parsedAmount,
-        studentName,
+        studentName: cleanName,
         studentCode,
         studentId,
         institutionId,
         classGrade: studentClassLabel,
-        email: studentEmail === '—' ? '' : studentEmail,
-        phone: studentPhone === '—' ? '' : studentPhone,
+        email: cleanEmail,
+        phone: cleanPhone,
       });
 
       const checkoutUrl = normalizeExternalUrl(session.shortUrl);
@@ -155,6 +324,133 @@ export function FeePaymentModal({
       }
     }
   };
+
+  const handleInAppCheckoutMessage = useCallback(
+    async (event: WebViewMessageEvent) => {
+      let msg: {
+        type?: string;
+        razorpay_order_id?: string;
+        razorpay_payment_id?: string;
+        razorpay_signature?: string;
+        error?: string;
+      };
+      try {
+        msg = JSON.parse(event.nativeEvent.data);
+      } catch {
+        return;
+      }
+
+      if (msg.type === 'DISMISSED') {
+        if (!isVerifyingRef.current && isMountedRef.current) {
+          setPayStage('DETAILS');
+          setActiveOrderSession(null);
+        }
+        return;
+      }
+
+      if (msg.type === 'FAILED') {
+        if (isMountedRef.current) {
+          setPayStage('DETAILS');
+          setActiveOrderSession(null);
+        }
+        showAppAlert(
+          'Payment Not Completed',
+          msg.error || 'The payment was cancelled or failed. No amount was recorded.'
+        );
+        return;
+      }
+
+      if (
+        msg.type === 'SUCCESS' &&
+        msg.razorpay_order_id &&
+        msg.razorpay_payment_id &&
+        msg.razorpay_signature
+      ) {
+        if (isVerifyingRef.current) return;
+        isVerifyingRef.current = true;
+        setIsVerifyingPayment(true);
+        try {
+          const payload = {
+            razorpayOrderId: msg.razorpay_order_id,
+            razorpayPaymentId: msg.razorpay_payment_id,
+            razorpaySignature: msg.razorpay_signature,
+            studentCode,
+            studentId,
+            institutionId,
+            title: `Academic Fee Payment (${studentClassLabel})`,
+          };
+          const retryDelaysMs = [0, 1200, 2000];
+          let verification: Awaited<ReturnType<typeof verifyRazorpayOrderPayment>> | null = null;
+          let lastVerifyError: unknown = null;
+
+          for (let attempt = 0; attempt < retryDelaysMs.length; attempt++) {
+            const delay = retryDelaysMs[attempt];
+            if (delay > 0) {
+              await new Promise((r) => setTimeout(r, delay));
+            }
+            try {
+              const res = await verifyRazorpayOrderPayment(payload);
+              verification = res;
+              if (res.isPaid && res.receipt?.receipt_number) {
+                break;
+              }
+            } catch (err) {
+              lastVerifyError = err;
+            }
+          }
+
+          if (!verification) {
+            throw lastVerifyError ?? new Error('Unable to verify Razorpay payment.');
+          }
+
+          if (!verification.isPaid || !verification.receipt?.receipt_number) {
+            showAppAlert(
+              'Verification Pending',
+              'Payment was received, but the receipt is still confirming. Please refresh your ledger shortly.'
+            );
+            setPayStage('DETAILS');
+            return;
+          }
+
+          const paidAmount =
+            verification.amountPaidInRupees ??
+            activeOrderSession?.amountInRupees ??
+            parsedAmount;
+          const receiptNumber = verification.receipt.receipt_number;
+          const updatedStatus = verification.fee_status;
+
+          onClose();
+          await onPaymentSuccess();
+
+          showAppAlert(
+            'Payment Recorded',
+            `${formatCurrency(paidAmount)} paid via Razorpay.\nReceipt: ${receiptNumber}\nStatus: ${(updatedStatus || 'paid').toUpperCase()}`
+          );
+        } catch (err: unknown) {
+          setPayStage('DETAILS');
+          showAppAlert(
+            'Verification Error',
+            getApiErrorMessage(err, 'Unable to verify payment right now.')
+          );
+        } finally {
+          isVerifyingRef.current = false;
+          if (isMountedRef.current) {
+            setIsVerifyingPayment(false);
+          }
+        }
+      }
+    },
+    [
+      activeOrderSession,
+      institutionId,
+      onClose,
+      onPaymentSuccess,
+      parsedAmount,
+      studentClassLabel,
+      studentCode,
+      studentId,
+    ]
+  );
 
   const handleVerifyRazorpayPayment = useCallback(
     async (options?: { silentPending?: boolean }) => {
@@ -249,13 +545,122 @@ export function FeePaymentModal({
     };
   }, [activePaymentSession, handleVerifyRazorpayPayment, payStage]);
 
+  if (payStage === 'IN_APP_CHECKOUT' && activeOrderSession) {
+    return (
+      <Modal
+        visible
+        animationType="slide"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!isVerifyingPayment) {
+            setPayStage('DETAILS');
+            setActiveOrderSession(null);
+          }
+        }}
+      >
+        <View style={[styles.inAppContainer, { paddingTop: topInset, paddingBottom: insets.bottom }]}>
+          <View style={styles.inAppHeader}>
+            <View style={styles.headerLeft}>
+              <View style={styles.lockIconBox}>
+                <Lock size={15} color="#0F172A" strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {schoolDisplayName}
+                </Text>
+                <Text style={styles.subtitle}>
+                  Paying {formatCurrency(activeOrderSession.amountInRupees)} • Razorpay
+                </Text>
+              </View>
+            </View>
+            <Pressable
+              onPress={() => {
+                if (!isVerifyingPayment) {
+                  setPayStage('DETAILS');
+                  setActiveOrderSession(null);
+                }
+              }}
+              style={styles.closeBtn}
+              hitSlop={10}
+              accessibilityLabel="Cancel checkout"
+            >
+              <X size={18} color="#64748B" strokeWidth={2.2} />
+            </Pressable>
+          </View>
+
+          <View style={styles.webViewWrap}>
+            <LazyWebView
+              source={{ html: checkoutHtml, baseUrl: 'https://alphaeduhub.in' }}
+              javaScriptEnabled
+              domStorageEnabled
+              originWhitelist={['https://*', 'http://*', 'about:blank']}
+              onMessage={(e) => void handleInAppCheckoutMessage(e)}
+              onShouldStartLoadWithRequest={(req) => {
+                const url = req.url || '';
+                if (
+                  url.startsWith('upi://') ||
+                  url.startsWith('tez://') ||
+                  url.startsWith('phonepe://') ||
+                  url.startsWith('paytmmp://') ||
+                  url.startsWith('gpay://') ||
+                  url.startsWith('bhim://') ||
+                  url.startsWith('intent://')
+                ) {
+                  void Linking.openURL(url).catch(async () => {
+                    if (url.startsWith('intent://')) {
+                      const upiFallback = url
+                        .replace(/^intent:\/\//, 'upi://')
+                        .split('#Intent')[0];
+                      try {
+                        await Linking.openURL(upiFallback);
+                        return;
+                      } catch {
+                        // Fall through to alert below
+                      }
+                    }
+                    showAppAlert(
+                      'UPI App Not Found',
+                      'No compatible UPI app was found on this device. You can use UPI QR, UPI ID, or Card instead.'
+                    );
+                  });
+                  return false;
+                }
+                return true;
+              }}
+              startInLoadingState
+              renderLoading={() => (
+                <View style={styles.webViewOverlay}>
+                  <ActivityIndicator size="large" color="#0066FF" />
+                  <Text style={styles.webViewLoadingText}>
+                    Opening Razorpay Checkout...
+                  </Text>
+                </View>
+              )}
+            />
+
+            {isVerifyingPayment && (
+              <View style={styles.webViewOverlay}>
+                <ActivityIndicator size="large" color="#059669" />
+                <Text style={styles.webViewLoadingText}>
+                  Verifying payment & issuing receipt...
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+        <AppDialogPortalHost />
+      </Modal>
+    );
+  }
+
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.backdrop}
       >
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
           <View style={styles.handle} />
 
           {/* Clean Institutional Header */}
@@ -319,8 +724,48 @@ export function FeePaymentModal({
                   <Text style={styles.summaryBadge}>{studentClassLabel}</Text>
                 </View>
                 <Text style={styles.summaryMeta} numberOfLines={1}>
-                  ID {studentCode || '—'} • {contactSummary}
+                  ID {studentCode || '—'}
                 </Text>
+              </View>
+
+              {/* Pre-filled Payer Contact Details */}
+              <View style={styles.payerFieldsBox}>
+                <Text style={styles.amountLabel}>Payer Details (Pre-filled for Razorpay)</Text>
+                <View style={styles.payerInputRow}>
+                  <User size={15} color="#64748B" />
+                  <TextInput
+                    style={styles.payerInput}
+                    value={payerName}
+                    onChangeText={setPayerName}
+                    placeholder="Full Name"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
+                <View style={styles.payerSplitRow}>
+                  <View style={[styles.payerInputRow, { flex: 1 }]}>
+                    <Phone size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.payerInput}
+                      value={payerPhone}
+                      onChangeText={setPayerPhone}
+                      placeholder="Phone Number"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="phone-pad"
+                    />
+                  </View>
+                  <View style={[styles.payerInputRow, { flex: 1.2 }]}>
+                    <Mail size={15} color="#64748B" />
+                    <TextInput
+                      style={styles.payerInput}
+                      value={payerEmail}
+                      onChangeText={setPayerEmail}
+                      placeholder="Email Address"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                    />
+                  </View>
+                </View>
               </View>
 
               {/* Amount Input */}
@@ -735,7 +1180,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#059669',
     borderRadius: 14,
     height: 50,
   },
@@ -842,5 +1287,64 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: '#92400E',
     textAlign: 'center',
+  },
+  payerFieldsBox: {
+    gap: 8,
+  },
+  payerSplitRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  payerInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
+  },
+  payerInput: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+    padding: 0,
+  },
+  inAppContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  inAppHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
+  webViewWrap: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  webViewOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(248, 250, 252, 0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  webViewLoadingText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
   },
 });

@@ -17,7 +17,7 @@ import {
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Award,
@@ -46,6 +46,9 @@ import { formatRosterFeeStatus } from '@/utils/feeStatus';
 export default function TeacherAssignedClassesScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+
+  const queryClient = useQueryClient();
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
@@ -175,11 +178,24 @@ export default function TeacherAssignedClassesScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}
-            onRefresh={() => {
-              void facultyBundleQuery.refetch();
-              if (!(facultyBundleQuery.data?.assigned_classes?.length)) {
-                void dashboardQuery.refetch();
+            refreshing={isManualRefreshing || facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}
+            onRefresh={async () => {
+              if (!user?.userId) return;
+              setIsManualRefreshing(true);
+              try {
+                const freshBundle = await queryClient.fetchQuery({
+                  queryKey: ['faculty-bundle', user.userId, user?.tenantId],
+                  queryFn: () =>
+                    supabaseDataService.getFacultyBundle(user.userId, user?.tenantId, {
+                      forceRefresh: true,
+                    }),
+                  staleTime: 0,
+                });
+                if (!(freshBundle?.assigned_classes?.length)) {
+                  void dashboardQuery.refetch();
+                }
+              } finally {
+                setIsManualRefreshing(false);
               }
             }}
           />

@@ -61,13 +61,23 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
 
   try {
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'Alphyn',
-        importance: Notifications.AndroidImportance.MAX,
-        showBadge: true,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#0066FF',
-      });
+      const channelConfigs = [
+        { id: 'default', name: 'Alphyn' },
+        { id: 'circular', name: 'Notices & Circulars' },
+        { id: 'homework', name: 'Assignments & Materials' },
+        { id: 'exam', name: 'Exams & Results' },
+      ];
+      await Promise.all(
+        channelConfigs.map((ch) =>
+          Notifications.setNotificationChannelAsync(ch.id, {
+            name: ch.name,
+            importance: Notifications.AndroidImportance.MAX,
+            showBadge: true,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#0066FF',
+          })
+        )
+      );
     }
 
     const { status: existingStatus } = await Notifications.getPermissionsAsync();

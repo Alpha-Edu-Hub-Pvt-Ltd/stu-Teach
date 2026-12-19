@@ -42,11 +42,12 @@ function decodeBase64(input: string): string {
   return output;
 }
 
-function isJwtExpired(token: string): boolean {
+function isTokenExpired(token: string, expectedParts: 2 | 3): boolean {
   const parts = token.split('.');
-  if (parts.length !== 3) return false;
+  if (parts.length !== expectedParts) return false;
+  const payloadPart = expectedParts === 3 ? parts[1] : parts[0];
   try {
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
     const json = decodeBase64(padded);
     const payload = JSON.parse(json) as { exp?: unknown };
@@ -57,6 +58,14 @@ function isJwtExpired(token: string): boolean {
     return false;
   }
   return false;
+}
+
+function isJwtExpired(token: string): boolean {
+  return isTokenExpired(token, 3);
+}
+
+function isClaimExpired(token: string): boolean {
+  return isTokenExpired(token, 2) || isTokenExpired(token, 3);
 }
 
 interface AuthState {
@@ -137,11 +146,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (token && userJson) {
         const user = JSON.parse(userJson) as UserSession;
+        const normalizedRole = String(user?.role || '').toUpperCase();
         const hasValidSession =
           !isJwtExpired(token) &&
           Boolean(user?.userId) &&
           Boolean(user?.tenantId) &&
-          (user?.role === 'STUDENT' || user?.role === 'TEACHER');
+          (normalizedRole === 'STUDENT' || normalizedRole === 'TEACHER' || normalizedRole === 'FACULTY');
 
         if (!hasValidSession) {
           await get().clearSession();
@@ -150,7 +160,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
 
         const validClaimToken =
-          claimToken && !isJwtExpired(claimToken) ? claimToken : null;
+          claimToken && !isClaimExpired(claimToken) ? claimToken : null;
         if (claimToken && !validClaimToken) {
           void secureStorage.removeItem(STORAGE_KEYS.SUPABASE_CLAIM);
         }

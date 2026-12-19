@@ -18,7 +18,7 @@ import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Award,
@@ -154,6 +154,9 @@ export default function TeacherHomeScreen() {
     }, [])
   );
 
+  const queryClient = useQueryClient();
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
   const facultyBundleQuery = useQuery({
     queryKey: ['faculty-bundle', user?.userId, user?.tenantId],
     queryFn: () =>
@@ -202,20 +205,34 @@ export default function TeacherHomeScreen() {
   });
 
   const isRefreshing =
+    isManualRefreshing ||
     facultyBundleQuery.isRefetching ||
     dashboardQuery.isRefetching ||
     noticesQuery.isRefetching ||
     institutionNicknameQuery.isRefetching ||
     pendingQueueQuery.isRefetching;
 
-  const onRefresh = () => {
-    void facultyBundleQuery.refetch();
-    if (!facultyBundleQuery.data?.teacher) void dashboardQuery.refetch();
-    if (facultyBundleQuery.data?.notices === undefined) void noticesQuery.refetch();
-    if (!facultyBundleQuery.data?.institution?.app_display_name) {
-      void institutionNicknameQuery.refetch();
+  const onRefresh = async () => {
+    if (!user?.userId) return;
+    setIsManualRefreshing(true);
+    try {
+      const freshBundle = await queryClient.fetchQuery({
+        queryKey: ['faculty-bundle', user.userId, user?.tenantId],
+        queryFn: () =>
+          supabaseDataService.getFacultyBundle(user.userId, user?.tenantId, {
+            forceRefresh: true,
+          }),
+        staleTime: 0,
+      });
+      if (!freshBundle?.teacher) void dashboardQuery.refetch();
+      if (freshBundle?.notices === undefined) void noticesQuery.refetch();
+      if (!freshBundle?.institution?.app_display_name) {
+        void institutionNicknameQuery.refetch();
+      }
+      void pendingQueueQuery.refetch();
+    } finally {
+      setIsManualRefreshing(false);
     }
-    void pendingQueueQuery.refetch();
   };
 
   const bundle = facultyBundleQuery.data;

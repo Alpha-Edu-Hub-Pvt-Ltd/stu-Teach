@@ -26,6 +26,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
   GraduationCap,
   Megaphone,
   Search,
@@ -43,10 +44,12 @@ import {
 } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
+import { getApiErrorMessage } from '@/services/api';
 import { QueryErrorBanner } from '@/components/ui/QueryErrorBanner';
 import { SkeletonList } from '@/components/ui/SkeletonCard';
+import { StudentRegisterModal } from '@/components/teacher/StudentRegisterModal';
 import { haptics } from '@/utils/haptics';
-import { fetchWithLocalFallback } from '@/utils/localCache';
+import { fetchWithLocalFallback, writeLocalCache } from '@/utils/localCache';
 import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
 import { showAppAlert } from '@/store/dialogStore';
 import { formatLocalDateYmd } from '@/utils/date';
@@ -136,6 +139,7 @@ export default function TeacherHomeClassScreen() {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'TOOLS'>('ATTENDANCE');
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [rosterSearch, setRosterSearch] = useState('');
   const debouncedRosterSearch = useDebouncedValue(rosterSearch, 250);
@@ -237,6 +241,62 @@ export default function TeacherHomeClassScreen() {
     [hasHomeroom, homeroomStudentsQuery.data]
   );
 
+  const todayYmd = useMemo(() => formatLocalDateYmd(), []);
+  const todayCacheKey = `homeroom-today-attendance:${resolvedInstitutionId}:${parsedHomeroom.classGrade}:${parsedHomeroom.section}:${todayYmd}`;
+  const todayStudentCodes = useMemo(
+    () => students.map((s) => s.student_code).filter(Boolean),
+    [students]
+  );
+
+  const todayAttendanceQuery = useQuery({
+    queryKey: [
+      'homeroom-today-attendance',
+      resolvedInstitutionId,
+      parsedHomeroom.classGrade,
+      parsedHomeroom.section,
+      todayYmd,
+    ],
+    queryFn: () =>
+      fetchWithLocalFallback(todayCacheKey, () =>
+        supabaseDataService.getHomeroomMonthlyAttendance({
+          institutionId: resolvedInstitutionId,
+          studentCodes: todayStudentCodes,
+          monthStart: todayYmd,
+          monthEnd: todayYmd,
+        })
+      ),
+    enabled: Boolean(resolvedInstitutionId && hasHomeroom && todayStudentCodes.length > 0),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const savedTodayRecords = useMemo(() => {
+    const nextRecords: Record<string, 'present' | 'absent' | 'late'> = {};
+    if (!todayAttendanceQuery.data || todayAttendanceQuery.data.length === 0 || students.length === 0) {
+      return nextRecords;
+    }
+    const byCode = new Map(
+      todayAttendanceQuery.data.map((r) => [r.student_code, r])
+    );
+    for (const st of students) {
+      const saved = byCode.get(st.student_code);
+      if (!saved) continue;
+      const upper = (saved.status || '').trim().toUpperCase();
+      if (upper === 'ABSENT') {
+        nextRecords[st.id] = 'absent';
+      } else if (upper === 'LEAVE' || upper === 'LATE') {
+        nextRecords[st.id] = 'late';
+      } else if (upper === 'PRESENT') {
+        nextRecords[st.id] = 'present';
+      }
+    }
+    return nextRecords;
+  }, [students, todayAttendanceQuery.data]);
+
+  const effectiveAttendanceRecords = useMemo(
+    () => ({ ...savedTodayRecords, ...attendanceRecords }),
+    [attendanceRecords, savedTodayRecords]
+  );
+
   const filteredStudents = useMemo(() => {
     const q = debouncedRosterSearch.trim().toLowerCase();
     if (!q) return students;
@@ -251,6 +311,22 @@ export default function TeacherHomeClassScreen() {
   const homeroom = hasHomeroom
     ? `${parsedHomeroom.classGrade}-${parsedHomeroom.section}`
     : 'Not assigned';
+  const facultyName =
+    (facultyBundleQuery.data?.teacher as { full_name?: string } | undefined)?.full_name ||
+    dashboard?.teacher?.full_name ||
+    staffQuery.data?.full_name ||
+    `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+    'Homeroom Faculty';
+  const markingDateLabel = useMemo(
+    () =>
+      new Date().toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+    []
+  );
 
   const handleBack = useCallback(() => {
     if (step === 2) {
@@ -302,18 +378,18 @@ export default function TeacherHomeClassScreen() {
   };
 
   const presentCount = useMemo(
-    () => students.filter((s) => (attendanceRecords[s.id] ?? 'present') === 'present').length,
-    [attendanceRecords, students]
+    () => students.filter((s) => (effectiveAttendanceRecords[s.id] ?? 'present') === 'present').length,
+    [effectiveAttendanceRecords, students]
   );
   const absentCount = useMemo(
-    () => students.filter((s) => attendanceRecords[s.id] === 'absent').length,
-    [attendanceRecords, students]
+    () => students.filter((s) => effectiveAttendanceRecords[s.id] === 'absent').length,
+    [effectiveAttendanceRecords, students]
   );
   const lateCount = useMemo(
-    () => students.filter((s) => attendanceRecords[s.id] === 'late').length,
-    [attendanceRecords, students]
+    () => students.filter((s) => effectiveAttendanceRecords[s.id] === 'late').length,
+    [effectiveAttendanceRecords, students]
   );
-  const totalMarked = Object.keys(attendanceRecords).length;
+  const totalMarked = Object.keys(effectiveAttendanceRecords).length;
 
   const attendanceRate = useMemo(() => {
     if (students.length === 0) return 100;
@@ -323,10 +399,10 @@ export default function TeacherHomeClassScreen() {
 
   const nonPresentStudents = useMemo(() => {
     return students.filter((s) => {
-      const st = attendanceRecords[s.id];
+      const st = effectiveAttendanceRecords[s.id];
       return st === 'absent' || st === 'late';
     });
-  }, [attendanceRecords, students]);
+  }, [effectiveAttendanceRecords, students]);
 
   const handleFinalSave = async () => {
     if (isSaving || !hasHomeroom || !resolvedInstitutionId) return;
@@ -334,7 +410,7 @@ export default function TeacherHomeClassScreen() {
     try {
       const todayStr = formatLocalDateYmd();
       const entries = students.map((s) => {
-        const st = attendanceRecords[s.id];
+        const st = effectiveAttendanceRecords[s.id];
         const isAbs = st === 'absent';
         const customRemark = absenceRemarks[s.id]?.trim();
         return {
@@ -348,8 +424,26 @@ export default function TeacherHomeClassScreen() {
       });
       try {
         await supabaseDataService.saveHomeroomAttendance(entries);
+        await writeLocalCache(
+          todayCacheKey,
+          entries.map((e) => ({
+            student_code: e.student_code,
+            student_id: e.student_id ?? null,
+            date: e.date,
+            status: e.status,
+          }))
+        );
       } catch (saveErr) {
         if (isLikelyNetworkError(saveErr)) {
+          await writeLocalCache(
+            todayCacheKey,
+            entries.map((e) => ({
+              student_code: e.student_code,
+              student_id: e.student_id ?? null,
+              date: e.date,
+              status: e.status,
+            }))
+          );
           await enqueueOfflineMutation({
             type: 'SAVE_HOMEROOM_ATTENDANCE',
             payload: entries,
@@ -361,11 +455,12 @@ export default function TeacherHomeClassScreen() {
         }
         throw saveErr;
       }
+      setAttendanceRecords({});
       if (resolvedInstitutionId) {
         const absentStudentIds = students
           .filter(
             (s) =>
-              attendanceRecords[s.id] === 'absent' &&
+              effectiveAttendanceRecords[s.id] === 'absent' &&
               (notifyGuardians[s.id] ?? true)
           )
           .map((s) => s.id);
@@ -385,6 +480,8 @@ export default function TeacherHomeClassScreen() {
       void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
       void queryClient.invalidateQueries({ queryKey: ['student-profile'] });
       void queryClient.invalidateQueries({ queryKey: ['homeroom-students'] });
+      void queryClient.invalidateQueries({ queryKey: ['homeroom-today-attendance'] });
+      void queryClient.invalidateQueries({ queryKey: ['homeroom-monthly-attendance'] });
 
       showAppAlert(
         'Homeroom Attendance Saved',
@@ -505,9 +602,12 @@ export default function TeacherHomeClassScreen() {
             {/* Consistent Assigned Homeroom Card */}
             <View style={styles.homeroomCard}>
               <View style={styles.homeroomTop}>
-                <View>
+                <View style={{ flex: 1, paddingRight: 10 }}>
                   <Text style={styles.homeroomLabel}>Assigned Homeroom</Text>
                   <Text style={styles.homeroomTitle}>{homeroom || 'Not assigned'}</Text>
+                  <Text style={styles.homeroomMeta} numberOfLines={1}>
+                    {facultyName} • {markingDateLabel}
+                  </Text>
                 </View>
                 <View style={styles.homeroomIconBox}>
                   <GraduationCap size={24} color="#059669" strokeWidth={2} />
@@ -604,12 +704,7 @@ export default function TeacherHomeClassScreen() {
               >
                 <Text style={[styles.quickActionPillText, { color: '#64748B' }]}>Clear All</Text>
               </TouchableOpacity>
-            </View>
-
-            {/* Student List */}
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Daily Roll Call Roster</Text>
-              <Text style={styles.sectionMeta}>
+              <Text style={[styles.sectionMeta, { marginLeft: 'auto' }]}>
                 {filteredStudents.length === students.length
                   ? `${students.length} Candidates`
                   : `${filteredStudents.length} of ${students.length}`}
@@ -636,6 +731,10 @@ export default function TeacherHomeClassScreen() {
 
             {homeroomStudentsQuery.isError && students.length === 0 && (
               <QueryErrorBanner
+                message={getApiErrorMessage(
+                  homeroomStudentsQuery.error,
+                  'Unable to load class roster'
+                )}
                 onRetry={() => void homeroomStudentsQuery.refetch()}
                 isRetrying={homeroomStudentsQuery.isRefetching}
               />
@@ -661,7 +760,7 @@ export default function TeacherHomeClassScreen() {
                     fullName={st.full_name}
                     studentCode={st.student_code}
                     rollNumber={st.roll_number}
-                    status={attendanceRecords[st.id] || 'present'}
+                    status={effectiveAttendanceRecords[st.id] || 'present'}
                     onToggle={handleToggleAttendance}
                   />
                 )}
@@ -742,7 +841,7 @@ export default function TeacherHomeClassScreen() {
             {nonPresentStudents.length > 0 ? (
               <View style={styles.flaggedList}>
                 {nonPresentStudents.map((st) => {
-                  const status = attendanceRecords[st.id] || 'absent';
+                  const status = effectiveAttendanceRecords[st.id] || 'absent';
                   const isNotified = notifyGuardians[st.id] ?? true;
 
                   return (
@@ -856,6 +955,23 @@ export default function TeacherHomeClassScreen() {
               <Pressable
                 onPress={() => {
                   void haptics.selection();
+                  setIsRegisterOpen(true);
+                }}
+                style={styles.toolCard}
+              >
+                <View style={[styles.toolIconBox, { backgroundColor: '#ECFDF5' }]}>
+                  <ClipboardList size={19} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.toolTitle}>Student Register</Text>
+                  <Text style={styles.toolSub}>Monthly roll-call matrix &amp; attendance ledger for {homeroom}</Text>
+                </View>
+                <ChevronRight size={17} color="#94A3B8" />
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
                   router.push('/(teacher)/enter-marks');
                 }}
                 style={styles.toolCard}
@@ -926,6 +1042,14 @@ export default function TeacherHomeClassScreen() {
 
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      <StudentRegisterModal
+        visible={isRegisterOpen}
+        onClose={() => setIsRegisterOpen(false)}
+        homeroom={homeroom}
+        institutionId={resolvedInstitutionId}
+        students={students}
+      />
     </SafeAreaView>
   );
 }
@@ -1020,6 +1144,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0F172A',
     marginTop: 2,
+  },
+  homeroomMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+    marginTop: 3,
   },
   homeroomIconBox: {
     width: 44,
