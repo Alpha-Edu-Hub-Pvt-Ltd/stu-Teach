@@ -15,6 +15,12 @@ import * as DocumentPicker from 'expo-document-picker';
 import { FileCheck2, FileText, Send, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
 import { supabaseDataService } from '@/services/supabase';
+import {
+  ALLOWED_R2_CONTENT_TYPES,
+  StorageNotConfiguredError,
+  uploadFileToR2,
+} from '@/services/storage';
+import { isApiError } from '@/services/api';
 import { haptics } from '@/utils/haptics';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
@@ -68,12 +74,7 @@ export function HomeworkSubmitModal({
     try {
       void haptics.selection();
       const res = await DocumentPicker.getDocumentAsync({
-        type: [
-          'application/pdf',
-          'image/*',
-          'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ],
+        type: Array.from(ALLOWED_R2_CONTENT_TYPES),
         copyToCacheDirectory: true,
       });
       if (!res.canceled && res.assets && res.assets[0]) {
@@ -106,13 +107,33 @@ export function HomeworkSubmitModal({
     if (pickedSubmissionFile) {
       try {
         setIsUploadingAttachment(true);
-        uploadedUrl = await supabaseDataService.uploadStudyMaterialFile({
-          uri: pickedSubmissionFile.uri,
-          fileName: pickedSubmissionFile.name,
-          mimeType: pickedSubmissionFile.mimeType,
-          institutionId,
-          folderPrefix: 'submissions',
-        });
+        try {
+          const r2Upload = await uploadFileToR2({
+            uri: pickedSubmissionFile.uri,
+            fileName: pickedSubmissionFile.name,
+            mimeType: pickedSubmissionFile.mimeType,
+            fileSize: pickedSubmissionFile.size,
+            folder: 'assignments',
+            institutionId: institutionId && institutionId !== 'general' ? institutionId : undefined,
+          });
+          uploadedUrl = r2Upload.key;
+        } catch (uploadErr) {
+          const shouldFallbackToSupabase =
+            uploadErr instanceof StorageNotConfiguredError ||
+            (isApiError(uploadErr) &&
+              (uploadErr.response?.status === 403 ||
+                uploadErr.response?.status === 503));
+          if (!shouldFallbackToSupabase) {
+            throw uploadErr;
+          }
+          uploadedUrl = await supabaseDataService.uploadStudyMaterialFile({
+            uri: pickedSubmissionFile.uri,
+            fileName: pickedSubmissionFile.name,
+            mimeType: pickedSubmissionFile.mimeType,
+            institutionId,
+            folderPrefix: 'submissions',
+          });
+        }
         if (pickedSubmissionFile.size) {
           formattedSize =
             pickedSubmissionFile.size >= 1024 * 1024

@@ -25,6 +25,7 @@ import {
   PlusCircle,
   RotateCcw,
   Send,
+  Trash2,
   UserCheck,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
@@ -158,6 +159,51 @@ export default function StudentLeaveScreen() {
       showAppAlert('Submission Error', err?.message || 'Failed to submit leave. Please try again.');
     },
   });
+
+  const revokeLeaveMutation = useMutation({
+    mutationFn: (leaveId: string) =>
+      supabaseDataService.revokeLeaveApplication({
+        leaveId,
+        institutionId: resolvedInstitutionId || undefined,
+        applicantId: studentProfile?.id || user?.userId || undefined,
+      }),
+    onSuccess: (deleted) => {
+      if (!deleted) {
+        showAppAlert(
+          'Cannot Revoke',
+          'This leave request was already reviewed or could not be removed.'
+        );
+        return;
+      }
+      void haptics.success();
+      showSuccessToast('Leave request revoked');
+      void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+    },
+    onError: (err: unknown) => {
+      void haptics.error();
+      showAppAlert(
+        'Revoke Failed',
+        err instanceof Error ? err.message : 'Unable to revoke leave request right now.'
+      );
+    },
+  });
+
+  const confirmRevokeLeave = (leaveId: string) => {
+    void haptics.selection();
+    showAppAlert(
+      'Revoke Leave Request?',
+      'This pending leave application will be permanently deleted.',
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Revoke',
+          style: 'destructive',
+          onPress: () => revokeLeaveMutation.mutate(leaveId),
+        },
+      ]
+    );
+  };
 
   const handleSubmit = () => {
     if (!reason.trim()) {
@@ -464,6 +510,33 @@ export default function StudentLeaveScreen() {
                       </View>
                       {leave.remarks && <Text style={styles.reviewerRemarks}>&quot;{leave.remarks}&quot;</Text>}
                     </View>
+                  )}
+
+                  {isPending && (
+                    <AnimatedPressable
+                      scaleTo={0.97}
+                      haptic="selection"
+                      enableHaptics
+                      disabled={
+                        revokeLeaveMutation.isPending &&
+                        revokeLeaveMutation.variables === leave.id
+                      }
+                      onPress={() => confirmRevokeLeave(leave.id)}
+                      style={styles.revokeBtn}
+                    >
+                      {revokeLeaveMutation.isPending &&
+                      revokeLeaveMutation.variables === leave.id ? (
+                        <ActivityIndicator size="small" color="#DC2626" />
+                      ) : (
+                        <Trash2 size={13} color="#DC2626" strokeWidth={2.2} />
+                      )}
+                      <Text style={styles.revokeBtnText}>
+                        {revokeLeaveMutation.isPending &&
+                        revokeLeaveMutation.variables === leave.id
+                          ? 'Revoking...'
+                          : 'Revoke Request'}
+                      </Text>
+                    </AnimatedPressable>
                   )}
                 </View>
               );
@@ -809,5 +882,23 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     color: '#64748B',
     marginTop: 2,
+  },
+  revokeBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  revokeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#DC2626',
   },
 });

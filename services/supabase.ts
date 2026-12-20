@@ -1190,6 +1190,33 @@ export const supabaseDataService = {
   },
 
   /**
+   * Revoke (delete) a caller's own PENDING leave application.
+   * Enforced both client-side and by Postgres RLS (`tenant_delete_own_pending_leaves`).
+   */
+  async revokeLeaveApplication(params: {
+    leaveId: string;
+    institutionId?: string;
+    applicantId?: string;
+  }): Promise<boolean> {
+    if (!params.leaveId) return false;
+    const filters = [
+      `id=eq.${encodeURIComponent(params.leaveId)}`,
+      'status=eq.PENDING',
+    ];
+    if (params.institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(params.institutionId)}`);
+    }
+    if (params.applicantId) {
+      filters.push(`applicant_id=eq.${encodeURIComponent(params.applicantId)}`);
+    }
+    const deleted = await supabaseFetch<LeaveApplicationRecord[]>(
+      `institutional_leave_applications?${filters.join('&')}`,
+      { method: 'DELETE' }
+    );
+    return Array.isArray(deleted) && deleted.length > 0;
+  },
+
+  /**
    * Save homeroom daily attendance marked by faculty into Supabase.
    * DB triggers atomically resolve student_id and recalculate institutional_students.attendance_percentage.
    */
@@ -2552,12 +2579,34 @@ export const supabaseDataService = {
       await refreshClaimOnce();
     }
 
+    const resolveFallbackMime = (name: string, raw?: string): string => {
+      const cleaned = String(raw || '').trim().toLowerCase();
+      if (cleaned && cleaned !== 'application/octet-stream') return cleaned;
+      const ext = name.trim().toLowerCase().split('.').pop() || '';
+      const map: Record<string, string> = {
+        pdf: 'application/pdf',
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        csv: 'text/csv',
+        txt: 'text/plain',
+        doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ppt: 'application/vnd.ms-powerpoint',
+        pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        xls: 'application/vnd.ms-excel',
+        xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      };
+      return map[ext] || 'application/octet-stream';
+    };
+
     const executeUpload = async (): Promise<Response> => {
       const formData = new FormData();
-      formData.append('', {
+      formData.append('file', {
         uri: params.uri,
         name: safeFileName,
-        type: params.mimeType || 'application/octet-stream',
+        type: resolveFallbackMime(safeFileName, params.mimeType),
       } as any);
 
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;

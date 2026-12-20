@@ -16,6 +16,11 @@ export const ALLOWED_R2_CONTENT_TYPES = new Set([
   'image/jpeg',
   'image/webp',
   'text/csv',
+  'text/plain',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]);
@@ -27,6 +32,11 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   jpeg: 'image/jpeg',
   webp: 'image/webp',
   csv: 'text/csv',
+  txt: 'text/plain',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   xls: 'application/vnd.ms-excel',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
@@ -39,12 +49,16 @@ const R2_KEY_PATTERN =
  */
 export function resolveR2ContentType(fileName: string, mimeType?: string | null): string {
   const normalized = (mimeType || '').trim().toLowerCase().split(';')[0].trim();
-  const aliased =
-    normalized === 'image/jpg'
-      ? 'image/jpeg'
-      : normalized === 'application/x-pdf'
-        ? 'application/pdf'
-        : normalized;
+  const MIME_ALIASES: Record<string, string> = {
+    'image/jpg': 'image/jpeg',
+    'application/x-pdf': 'application/pdf',
+    'application/mspowerpoint': 'application/vnd.ms-powerpoint',
+    'application/powerpoint': 'application/vnd.ms-powerpoint',
+    'application/x-mspowerpoint': 'application/vnd.ms-powerpoint',
+    'application/x-msexcel': 'application/vnd.ms-excel',
+    'application/x-msword': 'application/msword',
+  };
+  const aliased = MIME_ALIASES[normalized] || normalized;
 
   if (ALLOWED_R2_CONTENT_TYPES.has(aliased)) {
     return aliased;
@@ -57,7 +71,7 @@ export function resolveR2ContentType(fileName: string, mimeType?: string | null)
   }
 
   throw new Error(
-    'Unsupported file type. Allowed formats: PDF, PNG, JPG, WEBP, CSV, XLS, XLSX.'
+    'Unsupported file type. Allowed formats: PDF, PPT, PPTX, DOC, DOCX, XLS, XLSX, CSV, TXT, PNG, JPG, WEBP.'
   );
 }
 
