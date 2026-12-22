@@ -64,6 +64,7 @@ export default function FeesScreen() {
   });
 
   const studentProfile = profileQuery.data;
+  const effectiveStudentId = studentProfile?.id || user?.userId || '';
   const studentCode =
     studentProfile?.student_code ||
     (user?.userId && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(user.userId) ? user.userId : null) ||
@@ -99,23 +100,24 @@ export default function FeesScreen() {
       studentCode,
       studentProfile?.class_grade,
       resolvedInstitutionId,
-      studentProfile?.id,
+      effectiveStudentId,
     ],
     queryFn: () =>
       fetchWithLocalFallback(
-        `student-fee-overview:${studentCode}:${resolvedInstitutionId}`,
+        `student-fee-overview:${effectiveStudentId || studentCode}:${resolvedInstitutionId}`,
         () =>
           supabaseDataService.getStudentFeeOverview(
             studentCode,
             studentProfile?.class_grade || '',
             resolvedInstitutionId,
-            studentProfile?.id
+            effectiveStudentId
           )
       ),
-    enabled: Boolean(studentCode),
+    enabled: Boolean(studentCode || effectiveStudentId),
   });
 
   const { data: feeData, isLoading, isError, isRefetching, refetch } = feeQuery;
+  const hasLoadError = (isError || profileQuery.isError) && !feeData;
   const isHeroLoading = (profileQuery.isLoading || isLoading) && !feeData;
   const hasFeeData = Boolean(feeData);
 
@@ -129,7 +131,10 @@ export default function FeesScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
 
-  const isPaid = hasFeeData && (feeData?.amount_due ?? 0) <= 0;
+  const isPaid =
+    hasFeeData &&
+    feeData?.fee_status === 'paid' &&
+    (feeData?.amount_due ?? 0) <= 0;
   const totalAnnual = feeData?.total_annual_fee ?? 0;
   const amountPaid = feeData?.amount_paid ?? 0;
   const amountDue = feeData?.amount_due ?? 0;
@@ -219,14 +224,17 @@ export default function FeesScreen() {
           />
         }
       >
-        {isError && !feeData && (
+        {hasLoadError && (
           <QueryErrorBanner
             message={getApiErrorMessage(
-              feeQuery.error,
+              feeQuery.error || profileQuery.error,
               'Unable to load fee ledger'
             )}
-            onRetry={() => void refetch()}
-            isRetrying={isRefetching}
+            onRetry={() => {
+              void profileQuery.refetch();
+              void refetch();
+            }}
+            isRetrying={isRefetching || profileQuery.isRefetching}
           />
         )}
 
@@ -508,9 +516,9 @@ export default function FeesScreen() {
         <FeePaymentModal
           amountDue={amountDue}
           studentName={studentName}
-          studentCode={studentCode}
-          studentId={studentProfile?.id || feeData?.student_id}
-          institutionId={studentProfile?.institution_id || feeData?.institution_id}
+          studentCode={feeData?.student_code || studentCode}
+          studentId={studentProfile?.id || feeData?.student_id || effectiveStudentId}
+          institutionId={studentProfile?.institution_id || feeData?.institution_id || resolvedInstitutionId}
           institutionName={campusName !== '—' ? campusName : undefined}
           studentClassLabel={studentClassLabel}
           studentEmail={studentEmail}

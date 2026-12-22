@@ -12,7 +12,7 @@ export function isRazorpayDisabledError(err: unknown): boolean {
   if (err instanceof RazorpayDisabledError) return true;
   if (isApiError(err)) {
     const status = err.response?.status;
-    const data = err.response?.data as { code?: string; error?: string } | undefined;
+    const data = err.response?.data as { code?: string } | undefined;
     if (status === 503 || data?.code === 'RAZORPAY_CHECKOUT_DISABLED') {
       return true;
     }
@@ -23,7 +23,7 @@ export function isRazorpayDisabledError(err: unknown): boolean {
   return false;
 }
 
-export interface CreateRazorpayLinkParams {
+export interface CreateRazorpayOrderParams {
   amountInRupees: number;
   studentName: string;
   studentCode: string;
@@ -32,12 +32,6 @@ export interface CreateRazorpayLinkParams {
   classGrade: string;
   email: string;
   phone: string;
-}
-
-export interface RazorpayLinkSession {
-  paymentLinkId: string;
-  shortUrl: string;
-  amountInRupees: number;
 }
 
 export interface RazorpayOrderSession {
@@ -63,100 +57,10 @@ export interface RazorpayVerificationResult {
 }
 
 /**
- * Requests a hosted Razorpay payment link from the authenticated backend server.
- * Gateway secrets stay strictly on the server.
- */
-export async function createRazorpayPaymentSession(
-  params: CreateRazorpayLinkParams
-): Promise<RazorpayLinkSession> {
-  const amountPaise = Math.round(params.amountInRupees * 100);
-  if (amountPaise < 100) {
-    throw new Error('Minimum payable amount via Razorpay is ₹1.');
-  }
-
-  try {
-    const res = await apiClient.post<{
-      success?: boolean;
-      error?: string;
-      code?: string;
-      paymentLinkId?: string;
-      shortUrl?: string;
-      amountInRupees?: number;
-    }>('/api/student/fees/razorpay/create-link', params, { timeout: 20000 });
-
-    if (res.data?.code === 'RAZORPAY_CHECKOUT_DISABLED') {
-      throw new RazorpayDisabledError(res.data.error);
-    }
-
-    if (!res.data?.success || !res.data?.paymentLinkId || !res.data?.shortUrl) {
-      throw new Error(
-        res.data?.error || 'Unable to initialize Razorpay checkout session.'
-      );
-    }
-
-    return {
-      paymentLinkId: res.data.paymentLinkId,
-      shortUrl: res.data.shortUrl,
-      amountInRupees: res.data.amountInRupees ?? params.amountInRupees,
-    };
-  } catch (err) {
-    if (isRazorpayDisabledError(err)) {
-      const serverMsg =
-        isApiError(err) && (err.response?.data as { error?: string } | undefined)?.error;
-      throw new RazorpayDisabledError(
-        serverMsg || 'Online fee payments are not enabled for this school yet.'
-      );
-    }
-    throw err;
-  }
-}
-
-/**
- * Verifies a Razorpay Payment Link server-side and atomically records the verified receipt.
- */
-export async function verifyRazorpayPaymentSession(
-  paymentLinkId: string,
-  context?: {
-    studentCode?: string;
-    studentId?: string;
-    institutionId?: string;
-    amountInRupees?: number;
-    title?: string;
-  }
-): Promise<RazorpayVerificationResult> {
-  const res = await apiClient.post<
-    RazorpayVerificationResult & { success?: boolean; error?: string }
-  >(
-    '/api/student/fees/razorpay/verify-payment',
-    {
-      paymentLinkId,
-      ...(context ?? {}),
-    },
-    { timeout: 20000 }
-  );
-
-  if (!res.data?.success) {
-    throw new Error(res.data?.error || 'Unable to verify payment right now.');
-  }
-
-  return {
-    isPaid: Boolean(res.data.isPaid),
-    status: res.data.status || 'created',
-    paymentId: res.data.paymentId || paymentLinkId,
-    amountPaidInRupees: res.data.amountPaidInRupees,
-    receipt: res.data.receipt ?? null,
-    fee_status: res.data.fee_status,
-    fee_amount_paid: res.data.fee_amount_paid,
-    fee_amount_due: res.data.fee_amount_due,
-  };
-}
-
-/**
- * Creates a Razorpay Order for in-app Standard Checkout (UPI, QR, Cards, Netbanking).
- * Only the public `keyId` and `orderId` are returned to the client.
+ * Creates a Razorpay Order for in-app checkout. Only public `keyId` and `orderId` are returned.
  */
 export async function createRazorpayOrderSession(
-  params: CreateRazorpayLinkParams
+  params: CreateRazorpayOrderParams
 ): Promise<RazorpayOrderSession> {
   const amountPaise = Math.round(params.amountInRupees * 100);
   if (amountPaise < 100) {
@@ -181,9 +85,7 @@ export async function createRazorpayOrderSession(
     }
 
     if (!res.data?.success || !res.data?.orderId || !res.data?.keyId) {
-      throw new Error(
-        res.data?.error || 'Unable to initialize Razorpay checkout order.'
-      );
+      throw new Error(res.data?.error || 'Unable to start payment session.');
     }
 
     return {
@@ -207,13 +109,13 @@ export async function createRazorpayOrderSession(
 }
 
 /**
- * Verifies an in-app Razorpay Standard Checkout signature & payment server-side and records the receipt.
+ * Verifies a completed Razorpay checkout payment server-side and records the receipt.
  */
 export async function verifyRazorpayOrderPayment(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
-  studentCode: string;
+  studentCode?: string;
   studentId?: string;
   institutionId?: string;
   title?: string;
@@ -230,6 +132,36 @@ export async function verifyRazorpayOrderPayment(params: {
     isPaid: Boolean(res.data.isPaid),
     status: res.data.status || 'captured',
     paymentId: res.data.paymentId || params.razorpayPaymentId,
+    amountPaidInRupees: res.data.amountPaidInRupees,
+    receipt: res.data.receipt ?? null,
+    fee_status: res.data.fee_status,
+    fee_amount_paid: res.data.fee_amount_paid,
+    fee_amount_due: res.data.fee_amount_due,
+  };
+}
+
+/**
+ * Checks a Razorpay Order server-side by `orderId` (used when returning from UPI apps).
+ */
+export async function verifyRazorpayOrderStatus(params: {
+  razorpayOrderId: string;
+  studentCode?: string;
+  studentId?: string;
+  institutionId?: string;
+  title?: string;
+}): Promise<RazorpayVerificationResult> {
+  const res = await apiClient.post<
+    RazorpayVerificationResult & { success?: boolean; error?: string }
+  >('/api/student/fees/razorpay/verify-payment', params, { timeout: 20000 });
+
+  if (!res.data?.success) {
+    throw new Error(res.data?.error || 'Unable to verify payment right now.');
+  }
+
+  return {
+    isPaid: Boolean(res.data.isPaid),
+    status: res.data.status || 'created',
+    paymentId: res.data.paymentId,
     amountPaidInRupees: res.data.amountPaidInRupees,
     receipt: res.data.receipt ?? null,
     fee_status: res.data.fee_status,

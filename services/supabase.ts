@@ -837,11 +837,12 @@ export const supabaseDataService = {
       studentFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
 
-    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due,fee_history&limit=1`;
+    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,class_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due,fee_history&limit=1`;
 
     let students: {
       id: string;
       institution_id?: string;
+      class_id?: string | null;
       student_code: string;
       full_name: string;
       student_email?: string;
@@ -854,14 +855,14 @@ export const supabaseDataService = {
       fee_amount_due: number;
       fee_history?: Array<Record<string, any>>;
     }[];
-    let structures: FeeStructureRecord[];
+    let structures: (FeeStructureRecord & { class_id?: string | null })[];
     let receipts: FeeReceiptRecord[];
 
     if (institutionId) {
       // Institution ID is known upfront — run student, fee structure, and receipts in parallel
       const structureFilters = [
         'order=total_annual_fee.desc',
-        'limit=10',
+        'limit=50',
         `institution_id=eq.${encodeURIComponent(institutionId)}`,
       ];
       const receiptFilters: string[] = [
@@ -885,7 +886,7 @@ export const supabaseDataService = {
     } else {
       students = await supabaseFetch<typeof students>(studentUrl);
       const effInstId = students[0]?.institution_id;
-      const structureFilters = ['order=total_annual_fee.desc', 'limit=10'];
+      const structureFilters = ['order=total_annual_fee.desc', 'limit=50'];
       if (effInstId) {
         structureFilters.push(`institution_id=eq.${encodeURIComponent(effInstId)}`);
       }
@@ -918,11 +919,15 @@ export const supabaseDataService = {
     const effectiveInstitutionId = institutionId || student?.institution_id;
     const normalizedGrade = canonicalizeClassGrade(grade).toLowerCase();
     const structure =
+      (student?.class_id
+        ? structures.find((s) => s.class_id && s.class_id === student.class_id)
+        : null) ||
       structures.find(
         (s) =>
           normalizedGrade &&
           canonicalizeClassGrade(s.class_grade).toLowerCase() === normalizedGrade
-      ) || null;
+      ) ||
+      null;
 
     const seenKeys = new Set<string>();
     const mergedReceipts: FeeReceiptRecord[] = [];

@@ -181,7 +181,12 @@ export function HomeworkSubmitModal({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            style={{ maxHeight: 380 }}
+          >
             <View style={{ gap: 12, paddingVertical: 8 }}>
               <View style={styles.instructionsBox}>
                 <Text style={styles.instructionsTitle}>Faculty Prompt:</Text>

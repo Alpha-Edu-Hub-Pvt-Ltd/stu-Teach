@@ -1017,6 +1017,12 @@ export default function TeacherLeaveScreen() {
               </Pressable>
             </View>
 
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={{ maxHeight: 460 }}
+            >
             {applyStep === 1 ? (
               <View style={styles.modalForm}>
                 <View style={styles.formSection}>
@@ -1185,6 +1191,7 @@ export default function TeacherLeaveScreen() {
                 </View>
               </View>
             )}
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
         <AppDialogPortalHost />

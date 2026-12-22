@@ -19,6 +19,7 @@
     "android": {
       "package": "in.alphaeduhub.mobile",
       "versionCode": 4,
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",

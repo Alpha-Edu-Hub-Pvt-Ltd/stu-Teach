@@ -176,6 +176,8 @@ export default function TeacherAssignedClassesScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={isManualRefreshing || facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}

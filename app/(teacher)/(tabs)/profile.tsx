@@ -779,7 +779,12 @@ export default function TeacherProfileScreen() {
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={{ maxHeight: 420 }}
+            >
               <View style={styles.modalForm}>
                 <Text style={styles.inputLabel}>Subjects You Teach (Used in Timetable)</Text>
                 {subjectsCatalog.length > 0 ? (

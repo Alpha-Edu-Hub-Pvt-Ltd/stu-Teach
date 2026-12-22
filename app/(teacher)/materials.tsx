@@ -610,6 +610,12 @@ export default function TeacherMaterialsScreen() {
               </Pressable>
             </View>
 
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={{ maxHeight: 480 }}
+            >
             {uploadStep === 1 ? (
               <View style={styles.modalForm}>
                 <Text style={styles.inputLabel}>Document Title *</Text>
@@ -819,6 +825,7 @@ export default function TeacherMaterialsScreen() {
                 </View>
               </View>
             )}
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
         <AppDialogPortalHost />
