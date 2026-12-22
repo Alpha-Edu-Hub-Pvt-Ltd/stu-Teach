@@ -32,7 +32,7 @@ export function AnimatedPressable({
   scaleTo = 0.96,
   haptic = 'none',
   enableHaptics = false,
-  activeOpacity = 0.92,
+  activeOpacity = 0.82,
   onPressIn,
   onPressOut,
   onPress,
@@ -90,6 +90,14 @@ export function AnimatedPressable({
   return (
     <AnimatedComponent
       {...rest}
+      android_ripple={
+        Platform.OS === 'android'
+          ? (rest.android_ripple ?? {
+              color: 'rgba(15, 23, 42, 0.08)',
+              foreground: true,
+            })
+          : undefined
+      }
       disabled={disabled}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}

@@ -29,7 +29,6 @@ import {
   Eye,
   EyeOff,
   FileText,
-  GraduationCap,
   Lock,
   ShieldCheck,
   User,
@@ -38,7 +37,9 @@ import {
 import { getApiErrorMessage, getRetryAfterSeconds, isApiError } from '@/services/api';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { showAppAlert } from '@/store/dialogStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { BrandLogo, useBrandTheme } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 
 type RoleTab = 'STUDENT' | 'TEACHER';
@@ -66,6 +67,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginScreen() {
+  const theme = useBrandTheme();
   const [selectedRole, setSelectedRole] = useState<RoleTab>('STUDENT');
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -231,13 +233,14 @@ export default function LoginScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.keyboardContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
             ref={scrollViewRef}
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
             automaticallyAdjustKeyboardInsets={true}
             bounces={true}
@@ -246,13 +249,11 @@ export default function LoginScreen() {
               {/* BRAND HEADER */}
               <View style={styles.headerRow}>
                 <View style={styles.headerLeftCol}>
-                  <View style={styles.emblemBadge}>
-                    <GraduationCap size={22} color="#0066FF" strokeWidth={2.4} />
-                  </View>
+                  <BrandLogo size={46} style={styles.emblemBadge} />
 
-                  <Text style={styles.brandTitle}>Alphyn</Text>
+                  <Text style={styles.brandTitle}>{theme.appName}</Text>
                   <Text style={styles.brandSubtitle}>
-                    Institutional Academic Gateway
+                    {theme.tagline}
                   </Text>
                 </View>
 
@@ -275,7 +276,10 @@ export default function LoginScreen() {
                   style={[
                     styles.roleTabButton,
                     selectedRole === 'STUDENT'
-                      ? styles.roleTabButtonActive
+                      ? [
+                          styles.roleTabButtonActive,
+                          { backgroundColor: theme.primary, shadowColor: theme.primary },
+                        ]
                       : styles.roleTabButtonInactive,
                   ]}
                   accessibilityRole="tab"
@@ -300,7 +304,10 @@ export default function LoginScreen() {
                   style={[
                     styles.roleTabButton,
                     selectedRole === 'TEACHER'
-                      ? styles.roleTabButtonActive
+                      ? [
+                          styles.roleTabButtonActive,
+                          { backgroundColor: theme.primary, shadowColor: theme.primary },
+                        ]
                       : styles.roleTabButtonInactive,
                   ]}
                   accessibilityRole="tab"
@@ -509,7 +516,7 @@ export default function LoginScreen() {
                   accessibilityLabel="Sign In"
                 >
                   <LinearGradient
-                    colors={['#0052CC', '#0066FF', '#2684FF']}
+                    colors={[theme.primaryDark, theme.primary, theme.accentColor]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.buttonGradient}
@@ -546,7 +553,15 @@ export default function LoginScreen() {
                   style={styles.keepSignedRow}
                   hitSlop={6}
                 >
-                  <View style={[styles.checkboxBox, keepSignedIn && styles.checkboxBoxActive]}>
+                  <View
+                    style={[
+                      styles.checkboxBox,
+                      keepSignedIn && [
+                        styles.checkboxBoxActive,
+                        { backgroundColor: theme.primary, borderColor: theme.primary },
+                      ],
+                    ]}
+                  >
                     {keepSignedIn && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
                   </View>
                   <Text style={styles.keepSignedText}>Keep me signed in for 30 days</Text>
@@ -556,7 +571,7 @@ export default function LoginScreen() {
               {/* THREE MICRO TRUST BADGES */}
               <View style={styles.trustBadgesRow}>
                 <View style={styles.trustBadgeItem}>
-                  <ShieldCheck size={15} color="#0066FF" strokeWidth={2} />
+                  <ShieldCheck size={15} color={theme.primary} strokeWidth={2} />
                   <View>
                     <Text style={styles.trustBadgeTitle}>256-bit SSL</Text>
                     <Text style={styles.trustBadgeSub}>Protected</Text>
@@ -566,7 +581,7 @@ export default function LoginScreen() {
                 <View style={styles.trustDivider} />
 
                 <View style={styles.trustBadgeItem}>
-                  <CheckCircle2 size={15} color="#0066FF" strokeWidth={2} />
+                  <CheckCircle2 size={15} color={theme.primary} strokeWidth={2} />
                   <View>
                     <Text style={styles.trustBadgeTitle}>Authorized</Text>
                     <Text style={styles.trustBadgeSub}>Institutional</Text>
@@ -576,7 +591,7 @@ export default function LoginScreen() {
                 <View style={styles.trustDivider} />
 
                 <View style={styles.trustBadgeItem}>
-                  <Lock size={15} color="#0066FF" strokeWidth={2} />
+                  <Lock size={15} color={theme.primary} strokeWidth={2} />
                   <View>
                     <Text style={styles.trustBadgeTitle}>Privacy</Text>
                     <Text style={styles.trustBadgeSub}>Encrypted</Text>
@@ -609,7 +624,9 @@ export default function LoginScreen() {
                     scaleTo={0.94}
                     haptic="selection"
                     onPress={() => {
-                      void Linking.openURL('https://alphaeduhub.in/delete-account');
+                      void Linking.openURL('https://alphaeduhub.in/delete-account').catch(() =>
+                        showAppAlert('Link Error', 'Unable to open account deletion page in browser.')
+                      );
                     }}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                   >

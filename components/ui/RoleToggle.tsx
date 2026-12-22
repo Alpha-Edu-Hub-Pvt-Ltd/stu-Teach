@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BookOpen, GraduationCap } from 'lucide-react-native';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useBrandTheme } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 
 export type LoginRoleTab = 'STUDENT' | 'TEACHER';
@@ -25,6 +26,7 @@ const TABS: { label: string; value: LoginRoleTab; icon: (color: string) => React
 ];
 
 export function RoleToggle({ value, onChange }: RoleToggleProps) {
+  const theme = useBrandTheme();
   const handleTabPress = (tabValue: LoginRoleTab) => {
     if (tabValue !== value) {
       void haptics.selection();
@@ -45,7 +47,13 @@ export function RoleToggle({ value, onChange }: RoleToggleProps) {
             haptic="selection"
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            style={[styles.tab, isActive && styles.tabActive]}
+            style={[
+              styles.tab,
+              isActive && [
+                styles.tabActive,
+                { backgroundColor: theme.primary, shadowColor: theme.primary },
+              ],
+            ]}
           >
             {tab.icon(color)}
             <Text style={[styles.tabText, isActive && styles.tabTextActive]}>

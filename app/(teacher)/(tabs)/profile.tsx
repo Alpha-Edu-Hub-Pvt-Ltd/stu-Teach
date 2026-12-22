@@ -48,6 +48,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useBrandTheme, useFeatureFlag } from '@/components/ui/BrandTheme';
 import {
   authenticateWithBiometrics,
   getBiometricLockEnabled,
@@ -58,6 +59,8 @@ import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherProfileScreen() {
+  const theme = useBrandTheme();
+  const biometricFeatureEnabled = useFeatureFlag('biometric_lock', true);
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
   const nav = useNavigation();
@@ -651,8 +654,9 @@ export default function TeacherProfileScreen() {
                   {/* Change Password Button */}
                   <Text style={styles.sectionHeader}>Security & Passwords</Text>
                   <View style={{ gap: 8 }}>
+                    {(biometricFeatureEnabled || biometricLockEnabled) && (
                     <View style={styles.changePasswordBtn}>
-                      <Fingerprint size={17} color="#059669" />
+                      <Fingerprint size={17} color={theme.teacherPrimary} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.changePasswordText}>Biometric App Lock</Text>
                         <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
@@ -662,15 +666,16 @@ export default function TeacherProfileScreen() {
                       <Switch
                         value={biometricLockEnabled}
                         onValueChange={(val) => void handleToggleBiometricLock(val)}
-                        trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
-                        thumbColor={biometricLockEnabled ? '#059669' : '#F8FAFC'}
+                        trackColor={{ false: '#CBD5E1', true: theme.teacherBorder }}
+                        thumbColor={biometricLockEnabled ? theme.teacherPrimary : '#F8FAFC'}
                       />
                     </View>
+                    )}
                     <Pressable
                       onPress={() => router.push('/(auth)/change-password')}
                       style={styles.changePasswordBtn}
                     >
-                      <KeyRound size={17} color="#059669" />
+                      <KeyRound size={17} color={theme.teacherPrimary} />
                       <Text style={styles.changePasswordText}>Change Account Password</Text>
                       <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
                     </Pressable>
@@ -690,7 +695,7 @@ export default function TeacherProfileScreen() {
                       }}
                       style={styles.changePasswordBtn}
                     >
-                      <ShieldCheck size={17} color="#059669" />
+                      <ShieldCheck size={17} color={theme.teacherPrimary} />
                       <Text style={styles.changePasswordText}>Privacy Policy</Text>
                       <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
                     </Pressable>
@@ -706,7 +711,7 @@ export default function TeacherProfileScreen() {
                       }}
                       style={styles.changePasswordBtn}
                     >
-                      <FileText size={17} color="#059669" />
+                      <FileText size={17} color={theme.teacherPrimary} />
                       <Text style={styles.changePasswordText}>Terms of Service</Text>
                       <ChevronRight size={16} color="#94A3B8" style={{ marginLeft: 'auto' }} />
                     </Pressable>
@@ -733,7 +738,7 @@ export default function TeacherProfileScreen() {
                   {/* App Version Info */}
                   <View style={styles.versionContainer}>
                     <Text style={styles.versionText}>
-                      Alphyn Faculty Console • v{Constants.expoConfig?.version || '1.0.0'}
+                      {theme.appName} Faculty Console • v{Constants.expoConfig?.version || '1.0.0'}
                     </Text>
                     <Text style={styles.versionSubtext}>Active session encrypted via SecureStore</Text>
                   </View>
@@ -779,7 +784,12 @@ export default function TeacherProfileScreen() {
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={{ maxHeight: 420 }}
+            >
               <View style={styles.modalForm}>
                 <Text style={styles.inputLabel}>Subjects You Teach (Used in Timetable)</Text>
                 {subjectsCatalog.length > 0 ? (

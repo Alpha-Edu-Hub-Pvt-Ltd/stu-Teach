@@ -900,6 +900,7 @@ export function HomeroomMarksEntry({
                     data={students}
                     keyExtractor={(item) => item.id}
                     scrollEnabled={false}
+                    keyboardShouldPersistTaps="handled"
                     initialNumToRender={12}
                     maxToRenderPerBatch={10}
                     windowSize={5}

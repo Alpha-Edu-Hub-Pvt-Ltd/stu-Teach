@@ -10,6 +10,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Award, BookOpen, Calendar, GraduationCap, Home, User } from 'lucide-react-native';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useBrandTheme } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 
 export interface FloatingTabBarProps {
@@ -59,10 +60,12 @@ const TAB_LABELS: Record<string, string> = {
 export const FloatingTabBar = React.memo(function FloatingTabBar({
   state,
   descriptors,
-  activeColor = '#0066FF',
+  activeColor,
   navigateToTab,
   navigation,
 }: FloatingTabBarProps) {
+  const theme = useBrandTheme();
+  const resolvedActiveColor = activeColor || theme.primary;
   const insets = useSafeAreaInsets();
   // Generous bottom margin for floating Apple-style clearance
   const bottomMargin = Math.max(insets.bottom + 14, 28);
@@ -175,7 +178,7 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
               style={[
                 styles.morphPill,
                 {
-                  backgroundColor: activeColor,
+                  backgroundColor: resolvedActiveColor,
                   transform: [
                     { translateX: pillX },
                     { scaleX: pillScaleX },
@@ -240,7 +243,7 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
                 style={[
                   styles.iconBox,
                   tabSlotWidth === 0 && isFocused
-                    ? [styles.iconBoxActive, { backgroundColor: activeColor }]
+                    ? [styles.iconBoxActive, { backgroundColor: resolvedActiveColor }]
                     : styles.iconBoxInactive,
                 ]}
               >
@@ -249,7 +252,7 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
               <Text
                 style={[
                   styles.tabLabel,
-                  { color: isFocused ? activeColor : '#64748B' },
+                  { color: isFocused ? resolvedActiveColor : '#64748B' },
                 ]}
               >
                 {label}

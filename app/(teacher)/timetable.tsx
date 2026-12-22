@@ -576,6 +576,8 @@ export default function TeacherTimetableScreen() {
             <ScrollView
               style={styles.dossierScroll}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               contentContainerStyle={{ paddingBottom: 24, gap: 14 }}
             >
               {/* Metrics */}

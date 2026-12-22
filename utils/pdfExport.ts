@@ -60,16 +60,20 @@ export async function exportBrandedPdf(html: string, dialogTitle: string): Promi
   }
 
   const { uri } = await Print.printToFileAsync({ html });
-  const canShare = await Sharing.isAvailableAsync();
-  if (canShare) {
-    await Sharing.shareAsync(uri, {
-      mimeType: 'application/pdf',
-      dialogTitle,
-      UTI: 'com.adobe.pdf',
-    });
-  } else {
-    await Print.printAsync({ html });
+  const canShare = await Sharing.isAvailableAsync().catch(() => false);
+  if (canShare && uri) {
+    try {
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/pdf',
+        dialogTitle,
+        UTI: 'com.adobe.pdf',
+      });
+      return;
+    } catch (shareErr) {
+      console.warn('Sharing PDF failed, falling back to Print dialog:', shareErr);
+    }
   }
+  await Print.printAsync({ html });
 }
 
 export async function exportFeeReceiptPdf(params: {

@@ -13,7 +13,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -37,6 +36,7 @@ import { markNoticesSeen } from '@/utils/noticeReadState';
 import { getNoticeCategoryTheme } from '@/utils/noticeTheme';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { BrandScreenBackground, useRoleAccent } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 
 const CATEGORIES = ['All', 'Academic', 'Activities', 'Events', 'Fee'] as const;
@@ -77,10 +77,8 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const isTeacher = role === 'TEACHER';
-  const accentColor = isTeacher ? '#059669' : '#0066FF';
-  const gradientColors: readonly [string, string, string] = isTeacher
-    ? ['#ECFDF5', '#F8FAFC', '#FFFFFF']
-    : ['#EBF4FF', '#F8FAFC', '#FFFFFF'];
+  const roleAccent = useRoleAccent(role);
+  const accentColor = roleAccent.primary;
 
   const noticesQuery = useQuery({
     queryKey: ['campus-notices-all', selectedCategory, user?.tenantId, role],
@@ -142,11 +140,7 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <LinearGradient
-        colors={gradientColors}
-        locations={[0, 0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <BrandScreenBackground role={role} />
 
       {/* Top Header */}
       <View style={[styles.headerContainer, { paddingTop: headerTopPadding }]}>

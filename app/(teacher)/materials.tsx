@@ -44,6 +44,7 @@ import { useAuthStore } from '@/store/authStore';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
 import {
+  ALLOWED_R2_CONTENT_TYPES,
   openStoredOrExternalFile,
   StorageNotConfiguredError,
   uploadFileToR2,
@@ -317,15 +318,7 @@ export default function TeacherMaterialsScreen() {
   const handlePickFile = async () => {
     try {
       const res = await DocumentPicker.getDocumentAsync({
-        type: [
-          'application/pdf',
-          'image/png',
-          'image/jpeg',
-          'image/webp',
-          'text/csv',
-          'application/vnd.ms-excel',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ],
+        type: Array.from(ALLOWED_R2_CONTENT_TYPES),
         copyToCacheDirectory: true,
       });
       if (!res.canceled && res.assets?.[0]) {
@@ -617,6 +610,12 @@ export default function TeacherMaterialsScreen() {
               </Pressable>
             </View>
 
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={{ maxHeight: 480 }}
+            >
             {uploadStep === 1 ? (
               <View style={styles.modalForm}>
                 <Text style={styles.inputLabel}>Document Title *</Text>
@@ -826,6 +825,7 @@ export default function TeacherMaterialsScreen() {
                 </View>
               </View>
             )}
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
         <AppDialogPortalHost />

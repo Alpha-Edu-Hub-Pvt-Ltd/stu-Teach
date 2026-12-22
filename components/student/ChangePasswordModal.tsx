@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -152,6 +153,12 @@ export function ChangePasswordModal({
             </View>
           )}
 
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            style={{ maxHeight: 360 }}
+          >
           <View style={styles.modalInputs}>
             <Text style={styles.inputLabel}>Current Password</Text>
             <View style={styles.passwordInputWrapper}>
@@ -228,6 +235,7 @@ export function ChangePasswordModal({
               </Pressable>
             </View>
           </View>
+          </ScrollView>
 
           <View style={styles.modalActionButtons}>
             <Pressable onPress={onClose} style={styles.cancelBtn}>

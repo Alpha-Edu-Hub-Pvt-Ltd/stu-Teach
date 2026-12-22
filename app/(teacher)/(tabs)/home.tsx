@@ -38,6 +38,10 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import {
+  type InstitutionBrandPayload,
+  useSyncInstitutionBrand,
+} from '@/components/ui/BrandTheme';
 import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { haptics } from '@/utils/haptics';
 import { countUnreadNotices, getLastSeenNoticeAt } from '@/utils/noticeReadState';
@@ -203,6 +207,12 @@ export default function TeacherHomeScreen() {
       ),
     enabled: Boolean(user?.userId),
   });
+
+  useSyncInstitutionBrand(
+    facultyBundleQuery.data?.institution as InstitutionBrandPayload | undefined,
+    institutionNicknameQuery.data,
+    user?.tenantId
+  );
 
   const isRefreshing =
     isManualRefreshing ||

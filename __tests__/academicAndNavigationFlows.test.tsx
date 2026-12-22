@@ -401,7 +401,7 @@ describe('Academic & Navigation UI Flows', () => {
 
   it('FeePaymentModal renders institution payee info and handles disabled school gateway cleanly', async () => {
     jest
-      .spyOn(razorpayService, 'createRazorpayPaymentSession')
+      .spyOn(razorpayService, 'createRazorpayOrderSession')
       .mockRejectedValueOnce(
         new razorpayService.RazorpayDisabledError(
           'Online fee payments are currently disabled for this campus.'
@@ -436,31 +436,13 @@ describe('Academic & Navigation UI Flows', () => {
     await unmount();
   });
 
-  it('requires a server-confirmed receipt and blocks client-side fee receipt fallback', async () => {
+  it('rejects amounts below 1 rupee without starting checkout', async () => {
+    const createOrderSpy = jest.spyOn(razorpayService, 'createRazorpayOrderSession');
     const onClose = jest.fn();
-    const onPaymentSuccess = jest.fn();
-    jest.spyOn(Linking, 'openURL').mockResolvedValueOnce(undefined);
-    jest
-      .spyOn(razorpayService, 'createRazorpayPaymentSession')
-      .mockResolvedValueOnce({
-        paymentLinkId: 'plink_123',
-        shortUrl: 'https://rzp.io/i/test123',
-        amountInRupees: 12000,
-      });
-    jest
-      .spyOn(razorpayService, 'verifyRazorpayPaymentSession')
-      .mockResolvedValueOnce({
-        paymentId: 'pay_123',
-        status: 'paid',
-        isPaid: true,
-        amountPaidInRupees: 12000,
-        receipt: null,
-        fee_status: 'paid',
-      });
 
     const { getByText, unmount } = await render(
       <FeePaymentModal
-        amountDue={12000}
+        amountDue={0}
         studentName="Ansh Verma"
         studentCode="26101"
         institutionId="inst-1"
@@ -469,22 +451,17 @@ describe('Academic & Navigation UI Flows', () => {
         studentEmail="ansh@school.edu"
         studentPhone="+919876543210"
         onClose={onClose}
-        onPaymentSuccess={onPaymentSuccess}
+        onPaymentSuccess={jest.fn()}
       />
     );
 
-    await fireEvent.press(getByText('Pay ₹12,000'));
+    await fireEvent.press(getByText('Continue to Pay'));
     await waitFor(() => {
-      expect(getByText('Verify Payment Status')).toBeTruthy();
+      expect(getByText('Invalid Amount')).toBeTruthy();
     });
 
-    await fireEvent.press(getByText('Verify Payment Status'));
-    await waitFor(() => {
-      expect(getByText('Verification Incomplete')).toBeTruthy();
-    });
-
+    expect(createOrderSpy).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(onPaymentSuccess).not.toHaveBeenCalled();
     await unmount();
   });
 });

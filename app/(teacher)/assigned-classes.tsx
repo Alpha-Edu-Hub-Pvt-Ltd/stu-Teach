@@ -39,6 +39,7 @@ import {
 import { teacherService } from '@/services/auth';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showAppAlert } from '@/store/dialogStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 import { formatRosterFeeStatus } from '@/utils/feeStatus';
@@ -176,6 +177,8 @@ export default function TeacherAssignedClassesScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={isManualRefreshing || facultyBundleQuery.isRefetching || dashboardQuery.isRefetching}
@@ -524,7 +527,9 @@ export default function TeacherAssignedClassesScreen() {
                       onPress={() => {
                         const phone = selectedStudent.parent_phone;
                         if (phone) {
-                          void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`);
+                          void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`).catch(() =>
+                            showAppAlert('Dialer Unavailable', 'Unable to open phone dialer on this device.')
+                          );
                         }
                       }}
                       style={styles.phoneCallPill}

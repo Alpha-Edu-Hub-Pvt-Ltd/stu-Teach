@@ -40,6 +40,10 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import {
+  type InstitutionBrandPayload,
+  useSyncInstitutionBrand,
+} from '@/components/ui/BrandTheme';
 import { InlineRingLoader } from '@/components/ui/InlineRingLoader';
 import { haptics } from '@/utils/haptics';
 import { countUnreadNotices, getLastSeenNoticeAt } from '@/utils/noticeReadState';
@@ -368,6 +372,11 @@ export default function StudentHomeScreen() {
     studentBundleQuery.data?.institution?.app_display_name?.trim() ||
     institutionNicknameQuery.data ||
     '—';
+  useSyncInstitutionBrand(
+    studentBundleQuery.data?.institution as InstitutionBrandPayload | undefined,
+    campusName,
+    user?.tenantId
+  );
 
   const displayName =
     student?.full_name ||
