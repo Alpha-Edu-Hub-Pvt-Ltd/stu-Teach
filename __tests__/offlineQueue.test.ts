@@ -7,6 +7,7 @@ import {
   getOfflineQueueCount,
   isLikelyNetworkError,
   readOfflineQueue,
+  setOfflineQueueScope,
 } from '@/utils/offlineQueue';
 
 jest.mock('@/services/supabase', () => ({
@@ -25,6 +26,7 @@ describe('offlineQueue engine', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     await AsyncStorage.clear();
+    setOfflineQueueScope('test-tenant', 'test-user');
     await clearOfflineQueue();
   });
 

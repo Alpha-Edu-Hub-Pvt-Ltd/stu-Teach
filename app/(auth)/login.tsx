@@ -148,13 +148,26 @@ export default function LoginScreen() {
         return;
       }
 
+      const normalizedRole =
+        String(response.user.role).toUpperCase() === 'FACULTY'
+          ? 'TEACHER'
+          : String(response.user.role).toUpperCase();
       if (
         !response.user.userId ||
         !response.user.tenantId ||
-        (response.user.role !== 'STUDENT' && response.user.role !== 'TEACHER')
+        (normalizedRole !== 'STUDENT' && normalizedRole !== 'TEACHER')
       ) {
         void haptics.error();
         recordFailedAttempt('Account role is not authorized for mobile portal access.');
+        return;
+      }
+
+      if (normalizedRole !== selectedRole) {
+        void haptics.error();
+        const expectedTab = normalizedRole === 'TEACHER' ? 'Teacher' : 'Student';
+        recordFailedAttempt(
+          `This account is registered as a ${expectedTab}. Please select the ${expectedTab} tab to sign in.`
+        );
         return;
       }
 

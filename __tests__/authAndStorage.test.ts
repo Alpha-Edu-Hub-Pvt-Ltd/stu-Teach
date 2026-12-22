@@ -66,12 +66,17 @@ describe('secureStorage & useAuthStore', () => {
       mustChangePassword: true,
     };
 
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    const payloadB64 = Buffer.from(JSON.stringify({ exp: futureExp })).toString('base64url');
+    const syntheticJwt = `eyJhbGciOiJIUzI1NiJ9.${payloadB64}.sig`;
+    const syntheticClaim = `${payloadB64}.hmac`;
+
     await useAuthStore
       .getState()
-      .setSession('jwt-tok', sampleUser, 'claim-b64.hmac');
+      .setSession(syntheticJwt, sampleUser, syntheticClaim);
 
-    expect(useAuthStore.getState().token).toBe('jwt-tok');
-    expect(useAuthStore.getState().supabaseClaimToken).toBe('claim-b64.hmac');
+    expect(useAuthStore.getState().token).toBe(syntheticJwt);
+    expect(useAuthStore.getState().supabaseClaimToken).toBe(syntheticClaim);
 
     await useAuthStore.getState().markPasswordChanged();
     expect(useAuthStore.getState().user?.mustChangePassword).toBe(false);
@@ -85,8 +90,8 @@ describe('secureStorage & useAuthStore', () => {
     await useAuthStore.getState().hydrateSession();
 
     expect(useAuthStore.getState().isHydrated).toBe(true);
-    expect(useAuthStore.getState().token).toBe('jwt-tok');
-    expect(useAuthStore.getState().supabaseClaimToken).toBe('claim-b64.hmac');
+    expect(useAuthStore.getState().token).toBe(syntheticJwt);
+    expect(useAuthStore.getState().supabaseClaimToken).toBe(syntheticClaim);
     expect(useAuthStore.getState().user?.email).toBe('student@alphaeduhub.in');
 
     await useAuthStore.getState().clearSession();
@@ -97,8 +102,8 @@ describe('secureStorage & useAuthStore', () => {
     // Ephemeral session (keepSignedIn = false) stays in memory without persisting
     await useAuthStore
       .getState()
-      .setSession('jwt-temp', sampleUser, 'claim-temp.hmac', false);
-    expect(useAuthStore.getState().token).toBe('jwt-temp');
+      .setSession(syntheticJwt, sampleUser, syntheticClaim, false);
+    expect(useAuthStore.getState().token).toBe(syntheticJwt);
     useAuthStore.setState({ token: null, supabaseClaimToken: null, user: null, isHydrated: false });
     await useAuthStore.getState().hydrateSession();
     expect(useAuthStore.getState().token).toBeNull();

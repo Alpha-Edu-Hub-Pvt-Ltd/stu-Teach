@@ -14,7 +14,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import { FileCheck2, FileText, Send, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
-import { supabaseDataService } from '@/services/supabase';
+import { StorageNotConfiguredError, uploadFileToR2 } from '@/services/storage';
 import { haptics } from '@/utils/haptics';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
@@ -106,13 +106,15 @@ export function HomeworkSubmitModal({
     if (pickedSubmissionFile) {
       try {
         setIsUploadingAttachment(true);
-        uploadedUrl = await supabaseDataService.uploadStudyMaterialFile({
+        const r2Upload = await uploadFileToR2({
           uri: pickedSubmissionFile.uri,
           fileName: pickedSubmissionFile.name,
           mimeType: pickedSubmissionFile.mimeType,
+          fileSize: pickedSubmissionFile.size,
+          folder: 'assignments',
           institutionId,
-          folderPrefix: 'submissions',
         });
+        uploadedUrl = r2Upload.key;
         if (pickedSubmissionFile.size) {
           formattedSize =
             pickedSubmissionFile.size >= 1024 * 1024
@@ -120,12 +122,13 @@ export function HomeworkSubmitModal({
               : `${Math.max(1, Math.round(pickedSubmissionFile.size / 1024))} KB`;
         }
       } catch (err: unknown) {
-        showAppAlert(
-          'Attachment Upload Failed',
-          err instanceof Error
-            ? err.message
-            : 'Unable to upload worksheet attachment. Please try again.'
-        );
+        const message =
+          err instanceof StorageNotConfiguredError
+            ? 'Private file storage is currently unavailable. Your draft and selected file have been preserved—please try again later or submit a written response.'
+            : err instanceof Error
+              ? err.message
+              : 'Unable to upload worksheet attachment. Your draft has been preserved—please try again.';
+        showAppAlert('Attachment Upload Failed', message);
         return;
       } finally {
         setIsUploadingAttachment(false);

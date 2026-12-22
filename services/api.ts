@@ -23,6 +23,10 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorizedCallback = handler;
 }
 
+export function triggerUnauthorizedHandler() {
+  onUnauthorizedCallback?.();
+}
+
 export interface ApiRequestConfig {
   params?: Record<string, string | number | boolean | null | undefined>;
   headers?: Record<string, string>;
@@ -301,6 +305,16 @@ export function getApiErrorMessage(error: unknown, fallback = 'Something went wr
   return fallback;
 }
 
+function scrubCrashText(input: string, maxLen: number): string {
+  return String(input || '')
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[REDACTED_JWT]')
+    .replace(/([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '[REDACTED_EMAIL]')
+    .replace(/(password|passwd|secret|token|otp|pin|authorization|cookie|x-alpha-claim)\s*[:=]\s*["']?[^"'\s,;]+/gi, '$1=[REDACTED]')
+    .replace(/\b\+?\d[\d\s\-()]{8,14}\d\b/g, '[REDACTED_PHONE]')
+    .slice(0, maxLen);
+}
+
 /**
  * Reports sanitized client exceptions to the backend telemetry log without throwing.
  */
@@ -315,8 +329,8 @@ export async function reportMobileCrash(payload: {
     await apiClient.post(
       '/api/monitoring/mobile-crash',
       {
-        message: payload.message.slice(0, 500),
-        stack: (payload.stack || '').slice(0, 2000),
+        message: scrubCrashText(payload.message, 500),
+        stack: scrubCrashText(payload.stack || '', 2000),
         screen: payload.screen || 'unknown',
         platform: Platform.OS,
         appVersion: Constants.expoConfig?.version || '1.0.0',

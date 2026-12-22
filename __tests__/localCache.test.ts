@@ -49,8 +49,8 @@ describe('localCache utility', () => {
     const cached = await readLocalCache<typeof freshTimetable>('timetable:u1');
     expect(cached?.data).toEqual(freshTimetable);
 
-    const rawStored = await AsyncStorage.getItem('alpha_eduhub_cache_v2:timetable:u1');
-    expect(rawStored).toMatch(/^v2:[0-9a-f]{24}:[0-9a-f]+$/);
+    const rawStored = await AsyncStorage.getItem('alpha_eduhub_cache_v4:timetable:u1');
+    expect(rawStored).toMatch(/^v4:[0-9a-f]{48}:[0-9a-f]+$/);
     expect(rawStored).not.toContain('Physics');
 
     const offlineResult = await fetchWithLocalFallback('timetable:u1', async () => {

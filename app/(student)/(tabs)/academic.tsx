@@ -533,14 +533,24 @@ export default function StudentAcademicScreen() {
           gradedAt: new Date().toISOString(),
         },
         {
-          onSuccess: () => {
+          onSuccess: (saved) => {
+            const graded = saved.gradedResult;
+            const resolvedObtained = graded?.obtainedMarks ?? saved.obtainedMarks ?? payload.obtainedMarks;
+            const resolvedMax = graded?.maxMarks ?? saved.maxMarks ?? payload.maxMarks;
+            const resolvedPercentage =
+              graded?.percentage ??
+              (resolvedMax > 0 ? Math.round((resolvedObtained / resolvedMax) * 100) : payload.percentage);
+            const resolvedAssignment = graded?.questions?.length
+              ? { ...payload.assignment, questions: graded.questions }
+              : payload.assignment;
+
             setTestResultSummary({
-              obtainedMarks: payload.obtainedMarks,
-              maxMarks: payload.maxMarks,
-              percentage: payload.percentage,
-              correctCount: payload.correctCount,
-              totalCount: payload.totalCount,
-              assignment: payload.assignment,
+              obtainedMarks: resolvedObtained,
+              maxMarks: resolvedMax,
+              percentage: resolvedPercentage,
+              correctCount: graded?.correctCount ?? payload.correctCount,
+              totalCount: graded?.totalCount ?? payload.totalCount,
+              assignment: resolvedAssignment,
               selectedAnswers: payload.selectedAnswers,
             });
             setActiveTestAssignment(null);
@@ -1484,7 +1494,7 @@ export default function StudentAcademicScreen() {
                     </View>
 
                     {/* Correct Answer Display */}
-                    {!isCorrect && (
+                    {!isCorrect && typeof q.correctOptionIndex === 'number' && (
                       <View style={styles.correctAnswerRow}>
                         <Check size={14} color="#059669" strokeWidth={2.6} />
                         <Text style={styles.correctAnswerText}>
@@ -1610,7 +1620,7 @@ export default function StudentAcademicScreen() {
                         <Text style={styles.reviewQChoice}>
                           Your Choice: {studentChoice !== undefined ? q.options[studentChoice] : 'Not answered'}
                         </Text>
-                        {!isCorrect && (
+                        {!isCorrect && typeof q.correctOptionIndex === 'number' && (
                           <Text style={styles.reviewQCorrect}>
                             Correct: {q.options[q.correctOptionIndex]}
                           </Text>

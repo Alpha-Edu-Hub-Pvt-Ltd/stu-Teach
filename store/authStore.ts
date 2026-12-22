@@ -3,7 +3,7 @@ import { setApiCredentials } from '@/services/api';
 import { setSupabaseClaimToken as setClientSupabaseClaimToken } from '@/services/supabase';
 import { UserSession } from '@/types/api';
 import { clearAllLocalCache } from '@/utils/localCache';
-import { clearOfflineQueue } from '@/utils/offlineQueue';
+import { setOfflineQueueScope } from '@/utils/offlineQueue';
 import { clearNoticeReadMemoryCache } from '@/utils/noticeReadState';
 import { secureStorage } from '@/utils/storage';
 
@@ -44,7 +44,7 @@ function decodeBase64(input: string): string {
 
 function isTokenExpired(token: string, expectedParts: 2 | 3): boolean {
   const parts = token.split('.');
-  if (parts.length !== expectedParts) return false;
+  if (parts.length !== expectedParts) return true;
   const payloadPart = expectedParts === 3 ? parts[1] : parts[0];
   try {
     const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
@@ -54,10 +54,10 @@ function isTokenExpired(token: string, expectedParts: 2 | 3): boolean {
     if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
       return Date.now() >= payload.exp * 1000;
     }
+    return true;
   } catch {
-    return false;
+    return true;
   }
-  return false;
 }
 
 function isJwtExpired(token: string): boolean {
@@ -65,7 +65,10 @@ function isJwtExpired(token: string): boolean {
 }
 
 function isClaimExpired(token: string): boolean {
-  return isTokenExpired(token, 2) || isTokenExpired(token, 3);
+  const parts = token.split('.');
+  if (parts.length === 2) return isTokenExpired(token, 2);
+  if (parts.length === 3) return isTokenExpired(token, 3);
+  return true;
 }
 
 interface AuthState {
@@ -99,6 +102,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setSession: async (token, user, supabaseClaimToken = null, persistSession = true) => {
     setApiCredentials(token, user.tenantId);
     setClientSupabaseClaimToken(supabaseClaimToken ?? null);
+    setOfflineQueueScope(user.tenantId, user.userId);
     set({
       token,
       user,
@@ -167,6 +171,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         setApiCredentials(token, user.tenantId);
         setClientSupabaseClaimToken(validClaimToken);
+        setOfflineQueueScope(user.tenantId, user.userId);
         set({
           token,
           user,
@@ -181,12 +186,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     setApiCredentials(null, null);
     setClientSupabaseClaimToken(null);
+    setOfflineQueueScope(null, null);
     set({ token: null, supabaseClaimToken: null, user: null, isHydrated: true });
   },
 
   clearSession: async () => {
     setApiCredentials(null, null);
     setClientSupabaseClaimToken(null);
+    setOfflineQueueScope(null, null);
     clearNoticeReadMemoryCache();
     set({
       token: null,
@@ -200,7 +207,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       secureStorage.removeItem(STORAGE_KEYS.USER),
       secureStorage.removeItem(STORAGE_KEYS.SUPABASE_CLAIM),
       clearAllLocalCache(),
-      clearOfflineQueue(),
       ...Array.from(sessionCleanupHandlers).map((fn) => Promise.resolve(fn())),
     ]);
   },

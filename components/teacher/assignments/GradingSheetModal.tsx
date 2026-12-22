@@ -179,7 +179,7 @@ export function GradingSheetModal({
                                 : 'Skipped'}
                             </Text>
                           </Text>
-                          {!isRight && (
+                          {!isRight && typeof q.correctOptionIndex === 'number' && (
                             <Text style={[styles.mcqInspectMeta, { color: '#059669' }]}>
                               Correct Answer:{' '}
                               <Text style={{ fontWeight: '700' }}>

@@ -233,9 +233,19 @@ export async function uploadFileToR2(params: {
   };
 }
 
+export function extractSupabaseStudyMaterialRef(rawUrlOrKey: string): string | null {
+  const trimmed = String(rawUrlOrKey || '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('study-materials/')) return trimmed;
+  if (/\/storage\/v1\/object\/(?:public|authenticated|sign)\/study-materials\/[^?#]+/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
 /**
- * Resolves either an R2 object key (via GET /api/storage/presign) or an external http(s) URL
- * into a safe, openable download URL.
+ * Resolves an R2 object key (via GET /api/storage/presign), a Supabase study-materials
+ * URL/ref (via GET /api/storage/supabase-sign), or an external http(s) URL into a safe download URL.
  */
 export async function resolveDownloadableFileUrl(rawUrlOrKey: string): Promise<string> {
   const r2Key = extractR2ObjectKey(rawUrlOrKey);
@@ -249,6 +259,24 @@ export async function resolveDownloadableFileUrl(rawUrlOrKey: string): Promise<s
     });
     const signedUrl = res.data?.downloadUrl
       ? normalizeExternalUrl(res.data.downloadUrl)
+      : '';
+    if (!res.data?.success || !signedUrl) {
+      throw new Error(res.data?.error || 'Unable to generate secure download link.');
+    }
+    return signedUrl;
+  }
+
+  const supabaseRef = extractSupabaseStudyMaterialRef(rawUrlOrKey);
+  if (supabaseRef) {
+    const res = await apiClient.get<{
+      success?: boolean;
+      signedUrl?: string;
+      error?: string;
+    }>('/api/storage/supabase-sign', {
+      params: { ref: supabaseRef },
+    });
+    const signedUrl = res.data?.signedUrl
+      ? normalizeExternalUrl(res.data.signedUrl)
       : '';
     if (!res.data?.success || !signedUrl) {
       throw new Error(res.data?.error || 'Unable to generate secure download link.');

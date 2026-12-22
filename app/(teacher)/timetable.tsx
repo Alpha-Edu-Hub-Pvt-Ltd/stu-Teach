@@ -182,10 +182,10 @@ export default function TeacherTimetableScreen() {
   });
 
   const facultyTimetableQuery = useQuery({
-    queryKey: ['teacher-timetable', user?.userId, selectedDay],
+    queryKey: ['teacher-timetable', user?.userId, user?.tenantId || 'default', selectedDay],
     queryFn: () =>
       fetchWithLocalFallback(
-        `teacher-timetable:${user!.userId}:${selectedDay}`,
+        `teacher-timetable:${user!.tenantId || 'default'}:${user!.userId}:${selectedDay}`,
         () => teacherService.getTimetable(user!.userId, selectedDay)
       ),
     enabled:

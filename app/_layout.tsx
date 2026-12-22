@@ -194,16 +194,17 @@ function RootLayout() {
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
-      if (prev === 'background' && nextState === 'active') {
+      if ((prev === 'background' || prev === 'inactive') && nextState === 'active') {
         const current = useAuthStore.getState();
         if (current.token && current.user?.userId) {
           void getBiometricLockEnabled(current.user.userId).then((enabled) => {
             if (enabled) {
               setIsBiometricLocked(true);
               void triggerBiometricUnlock();
+            } else {
+              runOfflineFlush();
             }
           });
-          runOfflineFlush();
         }
       }
     });

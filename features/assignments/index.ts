@@ -1,11 +1,12 @@
 import { readLocalCache, writeLocalCache } from '@/utils/localCache';
 import { secureStorage } from '@/utils/storage';
+import { apiClient } from '@/services/api';
 import { supabaseDataService } from '@/services/supabase';
 
-let activeScopeUserGetter: (() => { userId?: string; tenantId?: string } | null) | null = null;
+let activeScopeUserGetter: (() => { userId?: string; tenantId?: string; role?: string } | null) | null = null;
 
 export function registerAssignmentScopeUserGetter(
-  getter: () => { userId?: string; tenantId?: string } | null
+  getter: () => { userId?: string; tenantId?: string; role?: string } | null
 ): void {
   activeScopeUserGetter = getter;
 }
@@ -18,7 +19,7 @@ export interface TestQuestion {
   id: string;
   question: string;
   options: string[];
-  correctOptionIndex: number;
+  correctOptionIndex?: number;
   marks: number;
   explanation?: string;
 }
@@ -68,6 +69,14 @@ export interface StudentSubmission {
   feedback?: string;
   gradedBy?: string;
   gradedAt?: string;
+  gradedResult?: {
+    obtainedMarks: number;
+    maxMarks: number;
+    percentage: number;
+    correctCount: number;
+    totalCount: number;
+    questions: TestQuestion[];
+  } | null;
 }
 
 const STORAGE_ASSIGNMENTS_KEY = 'alpha_edu_assignments_v1';
@@ -120,39 +129,77 @@ class AssignmentRepository {
   async getAssignments(institutionId?: string): Promise<AssignmentItem[]> {
     const scopeKey = this.ensureScope(institutionId);
     const { assignmentsKey } = this.getStorageKeys(scopeKey);
-    // Attempt loading live institutional assignments from Supabase scoped by institutionId
-    try {
-      const dbItems = await supabaseDataService.getAssignments(
-        undefined,
-        institutionId
-      );
-      if (dbItems) {
-        const mapped: AssignmentItem[] = dbItems.map((db) => ({
-          id: db.id,
-          title: db.title,
-          description: db.description || '',
-          subject: db.subject || '',
-          classGrade: db.class_grade || '',
-          section: db.section || '',
-          targetClass: db.class_target || '',
-          teacherId: db.teacher_id || '',
-          teacherName: db.teacher_name || 'Faculty',
-          dueDate: db.due_date,
-          totalMarks: db.max_marks || 0,
-          type: (db.assignment_type as any) || 'ONLINE_TEST',
-          timeLimitMinutes: db.time_limit_minutes || undefined,
-          status: (db.status as any) || 'ACTIVE',
-          questions: db.questions || [],
-          submissionsCount: db.total_submissions || 0,
-          evaluatedCount: db.evaluated_count || 0,
-          createdAt: db.created_at || new Date().toISOString(),
-        }));
-        this.assignmentsCache = mapped;
-        await this.persistAssignments(assignmentsKey);
-        return this.assignmentsCache;
+    const activeRole = activeScopeUserGetter?.()?.role;
+
+    if (activeRole === 'STUDENT') {
+      try {
+        const res = await apiClient.get<{
+          success?: boolean;
+          assignments?: any[];
+        }>('/api/student/assignments');
+        if (res.data?.success && Array.isArray(res.data.assignments)) {
+          const mapped: AssignmentItem[] = res.data.assignments.map((db) => ({
+            id: db.id,
+            title: db.title,
+            description: db.description || '',
+            subject: db.subject || '',
+            classGrade: db.class_grade || '',
+            section: db.section || '',
+            targetClass: db.class_target || '',
+            teacherId: db.teacher_id || '',
+            teacherName: db.teacher_name || 'Faculty',
+            dueDate: db.due_date,
+            totalMarks: db.max_marks || 0,
+            type: (db.assignment_type as any) || 'ONLINE_TEST',
+            timeLimitMinutes: db.time_limit_minutes || undefined,
+            status: (db.status as any) || 'ACTIVE',
+            questions: db.questions || [],
+            submissionsCount: db.total_submissions || 0,
+            evaluatedCount: db.evaluated_count || 0,
+            createdAt: db.created_at || new Date().toISOString(),
+          }));
+          this.assignmentsCache = mapped;
+          await this.persistAssignments(assignmentsKey);
+          return this.assignmentsCache;
+        }
+      } catch {
+        // Fall through to cache/storage
       }
-    } catch {
-      // Fall through to cache/storage
+    } else {
+      // Teacher flow: load live institutional assignments from Supabase scoped by institutionId
+      try {
+        const dbItems = await supabaseDataService.getAssignments(
+          undefined,
+          institutionId
+        );
+        if (dbItems) {
+          const mapped: AssignmentItem[] = dbItems.map((db) => ({
+            id: db.id,
+            title: db.title,
+            description: db.description || '',
+            subject: db.subject || '',
+            classGrade: db.class_grade || '',
+            section: db.section || '',
+            targetClass: db.class_target || '',
+            teacherId: db.teacher_id || '',
+            teacherName: db.teacher_name || 'Faculty',
+            dueDate: db.due_date,
+            totalMarks: db.max_marks || 0,
+            type: (db.assignment_type as any) || 'ONLINE_TEST',
+            timeLimitMinutes: db.time_limit_minutes || undefined,
+            status: (db.status as any) || 'ACTIVE',
+            questions: db.questions || [],
+            submissionsCount: db.total_submissions || 0,
+            evaluatedCount: db.evaluated_count || 0,
+            createdAt: db.created_at || new Date().toISOString(),
+          }));
+          this.assignmentsCache = mapped;
+          await this.persistAssignments(assignmentsKey);
+          return this.assignmentsCache;
+        }
+      } catch {
+        // Fall through to cache/storage
+      }
     }
 
     if (this.assignmentsCache) return this.assignmentsCache;
@@ -281,31 +328,22 @@ class AssignmentRepository {
 
   async submitAssignment(submission: Omit<StudentSubmission, 'id' | 'submittedAt'>): Promise<StudentSubmission> {
     const institutionId = activeScopeUserGetter?.()?.tenantId;
-    const savedInDb = await supabaseDataService.upsertAssignmentSubmission({
-      institution_id: institutionId,
-      assignment_id: submission.assignmentId,
-      student_id: submission.studentId,
-      student_name: submission.studentName,
-      student_code: submission.studentCode,
-      roll_number: submission.rollNumber,
-      class_grade: submission.classGrade,
-      section: submission.section,
-      status: submission.status,
-      submission_type: submission.submissionType,
-      written_answer: submission.writtenAnswer,
-      attached_file_name: submission.attachedFileName,
-      attached_file_size: submission.attachedFileSize,
-      attached_file_url: submission.attachedFileUrl,
-      selected_answers: submission.selectedAnswers,
-      obtained_marks: submission.obtainedMarks,
-      max_marks: submission.maxMarks,
-      feedback: submission.feedback,
-      graded_by: submission.gradedBy,
-      graded_at: submission.gradedAt,
+    const res = await apiClient.post<{
+      success?: boolean;
+      submission?: any;
+      gradedResult?: StudentSubmission['gradedResult'];
+    }>(`/api/student/assignments/${encodeURIComponent(submission.assignmentId)}/submit`, {
+      selectedAnswers: submission.selectedAnswers,
+      writtenAnswer: submission.writtenAnswer,
+      attachedFileName: submission.attachedFileName,
+      attachedFileSize: submission.attachedFileSize,
+      attachedFileUrl: submission.attachedFileUrl,
     });
 
+    const savedInDb = res.data?.submission;
+    const gradedResult = res.data?.gradedResult ?? null;
+
     const submissions = await this.getSubmissions(undefined, institutionId);
-    // Check if student already submitted this assignment
     const existingIndex = submissions.findIndex(
       (s) => s.assignmentId === submission.assignmentId && s.studentId === submission.studentId
     );
@@ -314,6 +352,19 @@ class AssignmentRepository {
       ...submission,
       id: savedInDb?.id || (existingIndex >= 0 ? submissions[existingIndex].id : `sub-${Date.now()}`),
       submittedAt: savedInDb?.submitted_at || new Date().toISOString(),
+      status: (savedInDb?.status as SubmissionStatus) || submission.status,
+      obtainedMarks:
+        typeof savedInDb?.obtained_marks === 'number'
+          ? savedInDb.obtained_marks
+          : gradedResult?.obtainedMarks ?? submission.obtainedMarks,
+      maxMarks:
+        typeof savedInDb?.max_marks === 'number'
+          ? savedInDb.max_marks
+          : gradedResult?.maxMarks ?? submission.maxMarks,
+      feedback: savedInDb?.feedback ?? submission.feedback,
+      gradedBy: savedInDb?.graded_by ?? submission.gradedBy,
+      gradedAt: savedInDb?.graded_at ?? submission.gradedAt,
+      gradedResult,
     };
 
     if (existingIndex >= 0) {

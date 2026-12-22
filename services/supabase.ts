@@ -3,7 +3,7 @@
  * Single source of truth for institutional attendance, notices, fees, receipts, and leave.
  */
 
-import { apiClient } from '@/services/api';
+import { apiClient, triggerUnauthorizedHandler } from '@/services/api';
 import { formatLocalDateYmd } from '@/utils/date';
 import {
   canonicalizeClassGrade,
@@ -21,21 +21,21 @@ let inFlightClaimRefresh: Promise<string | null> | null = null;
 function isClaimTokenExpiredOrStale(token: string | null): boolean {
   if (!token) return true;
   const dotIdx = token.indexOf('.');
-  if (dotIdx <= 0) return false;
+  if (dotIdx <= 0) return true;
   try {
     const payloadB64Url = token.slice(0, dotIdx);
     const base64 = payloadB64Url.replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    if (typeof globalThis.atob !== 'function') return false;
+    if (typeof globalThis.atob !== 'function') return true;
     const json = globalThis.atob(padded);
     const parsed = JSON.parse(json) as { exp?: unknown };
     if (typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)) {
       return Date.now() >= (parsed.exp - 60) * 1000;
     }
+    return true;
   } catch {
-    return false;
+    return true;
   }
-  return false;
 }
 
 function formatSupabaseError(status: number, errorText: string): string {
@@ -787,6 +787,10 @@ async function supabaseFetch<T>(
     if (fresh) {
       res = await execute();
     }
+  }
+
+  if (res.status === 401) {
+    triggerUnauthorizedHandler();
   }
 
   if (!res.ok) {
@@ -1941,7 +1945,7 @@ export const supabaseDataService = {
 
     const examIdsWithMarks = Array.from(marksByExam.keys());
 
-    // Fetch class marks across those exams to compute authentic in-class rank
+    // Fetch authentic in-class rank from server-side endpoint without exposing peer marks
     const classRanksByExam = new Map<
       string,
       { rank: number | null; totalStudents: number }
@@ -1949,37 +1953,21 @@ export const supabaseDataService = {
 
     await Promise.all(
       examIdsWithMarks.map(async (examId) => {
-        const classMarks = await supabaseFetch<
-          Array<{
-            student_id: string;
-            marks_obtained: number | null;
-            max_marks: number;
-            is_absent: boolean;
-          }>
-        >(
-          `institutional_exam_marks?institution_id=eq.${encodeURIComponent(params.institutionId)}&exam_id=eq.${encodeURIComponent(examId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&status=eq.published&select=student_id,marks_obtained,max_marks,is_absent`
-        );
-
-        const totalsByStudent = new Map<string, { obtained: number; max: number }>();
-        for (const cm of classMarks ?? []) {
-          const acc = totalsByStudent.get(cm.student_id) ?? { obtained: 0, max: 0 };
-          acc.obtained += cm.is_absent ? 0 : Number(cm.marks_obtained ?? 0);
-          acc.max += Number(cm.max_marks ?? 0);
-          totalsByStudent.set(cm.student_id, acc);
+        try {
+          const res = await apiClient.get<{
+            success?: boolean;
+            rank?: number | null;
+            totalStudents?: number;
+          }>('/api/student/examinations/rank', {
+            params: { exam_id: examId },
+          });
+          classRanksByExam.set(examId, {
+            rank: typeof res.data?.rank === 'number' ? res.data.rank : null,
+            totalStudents: typeof res.data?.totalStudents === 'number' ? res.data.totalStudents : 0,
+          });
+        } catch {
+          classRanksByExam.set(examId, { rank: null, totalStudents: 0 });
         }
-
-        const leaderboard = Array.from(totalsByStudent.entries())
-          .map(([sid, vals]) => ({
-            sid,
-            pct: vals.max > 0 ? (vals.obtained / vals.max) * 100 : 0,
-          }))
-          .sort((a, b) => b.pct - a.pct);
-
-        const idx = leaderboard.findIndex((entry) => entry.sid === params.studentId);
-        classRanksByExam.set(examId, {
-          rank: idx >= 0 ? idx + 1 : null,
-          totalStudents: leaderboard.length,
-        });
       })
     );
 
@@ -2537,14 +2525,53 @@ export const supabaseDataService = {
     uri: string;
     fileName: string;
     mimeType?: string;
+    fileSize?: number;
     institutionId?: string;
     folderPrefix?: string;
   }): Promise<string> {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+      throw new Error('Supabase storage is not configured.');
+    }
+
+    const ALLOWED_STUDY_MIME_TYPES = new Set([
+      'application/pdf',
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'text/plain',
+      'text/csv',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/zip',
+    ]);
+    const MAX_STUDY_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
+
+    const normalizedMime = (params.mimeType || 'application/pdf').trim().toLowerCase();
+    if (!ALLOWED_STUDY_MIME_TYPES.has(normalizedMime)) {
+      throw new Error(`Unsupported file type (${normalizedMime}). Please upload a PDF, Office document, or image.`);
+    }
+    if (
+      typeof params.fileSize === 'number' &&
+      (!Number.isFinite(params.fileSize) || params.fileSize <= 0 || params.fileSize > MAX_STUDY_UPLOAD_BYTES)
+    ) {
+      throw new Error('File size must be between 1 byte and 25 MB.');
+    }
+
+    const institutionId = (params.institutionId || '').trim();
+    if (!institutionId) {
+      throw new Error('Institution context is required to upload study materials.');
+    }
+
     const safeFileName = (params.fileName || `material-${Date.now()}.pdf`).replace(
       /[^a-zA-Z0-9._-]/g,
       '_'
     );
-    const folder = params.institutionId ? encodeURIComponent(params.institutionId) : 'general';
+    const folder = encodeURIComponent(institutionId);
     const prefix = params.folderPrefix ? `${params.folderPrefix.replace(/^\/+|\/+$/g, '')}/` : '';
     const objectPath = `${prefix}${folder}/${Date.now()}-${safeFileName}`;
 
@@ -2557,7 +2584,7 @@ export const supabaseDataService = {
       formData.append('', {
         uri: params.uri,
         name: safeFileName,
-        type: params.mimeType || 'application/octet-stream',
+        type: normalizedMime,
       } as any);
 
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -2601,7 +2628,7 @@ export const supabaseDataService = {
       throw new Error(formatSupabaseError(res.status, errText || `File upload failed (${res.status}).`));
     }
 
-    return `${SUPABASE_URL}/storage/v1/object/public/study-materials/${objectPath}`;
+    return `study-materials/${objectPath}`;
   },
 
   /**
