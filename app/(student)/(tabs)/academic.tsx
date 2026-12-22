@@ -53,6 +53,7 @@ import {
 } from '@/features/assignments';
 import { TimetableSlot } from '@/types/api';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useBrandTheme, useFeatureFlag } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
 import { openStoredOrExternalFile } from '@/services/storage';
@@ -68,6 +69,8 @@ function getDefaultWeekDay(): string {
 }
 
 export default function StudentAcademicScreen() {
+  const theme = useBrandTheme();
+  const studyMaterialsEnabled = useFeatureFlag('study_materials', true);
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const user = useAuthStore((s) => s.user);
@@ -81,12 +84,14 @@ export default function StudentAcademicScreen() {
   const paramTab: AcademicTab =
     params.tab === 'assignments'
       ? 'ASSIGNMENTS'
-      : params.tab === 'materials'
+      : params.tab === 'materials' && studyMaterialsEnabled
         ? 'MATERIALS'
         : 'TIMETABLE';
 
-  const activeTab: AcademicTab =
+  const resolvedTab: AcademicTab =
     manualTab && manualTab.param === params.tab ? manualTab.tab : paramTab;
+  const activeTab: AcademicTab =
+    resolvedTab === 'MATERIALS' && !studyMaterialsEnabled ? 'TIMETABLE' : resolvedTab;
 
   const setActiveTab = useCallback(
     (tab: AcademicTab) => {
@@ -659,10 +664,10 @@ export default function StudentAcademicScreen() {
         >
           <Calendar
             size={14}
-            color={activeTab === 'TIMETABLE' ? '#0066FF' : '#64748B'}
+            color={activeTab === 'TIMETABLE' ? theme.primary : '#64748B'}
             strokeWidth={2.2}
           />
-          <Text style={[styles.segmentBtnText, activeTab === 'TIMETABLE' && styles.segmentBtnTextActive]}>
+          <Text style={[styles.segmentBtnText, activeTab === 'TIMETABLE' && { color: theme.primary }]}>
             Schedule
           </Text>
         </Pressable>
@@ -676,10 +681,10 @@ export default function StudentAcademicScreen() {
         >
           <PenTool
             size={14}
-            color={activeTab === 'ASSIGNMENTS' ? '#0066FF' : '#64748B'}
+            color={activeTab === 'ASSIGNMENTS' ? theme.primary : '#64748B'}
             strokeWidth={2.2}
           />
-          <Text style={[styles.segmentBtnText, activeTab === 'ASSIGNMENTS' && styles.segmentBtnTextActive]}>
+          <Text style={[styles.segmentBtnText, activeTab === 'ASSIGNMENTS' && { color: theme.primary }]}>
             Tasks
           </Text>
           {taskStats.pending > 0 && (
@@ -689,6 +694,7 @@ export default function StudentAcademicScreen() {
           )}
         </Pressable>
 
+        {studyMaterialsEnabled && (
         <Pressable
           onPress={() => {
             void haptics.selection();
@@ -698,10 +704,10 @@ export default function StudentAcademicScreen() {
         >
           <FolderOpen
             size={14}
-            color={activeTab === 'MATERIALS' ? '#0066FF' : '#64748B'}
+            color={activeTab === 'MATERIALS' ? theme.primary : '#64748B'}
             strokeWidth={2.2}
           />
-          <Text style={[styles.segmentBtnText, activeTab === 'MATERIALS' && styles.segmentBtnTextActive]}>
+          <Text style={[styles.segmentBtnText, activeTab === 'MATERIALS' && { color: theme.primary }]}>
             Materials
           </Text>
           {studyMaterials.length > 0 && (
@@ -710,6 +716,7 @@ export default function StudentAcademicScreen() {
             </View>
           )}
         </Pressable>
+        )}
       </View>
 
       {/* ============================================================== */}

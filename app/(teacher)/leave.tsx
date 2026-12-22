@@ -29,6 +29,7 @@ import {
   Plus,
   Search,
   Send,
+  Trash2,
   Users,
   X,
   XCircle,
@@ -316,6 +317,54 @@ export default function TeacherLeaveScreen() {
       );
     },
   });
+
+  const revokeOwnLeaveMutation = useMutation({
+    mutationFn: (leaveId: string) =>
+      supabaseDataService.revokeLeaveApplication({
+        leaveId,
+        institutionId: user?.tenantId,
+        applicantId: user?.userId,
+      }),
+    onSuccess: (deleted) => {
+      if (!deleted) {
+        showAppAlert(
+          'Cannot Revoke',
+          'This leave request was already reviewed or could not be removed.'
+        );
+        return;
+      }
+      void haptics.success();
+      showSuccessToast('Leave request revoked');
+      setSelectedApplication(null);
+      void queryClient.invalidateQueries({ queryKey: ['teacher-leave'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-sb-leaves'] });
+      void queryClient.invalidateQueries({ queryKey: ['faculty-bundle'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+    },
+    onError: (err: unknown) => {
+      void haptics.error();
+      showAppAlert(
+        'Revoke Failed',
+        err instanceof Error ? err.message : 'Unable to revoke leave request right now.'
+      );
+    },
+  });
+
+  const confirmRevokeOwnLeave = (leaveId: string) => {
+    void haptics.selection();
+    showAppAlert(
+      'Revoke Leave Request?',
+      'This pending leave application will be permanently deleted.',
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Revoke',
+          style: 'destructive',
+          onPress: () => revokeOwnLeaveMutation.mutate(leaveId),
+        },
+      ]
+    );
+  };
 
   const [reviewRemarksMap, setReviewRemarksMap] = useState<Record<string, string>>({});
 
@@ -968,6 +1017,12 @@ export default function TeacherLeaveScreen() {
               </Pressable>
             </View>
 
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={{ maxHeight: 460 }}
+            >
             {applyStep === 1 ? (
               <View style={styles.modalForm}>
                 <View style={styles.formSection}>
@@ -1136,6 +1191,7 @@ export default function TeacherLeaveScreen() {
                 </View>
               </View>
             )}
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
         <AppDialogPortalHost />
@@ -1272,6 +1328,38 @@ export default function TeacherLeaveScreen() {
                 </View>
               </View>
             </ScrollView>
+
+            {String(selectedApplication?.status || 'PENDING').toUpperCase() === 'PENDING' &&
+              selectedApplication?.id && (
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  disabled={revokeOwnLeaveMutation.isPending}
+                  onPress={() => confirmRevokeOwnLeave(selectedApplication.id)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    marginBottom: 10,
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    backgroundColor: '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: '#FECACA',
+                  }}
+                >
+                  {revokeOwnLeaveMutation.isPending ? (
+                    <ActivityIndicator size="small" color="#DC2626" />
+                  ) : (
+                    <Trash2 size={15} color="#DC2626" strokeWidth={2.2} />
+                  )}
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>
+                    {revokeOwnLeaveMutation.isPending
+                      ? 'Revoking...'
+                      : 'Revoke Leave Request'}
+                  </Text>
+                </TouchableOpacity>
+              )}
 
             <TouchableOpacity
               activeOpacity={0.85}

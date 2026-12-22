@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
@@ -12,7 +13,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,6 +25,7 @@ import {
   PlusCircle,
   RotateCcw,
   Send,
+  Trash2,
   UserCheck,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
@@ -33,6 +34,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { BrandScreenBackground, useBrandTheme } from '@/components/ui/BrandTheme';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
 import {
@@ -159,6 +161,51 @@ export default function StudentLeaveScreen() {
     },
   });
 
+  const revokeLeaveMutation = useMutation({
+    mutationFn: (leaveId: string) =>
+      supabaseDataService.revokeLeaveApplication({
+        leaveId,
+        institutionId: resolvedInstitutionId || undefined,
+        applicantId: studentProfile?.id || user?.userId || undefined,
+      }),
+    onSuccess: (deleted) => {
+      if (!deleted) {
+        showAppAlert(
+          'Cannot Revoke',
+          'This leave request was already reviewed or could not be removed.'
+        );
+        return;
+      }
+      void haptics.success();
+      showSuccessToast('Leave request revoked');
+      void queryClient.invalidateQueries({ queryKey: ['student-leaves', studentCode] });
+      void queryClient.invalidateQueries({ queryKey: ['student-bundle'] });
+    },
+    onError: (err: unknown) => {
+      void haptics.error();
+      showAppAlert(
+        'Revoke Failed',
+        err instanceof Error ? err.message : 'Unable to revoke leave request right now.'
+      );
+    },
+  });
+
+  const confirmRevokeLeave = (leaveId: string) => {
+    void haptics.selection();
+    showAppAlert(
+      'Revoke Leave Request?',
+      'This pending leave application will be permanently deleted.',
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Revoke',
+          style: 'destructive',
+          onPress: () => revokeLeaveMutation.mutate(leaveId),
+        },
+      ]
+    );
+  };
+
   const handleSubmit = () => {
     if (!reason.trim()) {
       void haptics.warning();
@@ -193,17 +240,14 @@ export default function StudentLeaveScreen() {
     });
   };
 
+  const theme = useBrandTheme();
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
 
   return (
     <View style={styles.screen}>
-      <LinearGradient
-        colors={['#EBF4FF', '#F8FAFC', '#FFFFFF']}
-        locations={[0, 0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <BrandScreenBackground role="STUDENT" />
 
       {/* Top Header */}
       <View style={[styles.headerContainer, { paddingTop: headerTopPadding }]}>
@@ -234,16 +278,23 @@ export default function StudentLeaveScreen() {
           style={styles.refreshButton}
         >
           {isRefetching ? (
-            <ActivityIndicator size="small" color="#0066FF" />
+            <ActivityIndicator size="small" color={theme.primary} />
           ) : (
-            <RotateCcw size={18} color="#0066FF" strokeWidth={2.2} />
+            <RotateCcw size={18} color={theme.primary} strokeWidth={2.2} />
           )}
         </AnimatedPressable>
       </View>
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
@@ -465,12 +516,40 @@ export default function StudentLeaveScreen() {
                       {leave.remarks && <Text style={styles.reviewerRemarks}>&quot;{leave.remarks}&quot;</Text>}
                     </View>
                   )}
+
+                  {isPending && (
+                    <AnimatedPressable
+                      scaleTo={0.97}
+                      haptic="selection"
+                      enableHaptics
+                      disabled={
+                        revokeLeaveMutation.isPending &&
+                        revokeLeaveMutation.variables === leave.id
+                      }
+                      onPress={() => confirmRevokeLeave(leave.id)}
+                      style={styles.revokeBtn}
+                    >
+                      {revokeLeaveMutation.isPending &&
+                      revokeLeaveMutation.variables === leave.id ? (
+                        <ActivityIndicator size="small" color="#DC2626" />
+                      ) : (
+                        <Trash2 size={13} color="#DC2626" strokeWidth={2.2} />
+                      )}
+                      <Text style={styles.revokeBtnText}>
+                        {revokeLeaveMutation.isPending &&
+                        revokeLeaveMutation.variables === leave.id
+                          ? 'Revoking...'
+                          : 'Revoke Request'}
+                      </Text>
+                    </AnimatedPressable>
+                  )}
                 </View>
               );
             })
           )}
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -809,5 +888,23 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     color: '#64748B',
     marginTop: 2,
+  },
+  revokeBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  revokeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#DC2626',
   },
 });

@@ -56,6 +56,7 @@ import {
   QuestionDifficulty,
 } from '@/services/groq';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useFeatureFlag } from '@/components/ui/BrandTheme';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
@@ -67,6 +68,7 @@ import {
 } from '@/utils/classGrade';
 
 export default function TeacherAssignmentsScreen() {
+  const aiMcqEnabled = useFeatureFlag('ai_mcq', true);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
@@ -656,6 +658,7 @@ export default function TeacherAssignmentsScreen() {
       {/* ================================================================ */}
       {/* CIRCULAR AI BUTTON FLOATING ABOVE BOTTOM NAVIGATION              */}
       {/* ================================================================ */}
+      {aiMcqEnabled && (
       <AnimatedPressable
         onPress={() => {
           void haptics.impact('medium');
@@ -681,6 +684,7 @@ export default function TeacherAssignmentsScreen() {
           </View>
         </LinearGradient>
       </AnimatedPressable>
+      )}
 
       {/* ================================================================ */}
       {/* AI 10-MCQ GENERATOR MODAL (GROQ API INTEGRATION)                 */}

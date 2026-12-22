@@ -14,7 +14,11 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import { FileCheck2, FileText, Send, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
-import { StorageNotConfiguredError, uploadFileToR2 } from '@/services/storage';
+import {
+  ALLOWED_R2_CONTENT_TYPES,
+  StorageNotConfiguredError,
+  uploadFileToR2,
+} from '@/services/storage';
 import { haptics } from '@/utils/haptics';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { showAppAlert } from '@/store/dialogStore';
@@ -68,12 +72,7 @@ export function HomeworkSubmitModal({
     try {
       void haptics.selection();
       const res = await DocumentPicker.getDocumentAsync({
-        type: [
-          'application/pdf',
-          'image/*',
-          'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ],
+        type: Array.from(ALLOWED_R2_CONTENT_TYPES),
         copyToCacheDirectory: true,
       });
       if (!res.canceled && res.assets && res.assets[0]) {
@@ -112,7 +111,7 @@ export function HomeworkSubmitModal({
           mimeType: pickedSubmissionFile.mimeType,
           fileSize: pickedSubmissionFile.size,
           folder: 'assignments',
-          institutionId,
+          institutionId: institutionId && institutionId !== 'general' ? institutionId : undefined,
         });
         uploadedUrl = r2Upload.key;
         if (pickedSubmissionFile.size) {
@@ -163,7 +162,12 @@ export function HomeworkSubmitModal({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            style={{ maxHeight: 380 }}
+          >
             <View style={{ gap: 12, paddingVertical: 8 }}>
               <View style={styles.instructionsBox}>
                 <Text style={styles.instructionsTitle}>Faculty Prompt:</Text>

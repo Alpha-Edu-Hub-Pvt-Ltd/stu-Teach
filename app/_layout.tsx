@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppDialog } from '@/components/ui/AppDialog';
 import { AppErrorBoundary } from '@/components/ui/AppErrorBoundary';
+import { BrandThemeProvider, useBrandControls, useBrandTheme } from '@/components/ui/BrandTheme';
 import { SuccessToast } from '@/components/ui/Toast';
 import { setUnauthorizedHandler } from '@/services/api';
 import { authService } from '@/services/auth';
@@ -198,7 +199,8 @@ function RootLayout() {
         const current = useAuthStore.getState();
         if (current.token && current.user?.userId) {
           void getBiometricLockEnabled(current.user.userId).then((enabled) => {
-            if (enabled) {
+            if (enabled && !isBiometricLockedRef.current) {
+              isBiometricLockedRef.current = true;
               setIsBiometricLocked(true);
               void triggerBiometricUnlock();
             } else {
@@ -269,14 +271,14 @@ function RootLayout() {
   }, [isHydrated, setSupabaseClaimToken, supabaseClaimToken, token]);
 
   useEffect(() => {
-    if (!isHydrated || !user?.userId || !supabaseClaimToken) return;
+    if (!isHydrated || !user?.userId || !token) return;
     void syncPushTokenAndPreferences({
       userId: user.userId,
       institutionId: user.tenantId ?? null,
       userRole: user.role,
     });
     runOfflineFlush();
-  }, [isHydrated, runOfflineFlush, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
+  }, [isHydrated, runOfflineFlush, token, user?.role, user?.tenantId, user?.userId]);
 
   useEffect(() => {
     if (!isHydrated || !token) return;
@@ -347,82 +349,28 @@ function RootLayout() {
     <SafeAreaProvider>
       <AppErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <StatusBar style="dark" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'fade_from_bottom',
-              animationDuration: 180,
-              contentStyle: { backgroundColor: '#F8FAFC' },
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(student)" />
-            <Stack.Screen name="(teacher)" />
-          </Stack>
-          <SuccessToast visible={toastVisible} message={toastMessage} />
-          <AppDialog />
-          {isBiometricLocked && Boolean(token) && (
-            <View
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: '#F8FAFC',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 28,
-                zIndex: 9998,
+          <BrandThemeProvider>
+            <RootBrandSync token={token} />
+            <StatusBar style="dark" />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: 'fade_from_bottom',
+                animationDuration: 180,
+                contentStyle: { backgroundColor: '#F8FAFC' },
               }}
             >
-              <View
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: 22,
-                  backgroundColor: '#EFF6FF',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 16,
-                }}
-              >
-                <Fingerprint size={34} color="#0066FF" strokeWidth={2} />
-              </View>
-              <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A' }}>
-                Alphyn Locked
-              </Text>
-              <Text
-                style={{
-                  fontSize: 13.5,
-                  color: '#64748B',
-                  textAlign: 'center',
-                  marginTop: 6,
-                  marginBottom: 22,
-                }}
-              >
-                Verify your identity to resume your active session.
-              </Text>
-              <Pressable
-                onPress={() => void triggerBiometricUnlock()}
-                style={{
-                  backgroundColor: '#0066FF',
-                  borderRadius: 14,
-                  paddingHorizontal: 24,
-                  paddingVertical: 13,
-                  width: '100%',
-                  maxWidth: 280,
-                  alignItems: 'center',
-                }}
-              >
-                <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
-                  Unlock with Biometrics
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="(student)" />
+              <Stack.Screen name="(teacher)" />
+            </Stack>
+            <SuccessToast visible={toastVisible} message={toastMessage} />
+            <AppDialog />
+            {isBiometricLocked && Boolean(token) && (
+              <BiometricLockOverlay
+                onUnlock={() => void triggerBiometricUnlock()}
+                onSignInPassword={() => {
                   isBiometricLockedRef.current = false;
                   setIsBiometricLocked(false);
                   void clearSession().then(() => {
@@ -430,17 +378,100 @@ function RootLayout() {
                     router.replace('/(auth)/login');
                   });
                 }}
-                style={{ marginTop: 14, paddingVertical: 8 }}
-              >
-                <Text style={{ color: '#64748B', fontSize: 13, fontWeight: '600' }}>
-                  Sign in with Password instead
-                </Text>
-              </Pressable>
-            </View>
-          )}
+              />
+            )}
+          </BrandThemeProvider>
         </QueryClientProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>
+  );
+}
+
+function RootBrandSync({ token }: { token: string | null }) {
+  const { resetBrandConfig } = useBrandControls();
+  useEffect(() => {
+    if (!token) {
+      resetBrandConfig();
+    }
+  }, [resetBrandConfig, token]);
+  return null;
+}
+
+function BiometricLockOverlay({
+  onUnlock,
+  onSignInPassword,
+}: {
+  onUnlock: () => void;
+  onSignInPassword: () => void;
+}) {
+  const theme = useBrandTheme();
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: '#F8FAFC',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 28,
+        zIndex: 9998,
+      }}
+    >
+      <View
+        style={{
+          width: 68,
+          height: 68,
+          borderRadius: 22,
+          backgroundColor: theme.primarySoft,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginBottom: 16,
+        }}
+      >
+        <Fingerprint size={34} color={theme.primary} strokeWidth={2} />
+      </View>
+      <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A' }}>
+        {theme.appName} Locked
+      </Text>
+      <Text
+        style={{
+          fontSize: 13.5,
+          color: '#64748B',
+          textAlign: 'center',
+          marginTop: 6,
+          marginBottom: 22,
+        }}
+      >
+        Verify your identity to resume your active session.
+      </Text>
+      <Pressable
+        onPress={onUnlock}
+        style={{
+          backgroundColor: theme.primary,
+          borderRadius: 14,
+          paddingHorizontal: 24,
+          paddingVertical: 13,
+          width: '100%',
+          maxWidth: 280,
+          alignItems: 'center',
+        }}
+      >
+        <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+          Unlock with Biometrics
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={onSignInPassword}
+        style={{ marginTop: 14, paddingVertical: 8 }}
+      >
+        <Text style={{ color: '#64748B', fontSize: 13, fontWeight: '600' }}>
+          Sign in with Password instead
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 

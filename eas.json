@@ -7,12 +7,26 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development"
+      "channel": "development",
+      "env": {
+        "APP_TENANT": "alphyn",
+        "EXPO_PUBLIC_API_URL": "https://alphaeduhub.in",
+        "EXPO_PUBLIC_APP_NAME": "Alphyn",
+        "EXPO_PUBLIC_APP_ENV": "development",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://yfqklviecoirahttyhul.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-"
+      }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
       "env": {
+        "APP_TENANT": "alphyn",
+        "EXPO_PUBLIC_API_URL": "https://alphaeduhub.in",
+        "EXPO_PUBLIC_APP_NAME": "Alphyn",
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://yfqklviecoirahttyhul.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-",
         "SENTRY_ALLOW_FAILURE": "true"
       },
       "android": {
@@ -24,6 +38,12 @@
       "distribution": "internal",
       "channel": "preview",
       "env": {
+        "APP_TENANT": "alphyn",
+        "EXPO_PUBLIC_API_URL": "https://alphaeduhub.in",
+        "EXPO_PUBLIC_APP_NAME": "Alphyn",
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://yfqklviecoirahttyhul.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-",
         "SENTRY_ALLOW_FAILURE": "true"
       },
       "android": {
@@ -34,6 +54,12 @@
       "autoIncrement": true,
       "channel": "production",
       "env": {
+        "APP_TENANT": "alphyn",
+        "EXPO_PUBLIC_API_URL": "https://alphaeduhub.in",
+        "EXPO_PUBLIC_APP_NAME": "Alphyn",
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://yfqklviecoirahttyhul.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-",
         "SENTRY_ALLOW_FAILURE": "true"
       },
       "android": {

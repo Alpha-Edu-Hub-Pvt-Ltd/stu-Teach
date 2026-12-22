@@ -4,8 +4,8 @@ import { authService } from '@/services/auth';
 import { generate10McqsWithGroq } from '@/services/groq';
 import { dispatchPushNotification } from '@/services/notifications';
 import {
-  createRazorpayPaymentSession,
-  verifyRazorpayPaymentSession,
+  createRazorpayOrderSession,
+  verifyRazorpayOrderPayment,
 } from '@/services/razorpay';
 import {
   extractR2ObjectKey,
@@ -36,7 +36,7 @@ describe('razorpay service proxy', () => {
 
   it('rejects payment amounts below 1 rupee before making network calls', async () => {
     await expect(
-      createRazorpayPaymentSession({
+      createRazorpayOrderSession({
         amountInRupees: 0.5,
         studentName: 'Student',
         studentCode: 'STU-1',
@@ -47,28 +47,31 @@ describe('razorpay service proxy', () => {
     ).rejects.toThrow('Minimum payable amount via Razorpay is ₹1.');
   });
 
-  it('creates and verifies hosted payment links via authenticated API routes', async () => {
+  it('creates and verifies Razorpay orders via authenticated API routes', async () => {
     const postSpy = jest
       .spyOn(apiClient, 'post')
       .mockResolvedValueOnce({
         data: {
           success: true,
-          paymentLinkId: 'plink_123',
-          shortUrl: 'https://rzp.io/i/test',
+          orderId: 'order_123',
+          keyId: 'rzp_test_123',
+          amountPaise: 250000,
           amountInRupees: 2500,
+          currency: 'INR',
+          schoolName: 'Alpha Academy',
         },
       })
       .mockResolvedValueOnce({
         data: {
           success: true,
           isPaid: true,
-          status: 'paid',
+          status: 'captured',
           paymentId: 'pay_999',
           amountPaidInRupees: 2500,
         },
       });
 
-    const session = await createRazorpayPaymentSession({
+    const session = await createRazorpayOrderSession({
       amountInRupees: 2500,
       studentName: 'Aarav',
       studentCode: 'STU-101',
@@ -76,14 +79,19 @@ describe('razorpay service proxy', () => {
       email: 'aarav@alphaeduhub.in',
       phone: '9999999999',
     });
-    expect(session.paymentLinkId).toBe('plink_123');
+    expect(session.orderId).toBe('order_123');
     expect(postSpy).toHaveBeenCalledWith(
-      '/api/student/fees/razorpay/create-link',
+      '/api/student/fees/razorpay/create-order',
       expect.any(Object),
       { timeout: 20000 }
     );
 
-    const verified = await verifyRazorpayPaymentSession('plink_123');
+    const verified = await verifyRazorpayOrderPayment({
+      razorpayOrderId: 'order_123',
+      razorpayPaymentId: 'pay_999',
+      razorpaySignature: 'sig_abc',
+      studentCode: 'STU-101',
+    });
     expect(verified.isPaid).toBe(true);
     expect(verified.paymentId).toBe('pay_999');
   });

@@ -3,6 +3,7 @@
  * Single source of truth for institutional attendance, notices, fees, receipts, and leave.
  */
 
+import Constants from 'expo-constants';
 import { apiClient, triggerUnauthorizedHandler } from '@/services/api';
 import { formatLocalDateYmd } from '@/utils/date';
 import {
@@ -11,8 +12,19 @@ import {
 } from '@/utils/classGrade';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 
-const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
-const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
+const extraConfig = Constants.expoConfig?.extra as
+  | { supabaseUrl?: string; supabaseAnonKey?: string }
+  | undefined;
+const SUPABASE_URL = (
+  process.env.EXPO_PUBLIC_SUPABASE_URL ??
+  extraConfig?.supabaseUrl ??
+  ''
+).trim();
+const SUPABASE_ANON_KEY = (
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ??
+  extraConfig?.supabaseAnonKey ??
+  ''
+).trim();
 
 let supabaseClaimToken: string | null = null;
 let supabaseClaimRefresher: (() => Promise<string | null>) | null = null;
@@ -747,6 +759,10 @@ async function supabaseFetch<T>(
     headers?: Record<string, string>;
   } = {}
 ): Promise<T> {
+  if ((!SUPABASE_URL || !SUPABASE_ANON_KEY) && !process.env.JEST_WORKER_ID) {
+    throw new Error('Supabase configuration is missing in this build.');
+  }
+
   if ((!supabaseClaimToken || isClaimTokenExpiredOrStale(supabaseClaimToken)) && supabaseClaimRefresher) {
     await refreshClaimOnce();
   }
@@ -841,11 +857,12 @@ export const supabaseDataService = {
       studentFilters.push(`institution_id=eq.${encodeURIComponent(institutionId)}`);
     }
 
-    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due,fee_history&limit=1`;
+    const studentUrl = `institutional_students?${studentFilters.join('&')}&select=id,institution_id,class_id,student_code,full_name,student_email,parent_phone,emergency_contact,class_grade,section,fee_status,fee_amount_paid,fee_amount_due,fee_history&limit=1`;
 
     let students: {
       id: string;
       institution_id?: string;
+      class_id?: string | null;
       student_code: string;
       full_name: string;
       student_email?: string;
@@ -858,14 +875,14 @@ export const supabaseDataService = {
       fee_amount_due: number;
       fee_history?: Array<Record<string, any>>;
     }[];
-    let structures: FeeStructureRecord[];
+    let structures: (FeeStructureRecord & { class_id?: string | null })[];
     let receipts: FeeReceiptRecord[];
 
     if (institutionId) {
       // Institution ID is known upfront — run student, fee structure, and receipts in parallel
       const structureFilters = [
         'order=total_annual_fee.desc',
-        'limit=10',
+        'limit=50',
         `institution_id=eq.${encodeURIComponent(institutionId)}`,
       ];
       const receiptFilters: string[] = [
@@ -889,7 +906,7 @@ export const supabaseDataService = {
     } else {
       students = await supabaseFetch<typeof students>(studentUrl);
       const effInstId = students[0]?.institution_id;
-      const structureFilters = ['order=total_annual_fee.desc', 'limit=10'];
+      const structureFilters = ['order=total_annual_fee.desc', 'limit=50'];
       if (effInstId) {
         structureFilters.push(`institution_id=eq.${encodeURIComponent(effInstId)}`);
       }
@@ -922,11 +939,15 @@ export const supabaseDataService = {
     const effectiveInstitutionId = institutionId || student?.institution_id;
     const normalizedGrade = canonicalizeClassGrade(grade).toLowerCase();
     const structure =
+      (student?.class_id
+        ? structures.find((s) => s.class_id && s.class_id === student.class_id)
+        : null) ||
       structures.find(
         (s) =>
           normalizedGrade &&
           canonicalizeClassGrade(s.class_grade).toLowerCase() === normalizedGrade
-      ) || null;
+      ) ||
+      null;
 
     const seenKeys = new Set<string>();
     const mergedReceipts: FeeReceiptRecord[] = [];
@@ -1191,6 +1212,33 @@ export const supabaseDataService = {
       }
     );
     return rows?.[0] ?? null;
+  },
+
+  /**
+   * Revoke (delete) a caller's own PENDING leave application.
+   * Enforced both client-side and by Postgres RLS (`tenant_delete_own_pending_leaves`).
+   */
+  async revokeLeaveApplication(params: {
+    leaveId: string;
+    institutionId?: string;
+    applicantId?: string;
+  }): Promise<boolean> {
+    if (!params.leaveId) return false;
+    const filters = [
+      `id=eq.${encodeURIComponent(params.leaveId)}`,
+      'status=eq.PENDING',
+    ];
+    if (params.institutionId) {
+      filters.push(`institution_id=eq.${encodeURIComponent(params.institutionId)}`);
+    }
+    if (params.applicantId) {
+      filters.push(`applicant_id=eq.${encodeURIComponent(params.applicantId)}`);
+    }
+    const deleted = await supabaseFetch<LeaveApplicationRecord[]>(
+      `institutional_leave_applications?${filters.join('&')}`,
+      { method: 'DELETE' }
+    );
+    return Array.isArray(deleted) && deleted.length > 0;
   },
 
   /**
@@ -1768,9 +1816,15 @@ export const supabaseDataService = {
     classGrade: string;
     section: string;
   }): Promise<HomeroomStudentRecord[]> {
+    const rawGrade = params.classGrade.trim();
+    const canonGrade = canonicalizeClassGrade(rawGrade);
+    const gradeFilter =
+      canonGrade && canonGrade !== rawGrade
+        ? `or=(class_grade.eq.${encodeURIComponent(canonGrade)},class_grade.eq.${encodeURIComponent(rawGrade)})`
+        : `class_grade=eq.${encodeURIComponent(canonGrade || rawGrade)}`;
     const filters = [
       `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
-      `class_grade=eq.${encodeURIComponent(params.classGrade)}`,
+      gradeFilter,
       'deleted_at=is.null',
       'status=eq.active',
     ];
@@ -2224,9 +2278,15 @@ export const supabaseDataService = {
     section: string;
   }): Promise<CanonicalClassRecord | null> {
     if (!params.institutionId || !params.classGrade || !params.section) return null;
+    const rawGrade = params.classGrade.trim();
+    const canonGrade = canonicalizeClassGrade(rawGrade);
+    const gradeFilter =
+      canonGrade && canonGrade !== rawGrade
+        ? `or=(class_grade.eq.${encodeURIComponent(canonGrade)},class_grade.eq.${encodeURIComponent(rawGrade)})`
+        : `class_grade=eq.${encodeURIComponent(canonGrade || rawGrade)}`;
     try {
       const rows = await supabaseFetch<CanonicalClassRecord[]>(
-        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&is_active=eq.true&limit=1`
+        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&${gradeFilter}&section=eq.${encodeURIComponent(params.section)}&is_active=eq.true&limit=1`
       );
       return rows?.[0] ?? null;
     } catch {
@@ -2579,9 +2639,31 @@ export const supabaseDataService = {
       await refreshClaimOnce();
     }
 
+    const resolveFallbackMime = (name: string, raw?: string): string => {
+      const cleaned = String(raw || '').trim().toLowerCase();
+      if (cleaned && cleaned !== 'application/octet-stream') return cleaned;
+      const ext = name.trim().toLowerCase().split('.').pop() || '';
+      const map: Record<string, string> = {
+        pdf: 'application/pdf',
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        csv: 'text/csv',
+        txt: 'text/plain',
+        doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ppt: 'application/vnd.ms-powerpoint',
+        pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        xls: 'application/vnd.ms-excel',
+        xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      };
+      return map[ext] || 'application/octet-stream';
+    };
+
     const executeUpload = async (): Promise<Response> => {
       const formData = new FormData();
-      formData.append('', {
+      formData.append('file', {
         uri: params.uri,
         name: safeFileName,
         type: normalizedMime,

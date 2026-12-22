@@ -100,7 +100,12 @@ export function GradingSheetModal({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 460 }}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            style={{ maxHeight: 460 }}
+          >
             <View style={{ gap: 14, paddingVertical: 10 }}>
               {/* Written Answer */}
               {Boolean(submission.writtenAnswer) && (

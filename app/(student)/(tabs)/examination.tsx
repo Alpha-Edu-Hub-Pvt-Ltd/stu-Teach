@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   BackHandler,
   Modal,
   Pressable,
@@ -220,8 +221,14 @@ export default function StudentExaminationScreen() {
           isAbsent: s.isAbsent,
         })),
       });
-    } catch {
-      showAppAlert('Export Error', 'Unable to generate or share transcript PDF.');
+    } catch (err) {
+      console.warn('Transcript PDF export failed:', err);
+      showAppAlert(
+        'Export Error',
+        err instanceof Error && err.message
+          ? `Unable to generate transcript PDF: ${err.message}`
+          : 'Unable to generate or share transcript PDF.'
+      );
     } finally {
       setIsExportingPdf(false);
     }
@@ -333,8 +340,14 @@ export default function StudentExaminationScreen() {
           };
         }),
       });
-    } catch {
-      showAppAlert('Export Error', 'Unable to generate or share admit card PDF.');
+    } catch (err) {
+      console.warn('Admit card PDF export failed:', err);
+      showAppAlert(
+        'Export Error',
+        err instanceof Error && err.message
+          ? `Unable to generate admit card PDF: ${err.message}`
+          : 'Unable to generate or share admit card PDF.'
+      );
     } finally {
       setIsExportingPdf(false);
     }
@@ -872,12 +885,28 @@ export default function StudentExaminationScreen() {
             {activeAdmitExam && (
               <AnimatedPressable
                 scaleTo={0.96}
-                haptic="success"
-                onPress={() => void handleDownloadAdmitCard()}
-                style={[styles.dossierPrimaryBtn, { marginTop: 12 }]}
+                haptic="selection"
+                enableHaptics
+                disabled={isExportingPdf}
+                android_ripple={{ color: 'rgba(255,255,255,0.22)', foreground: true }}
+                onPress={() => {
+                  void haptics.selection();
+                  void handleDownloadAdmitCard();
+                }}
+                style={[
+                  styles.dossierPrimaryBtn,
+                  { marginTop: 12 },
+                  isExportingPdf && { opacity: 0.78 },
+                ]}
               >
-                <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
-                <Text style={styles.dossierPrimaryBtnText}>Download Admit Card PDF</Text>
+                {isExportingPdf ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
+                )}
+                <Text style={styles.dossierPrimaryBtnText}>
+                  {isExportingPdf ? 'Generating PDF...' : 'Download Admit Card PDF'}
+                </Text>
               </AnimatedPressable>
             )}
           </>
@@ -1281,17 +1310,28 @@ export default function StudentExaminationScreen() {
 
             <AnimatedPressable
               scaleTo={0.96}
-              haptic="success"
+              haptic="selection"
+              enableHaptics
+              disabled={isExportingPdf}
+              android_ripple={{ color: 'rgba(255,255,255,0.22)', foreground: true }}
               onPress={() => {
+                void haptics.selection();
                 if (selectedReport) {
                   void handleDownloadTranscript(selectedReport);
                 }
               }}
-              style={styles.dossierPrimaryBtn}
+              style={[
+                styles.dossierPrimaryBtn,
+                isExportingPdf && { opacity: 0.78 },
+              ]}
             >
-              <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
+              {isExportingPdf ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Download size={16} color="#FFFFFF" strokeWidth={2.4} />
+              )}
               <Text style={styles.dossierPrimaryBtnText}>
-                Share / Save Official Transcript
+                {isExportingPdf ? 'Generating PDF...' : 'Share / Save Official Transcript'}
               </Text>
             </AnimatedPressable>
           </View>

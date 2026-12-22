@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
+import { useBrandTheme } from '@/components/ui/BrandTheme';
 
 interface FormInputProps extends TextInputProps {
   leftIcon: React.ReactNode;
@@ -21,6 +22,7 @@ export function FormInput({
   isPassword = false,
   ...textInputProps
 }: FormInputProps) {
+  const theme = useBrandTheme();
   const [isFocused, setIsFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -29,7 +31,7 @@ export function FormInput({
       <View
         style={[
           styles.inputContainer,
-          isFocused && styles.inputFocused,
+          isFocused && { borderColor: theme.primary },
           Boolean(error) && styles.inputError,
         ]}
       >
