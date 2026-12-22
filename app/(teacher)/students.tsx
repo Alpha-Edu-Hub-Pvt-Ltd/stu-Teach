@@ -411,7 +411,9 @@ export default function TeacherStudentsScreen() {
                   onPress={() => {
                     const phone = selectedStudent?.parent_phone;
                     if (phone) {
-                      void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`);
+                      void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`).catch(() =>
+                        showAppAlert('Dialer Unavailable', 'Unable to open phone dialer on this device.')
+                      );
                     } else {
                       showAppAlert('Unavailable', 'No guardian phone number on file.');
                     }
@@ -570,7 +572,9 @@ export default function TeacherStudentsScreen() {
                       onPress={() => {
                         const phone = selectedStudent.parent_phone;
                         if (phone) {
-                          void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`);
+                          void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`).catch(() =>
+                            showAppAlert('Dialer Unavailable', 'Unable to open phone dialer on this device.')
+                          );
                         }
                       }}
                       style={styles.phoneCallPill}

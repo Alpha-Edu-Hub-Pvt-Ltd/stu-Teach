@@ -1796,9 +1796,15 @@ export const supabaseDataService = {
     classGrade: string;
     section: string;
   }): Promise<HomeroomStudentRecord[]> {
+    const rawGrade = params.classGrade.trim();
+    const canonGrade = canonicalizeClassGrade(rawGrade);
+    const gradeFilter =
+      canonGrade && canonGrade !== rawGrade
+        ? `or=(class_grade.eq.${encodeURIComponent(canonGrade)},class_grade.eq.${encodeURIComponent(rawGrade)})`
+        : `class_grade=eq.${encodeURIComponent(canonGrade || rawGrade)}`;
     const filters = [
       `institution_id=eq.${encodeURIComponent(params.institutionId)}`,
-      `class_grade=eq.${encodeURIComponent(params.classGrade)}`,
+      gradeFilter,
       'deleted_at=is.null',
       'status=eq.active',
     ];
@@ -2268,9 +2274,15 @@ export const supabaseDataService = {
     section: string;
   }): Promise<CanonicalClassRecord | null> {
     if (!params.institutionId || !params.classGrade || !params.section) return null;
+    const rawGrade = params.classGrade.trim();
+    const canonGrade = canonicalizeClassGrade(rawGrade);
+    const gradeFilter =
+      canonGrade && canonGrade !== rawGrade
+        ? `or=(class_grade.eq.${encodeURIComponent(canonGrade)},class_grade.eq.${encodeURIComponent(rawGrade)})`
+        : `class_grade=eq.${encodeURIComponent(canonGrade || rawGrade)}`;
     try {
       const rows = await supabaseFetch<CanonicalClassRecord[]>(
-        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&class_grade=eq.${encodeURIComponent(params.classGrade)}&section=eq.${encodeURIComponent(params.section)}&is_active=eq.true&limit=1`
+        `institutional_classes?institution_id=eq.${encodeURIComponent(params.institutionId)}&${gradeFilter}&section=eq.${encodeURIComponent(params.section)}&is_active=eq.true&limit=1`
       );
       return rows?.[0] ?? null;
     } catch {

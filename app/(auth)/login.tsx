@@ -38,6 +38,7 @@ import {
 import { getApiErrorMessage, getRetryAfterSeconds, isApiError } from '@/services/api';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
+import { showAppAlert } from '@/store/dialogStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
 
@@ -610,7 +611,9 @@ export default function LoginScreen() {
                     scaleTo={0.94}
                     haptic="selection"
                     onPress={() => {
-                      void Linking.openURL('https://alphaeduhub.in/delete-account');
+                      void Linking.openURL('https://alphaeduhub.in/delete-account').catch(() =>
+                        showAppAlert('Link Error', 'Unable to open account deletion page in browser.')
+                      );
                     }}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                   >

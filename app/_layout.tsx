@@ -198,7 +198,8 @@ function RootLayout() {
         const current = useAuthStore.getState();
         if (current.token && current.user?.userId) {
           void getBiometricLockEnabled(current.user.userId).then((enabled) => {
-            if (enabled) {
+            if (enabled && !isBiometricLockedRef.current) {
+              isBiometricLockedRef.current = true;
               setIsBiometricLocked(true);
               void triggerBiometricUnlock();
             }
