@@ -123,14 +123,22 @@ export async function syncPushTokenAndPreferences(params: {
     if (!token) {
       return null;
     }
-    await supabaseDataService.upsertUserPushToken({
-      user_id: params.userId,
-      institution_id: params.institutionId ?? null,
-      user_role: params.userRole,
-      expo_push_token: token,
-      platform: Platform.OS,
-      ...(params.preferences ?? {}),
-    });
+    try {
+      await apiClient.post('/api/notifications/register', {
+        expo_push_token: token,
+        platform: Platform.OS,
+        ...(params.preferences ?? {}),
+      });
+    } catch {
+      await supabaseDataService.upsertUserPushToken({
+        user_id: params.userId,
+        institution_id: params.institutionId ?? null,
+        user_role: params.userRole,
+        expo_push_token: token,
+        platform: Platform.OS,
+        ...(params.preferences ?? {}),
+      });
+    }
     return token;
   } catch (err) {
     console.warn('Unable to sync push notification token/preferences:', err);

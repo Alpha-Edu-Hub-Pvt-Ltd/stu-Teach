@@ -270,14 +270,14 @@ function RootLayout() {
   }, [isHydrated, setSupabaseClaimToken, supabaseClaimToken, token]);
 
   useEffect(() => {
-    if (!isHydrated || !user?.userId || !supabaseClaimToken) return;
+    if (!isHydrated || !user?.userId || !token) return;
     void syncPushTokenAndPreferences({
       userId: user.userId,
       institutionId: user.tenantId ?? null,
       userRole: user.role,
     });
     runOfflineFlush();
-  }, [isHydrated, runOfflineFlush, supabaseClaimToken, user?.role, user?.tenantId, user?.userId]);
+  }, [isHydrated, runOfflineFlush, token, user?.role, user?.tenantId, user?.userId]);
 
   useEffect(() => {
     if (!isHydrated || !token) return;
