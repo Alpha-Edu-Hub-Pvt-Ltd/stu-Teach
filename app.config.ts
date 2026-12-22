@@ -48,14 +48,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: tenant.name,
     slug: tenant.slug,
     scheme: tenant.scheme,
-    version: '1.0.2',
-    orientation: 'portrait',
+    version: '2.1.0',
+    orientation: 'default',
     icon: tenant.icon,
     userInterfaceStyle: 'light',
     ios: {
       supportsTablet: true,
       bundleIdentifier: tenant.iosBundleId,
-      buildNumber: '4',
+      buildNumber: '7',
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
         NSFaceIDUsageDescription: `${tenant.brand.appName} uses Face ID to quickly unlock your active student or faculty session.`,
@@ -64,7 +64,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: tenant.androidPackage,
-      versionCode: 4,
+      versionCode: 7,
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       blockedPermissions: ['android.permission.RECORD_AUDIO'],
@@ -122,6 +122,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             enableMinifyInReleaseBuilds: true,
             enableShrinkResourcesInReleaseBuilds: true,
             enablePngCrunchInReleaseBuilds: true,
+            extraProguardRules: [
+              '-keep class in.alphaeduhub.mobile.** { *; }',
+              '-keep class expo.modules.** { *; }',
+              '-keep class com.reactnativecommunity.** { *; }',
+            ].join('\n'),
           },
           ios: {
             useFrameworks: 'static',
@@ -155,7 +160,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       apiUrl: (process.env.EXPO_PUBLIC_API_URL || 'https://alphaeduhub.in').trim(),
       supabaseUrl: (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim(),
       supabaseAnonKey: (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim(),
-      brand: tenant.brand,
+      brand: {
+        appName: tenant.brand.appName,
+        tagline: tenant.brand.tagline,
+        primaryColor: tenant.brand.primaryColor,
+        teacherPrimaryColor: tenant.brand.teacherPrimaryColor,
+        accentColor: tenant.brand.accentColor,
+        ...(tenant.brand.institutionId ? { institutionId: tenant.brand.institutionId } : {}),
+        ...(tenant.brand.logoUrl ? { logoUrl: tenant.brand.logoUrl } : {}),
+      },
     },
     owner: 'ansh64s-team',
   };

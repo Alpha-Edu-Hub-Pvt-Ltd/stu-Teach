@@ -122,22 +122,38 @@ export function lightenHex(hex: string, amount = 0.9): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
 }
 
+function normalizeOptionalString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
 function readBuildTimeBrandConfig(): BrandConfig {
   const extraBrand = (
     Constants.expoConfig?.extra as { brand?: Partial<BrandConfig> } | undefined
   )?.brand;
   return {
-    institutionId: extraBrand?.institutionId ?? DEFAULT_BRAND_CONFIG.institutionId,
-    appName: extraBrand?.appName?.trim() || Constants.expoConfig?.name || DEFAULT_BRAND_CONFIG.appName,
-    tagline: extraBrand?.tagline?.trim() || DEFAULT_BRAND_CONFIG.tagline,
-    logoUrl: extraBrand?.logoUrl ?? DEFAULT_BRAND_CONFIG.logoUrl,
-    primaryColor: normalizeHex(extraBrand?.primaryColor, DEFAULT_BRAND_CONFIG.primaryColor),
+    institutionId: normalizeOptionalString(extraBrand?.institutionId),
+    appName:
+      normalizeOptionalString(extraBrand?.appName) ||
+      normalizeOptionalString(Constants.expoConfig?.name) ||
+      DEFAULT_BRAND_CONFIG.appName,
+    tagline: normalizeOptionalString(extraBrand?.tagline) || DEFAULT_BRAND_CONFIG.tagline,
+    logoUrl: normalizeOptionalString(extraBrand?.logoUrl),
+    primaryColor: normalizeHex(
+      normalizeOptionalString(extraBrand?.primaryColor),
+      DEFAULT_BRAND_CONFIG.primaryColor
+    ),
     teacherPrimaryColor: normalizeHex(
-      extraBrand?.teacherPrimaryColor,
+      normalizeOptionalString(extraBrand?.teacherPrimaryColor),
       DEFAULT_BRAND_CONFIG.teacherPrimaryColor
     ),
-    accentColor: normalizeHex(extraBrand?.accentColor, DEFAULT_BRAND_CONFIG.accentColor),
-    features: extraBrand?.features ?? {},
+    accentColor: normalizeHex(
+      normalizeOptionalString(extraBrand?.accentColor),
+      DEFAULT_BRAND_CONFIG.accentColor
+    ),
+    features:
+      extraBrand?.features && typeof extraBrand.features === 'object'
+        ? extraBrand.features
+        : {},
   };
 }
 
@@ -206,8 +222,16 @@ export function BrandThemeProvider({ children }: { children: React.ReactNode }) 
     setConfig((prev) => ({
       ...prev,
       ...partial,
-      appName: partial.appName?.trim() || prev.appName,
-      tagline: partial.tagline?.trim() || prev.tagline,
+      institutionId:
+        partial.institutionId !== undefined
+          ? normalizeOptionalString(partial.institutionId)
+          : prev.institutionId,
+      appName: normalizeOptionalString(partial.appName) || prev.appName,
+      tagline: normalizeOptionalString(partial.tagline) || prev.tagline,
+      logoUrl:
+        partial.logoUrl !== undefined
+          ? normalizeOptionalString(partial.logoUrl)
+          : prev.logoUrl,
       primaryColor: partial.primaryColor
         ? normalizeHex(partial.primaryColor, prev.primaryColor)
         : prev.primaryColor,
@@ -350,10 +374,12 @@ export function BrandLogo({
 }) {
   const theme = useBrandTheme();
   const accent = useRoleAccent(role);
-  const resolvedUrl = logoUrl !== undefined ? logoUrl : theme.logoUrl;
+  const rawUrl = logoUrl !== undefined ? logoUrl : theme.logoUrl;
+  const resolvedUrl = normalizeOptionalString(rawUrl);
+  const isRemoteLogo = Boolean(resolvedUrl && /^https?:\/\//i.test(resolvedUrl));
   const radius = Math.round(size * 0.28);
 
-  const resolvedSource = resolvedUrl ? { uri: resolvedUrl } : DEFAULT_ALPHYN_LOGO;
+  const resolvedSource = isRemoteLogo && resolvedUrl ? { uri: resolvedUrl } : DEFAULT_ALPHYN_LOGO;
 
   return (
     <View
