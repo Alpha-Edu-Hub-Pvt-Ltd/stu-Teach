@@ -15,9 +15,11 @@ import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ArrowLeft, GraduationCap } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { haptics } from '@/utils/haptics';
+
+const DEFAULT_ALPHYN_LOGO = require('../../assets/icon.png');
 
 // ---------------------------------------------------------------------------
 // Types & Defaults
@@ -351,28 +353,7 @@ export function BrandLogo({
   const resolvedUrl = logoUrl !== undefined ? logoUrl : theme.logoUrl;
   const radius = Math.round(size * 0.28);
 
-  if (resolvedUrl) {
-    return (
-      <View
-        style={[
-          styles.logoFrame,
-          {
-            width: size,
-            height: size,
-            borderRadius: radius,
-            borderColor: accent.border,
-          },
-          style,
-        ]}
-      >
-        <Image
-          source={{ uri: resolvedUrl }}
-          style={{ width: size - 6, height: size - 6, borderRadius: Math.max(4, radius - 3) }}
-          resizeMode="contain"
-        />
-      </View>
-    );
-  }
+  const resolvedSource = resolvedUrl ? { uri: resolvedUrl } : DEFAULT_ALPHYN_LOGO;
 
   return (
     <View
@@ -382,13 +363,16 @@ export function BrandLogo({
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: accent.soft,
           borderColor: accent.border,
         },
         style,
       ]}
     >
-      <GraduationCap size={Math.round(size * 0.5)} color={accent.primary} strokeWidth={2.4} />
+      <Image
+        source={resolvedSource}
+        style={{ width: size - 4, height: size - 4, borderRadius: Math.max(4, radius - 2) }}
+        resizeMode="contain"
+      />
     </View>
   );
 }
