@@ -43,6 +43,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { ChangePasswordModal } from '@/components/student/ChangePasswordModal';
+import { useBrandTheme, useFeatureFlag } from '@/components/ui/BrandTheme';
 import { showSuccessToast } from '@/store/toastStore';
 import {
   authenticateWithBiometrics,
@@ -59,6 +60,8 @@ const BARCODE_BARS = [
 ];
 
 export default function StudentProfileScreen() {
+  const theme = useBrandTheme();
+  const biometricFeatureEnabled = useFeatureFlag('biometric_lock', true);
   const user = useAuthStore((s) => s.user);
   const { logout, isLoggingOut } = useLogout();
 
@@ -627,8 +630,9 @@ export default function StudentProfileScreen() {
                   {/* Change Password Trigger */}
                   <Text style={styles.sectionHeader}>Security & Passwords</Text>
                   <View style={{ gap: 8 }}>
+                    {(biometricFeatureEnabled || biometricLockEnabled) && (
                     <View style={styles.changePasswordBtn}>
-                      <Fingerprint size={17} color="#0066FF" />
+                      <Fingerprint size={17} color={theme.primary} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.changePasswordText}>Biometric App Lock</Text>
                         <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
@@ -638,15 +642,16 @@ export default function StudentProfileScreen() {
                       <Switch
                         value={biometricLockEnabled}
                         onValueChange={(val) => void handleToggleBiometricLock(val)}
-                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                        thumbColor={biometricLockEnabled ? '#0066FF' : '#F8FAFC'}
+                        trackColor={{ false: '#CBD5E1', true: theme.primaryBorder }}
+                        thumbColor={biometricLockEnabled ? theme.primary : '#F8FAFC'}
                       />
                     </View>
+                    )}
                     <Pressable
                       onPress={() => setPasswordModalVisible(true)}
                       style={styles.changePasswordBtn}
                     >
-                      <KeyRound size={17} color="#0066FF" />
+                      <KeyRound size={17} color={theme.primary} />
                       <Text style={styles.changePasswordText}>
                         Change Account Password
                       </Text>
@@ -672,7 +677,7 @@ export default function StudentProfileScreen() {
                       }}
                       style={styles.changePasswordBtn}
                     >
-                      <ShieldCheck size={17} color="#0066FF" />
+                      <ShieldCheck size={17} color={theme.primary} />
                       <Text style={styles.changePasswordText}>Privacy Policy</Text>
                       <ChevronRight
                         size={16}
@@ -692,7 +697,7 @@ export default function StudentProfileScreen() {
                       }}
                       style={styles.changePasswordBtn}
                     >
-                      <FileText size={17} color="#0066FF" />
+                      <FileText size={17} color={theme.primary} />
                       <Text style={styles.changePasswordText}>Terms of Service</Text>
                       <ChevronRight
                         size={16}
@@ -727,7 +732,7 @@ export default function StudentProfileScreen() {
                   {/* App Version Info */}
                   <View style={styles.versionContainer}>
                     <Text style={styles.versionText}>
-                      Alphyn Campus Mobile • v{Constants.expoConfig?.version || '1.0.0'}
+                      {theme.appName} Campus Mobile • v{Constants.expoConfig?.version || '1.0.0'}
                     </Text>
                     <Text style={styles.versionSubtext}>
                       Active session encrypted via SecureStore
@@ -750,7 +755,7 @@ export default function StudentProfileScreen() {
                       <LogOut size={18} color="#DC2626" />
                     )}
                     <Text style={styles.logoutButtonText}>
-                      {isLoggingOut ? 'Logging out...' : 'Sign Out of Alphyn'}
+                      {isLoggingOut ? 'Logging out...' : `Sign Out of ${theme.appName}`}
                     </Text>
                   </AnimatedPressable>
                 </View>

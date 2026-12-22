@@ -39,6 +39,11 @@ import { exportFeeReceiptPdf } from '@/utils/pdfExport';
 import { supabaseDataService, FeeReceiptRecord } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import {
+  BrandScreenBackground,
+  useBrandTheme,
+  useFeatureFlag,
+} from '@/components/ui/BrandTheme';
 import { AppDialogPortalHost } from '@/components/ui/AppDialog';
 import { FeePaymentModal } from '@/components/student/fees/FeePaymentModal';
 import { haptics } from '@/utils/haptics';
@@ -53,6 +58,8 @@ function formatCurrency(amount: number): string {
 }
 
 export default function FeesScreen() {
+  const theme = useBrandTheme();
+  const onlineFeesEnabled = useFeatureFlag('online_fees', true);
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
@@ -168,11 +175,7 @@ export default function FeesScreen() {
 
   return (
     <View style={styles.screen}>
-      <LinearGradient
-        colors={['#EBF4FF', '#F8FAFC', '#FFFFFF']}
-        locations={[0, 0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <BrandScreenBackground role="STUDENT" />
 
       {/* Top Header */}
       <View style={[styles.headerContainer, { paddingTop: headerTopPadding }]}>
@@ -203,9 +206,9 @@ export default function FeesScreen() {
           style={styles.refreshButton}
         >
           {isRefetching ? (
-            <ActivityIndicator size="small" color="#0066FF" />
+            <ActivityIndicator size="small" color={theme.primary} />
           ) : (
-            <RotateCcw size={18} color="#0066FF" strokeWidth={2.2} />
+            <RotateCcw size={18} color={theme.primary} strokeWidth={2.2} />
           )}
         </AnimatedPressable>
       </View>
@@ -402,6 +405,7 @@ export default function FeesScreen() {
         </View>
 
         {/* Pay with Razorpay Action Button under Breakdown Container */}
+        {onlineFeesEnabled && (
         <AnimatedPressable
           onPress={openRazorpayModal}
           scaleTo={0.97}
@@ -435,6 +439,7 @@ export default function FeesScreen() {
             </View>
           </LinearGradient>
         </AnimatedPressable>
+        )}
 
         {/* Paid Receipts Ledger */}
         <View style={styles.cardSection}>

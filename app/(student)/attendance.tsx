@@ -35,9 +35,11 @@ import { fetchWithLocalFallback } from '@/utils/localCache';
 import { AttendanceRecord, supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { BrandScreenBackground, useBrandTheme } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 
 export default function AttendanceScreen() {
+  const theme = useBrandTheme();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
 
@@ -151,11 +153,7 @@ export default function AttendanceScreen() {
 
   return (
     <View style={styles.screen}>
-      <LinearGradient
-        colors={['#EBF4FF', '#F8FAFC', '#FFFFFF']}
-        locations={[0, 0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <BrandScreenBackground role="STUDENT" />
 
       {/* Top Header Bar */}
       <View style={[styles.headerContainer, { paddingTop: headerTopPadding }]}>
@@ -186,9 +184,9 @@ export default function AttendanceScreen() {
           style={styles.refreshButton}
         >
           {isRefetching ? (
-            <ActivityIndicator size="small" color="#0066FF" />
+            <ActivityIndicator size="small" color={theme.primary} />
           ) : (
-            <RotateCcw size={18} color="#0066FF" strokeWidth={2.2} />
+            <RotateCcw size={18} color={theme.primary} strokeWidth={2.2} />
           )}
         </AnimatedPressable>
       </View>

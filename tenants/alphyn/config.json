@@ -1,0 +1,29 @@
+{
+  "name": "Alphyn",
+  "slug": "ansh",
+  "scheme": "alphaeduhub",
+  "iosBundleId": "in.alphaeduhub.mobile",
+  "androidPackage": "in.alphaeduhub.mobile",
+  "icon": "./assets/icon.png",
+  "adaptiveIcon": {
+    "backgroundColor": "#E6F4FE",
+    "foregroundImage": "./assets/android-icon-foreground.png",
+    "backgroundImage": "./assets/android-icon-background.png",
+    "monochromeImage": "./assets/android-icon-monochrome.png"
+  },
+  "splash": {
+    "image": "./assets/splash-icon.png",
+    "backgroundColor": "#FFFFFF"
+  },
+  "notificationIcon": "./assets/android-icon-monochrome.png",
+  "notificationColor": "#0066FF",
+  "brand": {
+    "institutionId": null,
+    "appName": "Alphyn",
+    "tagline": "Institutional Academic Gateway",
+    "logoUrl": null,
+    "primaryColor": "#0066FF",
+    "teacherPrimaryColor": "#059669",
+    "accentColor": "#0EA5E9"
+  }
+}

@@ -13,7 +13,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -35,6 +34,7 @@ import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { BrandScreenBackground, useBrandTheme } from '@/components/ui/BrandTheme';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { haptics } from '@/utils/haptics';
 import {
@@ -240,17 +240,14 @@ export default function StudentLeaveScreen() {
     });
   };
 
+  const theme = useBrandTheme();
   const statusBarHeight =
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 10;
 
   return (
     <View style={styles.screen}>
-      <LinearGradient
-        colors={['#EBF4FF', '#F8FAFC', '#FFFFFF']}
-        locations={[0, 0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <BrandScreenBackground role="STUDENT" />
 
       {/* Top Header */}
       <View style={[styles.headerContainer, { paddingTop: headerTopPadding }]}>
@@ -281,9 +278,9 @@ export default function StudentLeaveScreen() {
           style={styles.refreshButton}
         >
           {isRefetching ? (
-            <ActivityIndicator size="small" color="#0066FF" />
+            <ActivityIndicator size="small" color={theme.primary} />
           ) : (
-            <RotateCcw size={18} color="#0066FF" strokeWidth={2.2} />
+            <RotateCcw size={18} color={theme.primary} strokeWidth={2.2} />
           )}
         </AnimatedPressable>
       </View>

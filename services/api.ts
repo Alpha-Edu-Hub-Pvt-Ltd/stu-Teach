@@ -1,8 +1,14 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'https://alphaeduhub.in';
+const extraApiUrl = (
+  Constants.expoConfig?.extra as { apiUrl?: string } | undefined
+)?.apiUrl;
+const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_URL ||
+  extraApiUrl ||
+  'https://alphaeduhub.in'
+).trim();
 
 let authToken: string | null = null;
 let authTenantId: string | null = null;

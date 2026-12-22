@@ -3,6 +3,7 @@
  * Single source of truth for institutional attendance, notices, fees, receipts, and leave.
  */
 
+import Constants from 'expo-constants';
 import { apiClient } from '@/services/api';
 import { formatLocalDateYmd } from '@/utils/date';
 import {
@@ -11,8 +12,19 @@ import {
 } from '@/utils/classGrade';
 import { fetchWithLocalFallback } from '@/utils/localCache';
 
-const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
-const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
+const extraConfig = Constants.expoConfig?.extra as
+  | { supabaseUrl?: string; supabaseAnonKey?: string }
+  | undefined;
+const SUPABASE_URL = (
+  process.env.EXPO_PUBLIC_SUPABASE_URL ??
+  extraConfig?.supabaseUrl ??
+  ''
+).trim();
+const SUPABASE_ANON_KEY = (
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ??
+  extraConfig?.supabaseAnonKey ??
+  ''
+).trim();
 
 let supabaseClaimToken: string | null = null;
 let supabaseClaimRefresher: (() => Promise<string | null>) | null = null;
@@ -747,6 +759,10 @@ async function supabaseFetch<T>(
     headers?: Record<string, string>;
   } = {}
 ): Promise<T> {
+  if ((!SUPABASE_URL || !SUPABASE_ANON_KEY) && !process.env.JEST_WORKER_ID) {
+    throw new Error('Supabase configuration is missing in this build.');
+  }
+
   if ((!supabaseClaimToken || isClaimTokenExpiredOrStale(supabaseClaimToken)) && supabaseClaimRefresher) {
     await refreshClaimOnce();
   }
