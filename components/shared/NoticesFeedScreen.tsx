@@ -310,7 +310,7 @@ export function NoticesFeedScreen({ role }: NoticesFeedScreenProps) {
                       <View
                         style={[
                           styles.pinnedPill,
-                          { backgroundColor: isTeacher ? '#ECFDF5' : '#EFF6FF' },
+                          { backgroundColor: roleAccent.soft },
                         ]}
                       >
                         <Pin size={11} color={accentColor} strokeWidth={2.4} />

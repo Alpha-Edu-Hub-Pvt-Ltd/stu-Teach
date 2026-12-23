@@ -76,28 +76,26 @@ export default function StudentAcademicScreen() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
 
-  const [activeTabState, setActiveTabState] = useState<AcademicTab>(() =>
+  const [manualTab, setManualTab] = useState<AcademicTab>('TIMETABLE');
+
+  const activeTab: AcademicTab =
     params.tab === 'assignments'
       ? 'ASSIGNMENTS'
       : params.tab === 'materials' && studyMaterialsEnabled
         ? 'MATERIALS'
-        : 'TIMETABLE'
+        : manualTab === 'MATERIALS' && !studyMaterialsEnabled
+          ? 'TIMETABLE'
+          : manualTab;
+
+  const setActiveTab = useCallback(
+    (tab: AcademicTab) => {
+      setManualTab(tab);
+      if (params.tab) {
+        router.setParams({ tab: undefined });
+      }
+    },
+    [params.tab, router]
   );
-
-  React.useEffect(() => {
-    if (params.tab === 'assignments') {
-      setActiveTabState('ASSIGNMENTS');
-    } else if (params.tab === 'materials' && studyMaterialsEnabled) {
-      setActiveTabState('MATERIALS');
-    }
-  }, [params.tab, studyMaterialsEnabled]);
-
-  const activeTab: AcademicTab =
-    activeTabState === 'MATERIALS' && !studyMaterialsEnabled ? 'TIMETABLE' : activeTabState;
-
-  const setActiveTab = useCallback((tab: AcademicTab) => {
-    setActiveTabState(tab);
-  }, []);
 
   // Timetable State
   const [selectedDay, setSelectedDay] = useState<string>(getDefaultWeekDay);

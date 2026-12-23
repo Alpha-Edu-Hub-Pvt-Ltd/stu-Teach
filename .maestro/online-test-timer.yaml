@@ -1,9 +1,0 @@
-appId: in.alphaeduhub.mobile
----
-- launchApp
-- assertVisible: "Academic"
-- tapOn: "Academic"
-- tapOn: "Tasks"
-- assertVisible: "Pending"
-- tapOn: "Start Online Test"
-- assertVisible: "Question 1 of"

@@ -240,7 +240,7 @@ export default function TeacherEvaluationScreen() {
       {/* Main Content Area */}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
       <ScrollView
         style={styles.contentScroll}

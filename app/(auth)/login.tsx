@@ -233,7 +233,7 @@ export default function LoginScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.keyboardContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
             ref={scrollViewRef}
@@ -439,7 +439,7 @@ export default function LoginScreen() {
                         >
                           <Lock
                             size={20}
-                            color={isFocused ? '#0066FF' : '#334155'}
+                            color={isFocused ? theme.primary : '#334155'}
                             strokeWidth={1.9}
                           />
                           <TextInput

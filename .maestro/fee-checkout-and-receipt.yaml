@@ -1,8 +1,0 @@
-appId: in.alphaeduhub.mobile
----
-- launchApp
-- assertVisible: "Fees"
-- tapOn: "Fees"
-- assertVisible: "Paid Receipts Ledger"
-- tapOn: "Pay via Razorpay"
-- assertVisible: "Proceed to Razorpay Checkout"

@@ -15,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -58,6 +58,7 @@ import { showAppAlert } from '@/store/dialogStore';
 import { countInclusiveDaysYmd, formatLocalDateYmd } from '@/utils/date';
 
 export default function TeacherLeaveScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
@@ -1002,12 +1003,20 @@ export default function TeacherLeaveScreen() {
 
       {/* 2-Step Apply Leave Modal */}
       {isApplyModalOpen && (
-      <Modal visible transparent animationType="slide">
+      <Modal
+        visible
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setIsApplyModalOpen(false);
+          setApplyStep(1);
+        }}
+      >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}
         >
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
             <View style={styles.modalHeader}>
               <View>
                 <Text style={styles.modalTitle}>Apply for Leave</Text>
@@ -1127,6 +1136,7 @@ export default function TeacherLeaveScreen() {
                     style={styles.textInput}
                     keyboardType="numeric"
                     placeholder="1"
+                    placeholderTextColor="#94A3B8"
                     value={daysCount}
                     onChangeText={setDaysCount}
                   />
@@ -1149,6 +1159,7 @@ export default function TeacherLeaveScreen() {
                 <TextInput
                   style={[styles.textInput, { height: 60, textAlignVertical: 'top' }]}
                   placeholder="Reason for requesting institutional leave..."
+                  placeholderTextColor="#94A3B8"
                   multiline
                   value={reason}
                   onChangeText={setReason}
@@ -1158,6 +1169,7 @@ export default function TeacherLeaveScreen() {
                 <TextInput
                   style={styles.textInput}
                   placeholder="Handover notes for substitute faculty"
+                  placeholderTextColor="#94A3B8"
                   value={dutyHandover}
                   onChangeText={setDutyHandover}
                 />
@@ -1219,7 +1231,7 @@ export default function TeacherLeaveScreen() {
             style={styles.modalBackdropPressable}
             onPress={() => setSelectedApplication(null)}
           />
-          <View style={styles.modalSheetContainer}>
+          <View style={[styles.modalSheetContainer, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
             <View style={styles.modalHandle} />
 
             <View style={styles.dossierHeaderRow}>

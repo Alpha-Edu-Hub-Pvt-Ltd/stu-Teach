@@ -29,6 +29,7 @@ const SUPABASE_ANON_KEY = (
 let supabaseClaimToken: string | null = null;
 let supabaseClaimRefresher: (() => Promise<string | null>) | null = null;
 let inFlightClaimRefresh: Promise<string | null> | null = null;
+const inFlightBundleRequests = new Map<string, Promise<unknown>>();
 
 function decodeBase64UrlUtf8(segment: string): string {
   const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
@@ -2342,7 +2343,11 @@ export const supabaseDataService = {
   ): Promise<StudentCompleteBundle | null> {
     if (!studentId) return null;
     const cacheKey = `student_bundle_${institutionId || 'default'}_${studentId}`;
-    return await fetchWithLocalFallback<StudentCompleteBundle | null>(
+    if (!options?.forceRefresh) {
+      const existing = inFlightBundleRequests.get(cacheKey);
+      if (existing) return existing as Promise<StudentCompleteBundle | null>;
+    }
+    const req = fetchWithLocalFallback<StudentCompleteBundle | null>(
       cacheKey,
       async () => {
         try {
@@ -2353,7 +2358,11 @@ export const supabaseDataService = {
           if (res.data?.success && res.data.bundle !== undefined) {
             return res.data.bundle;
           }
-        } catch {
+        } catch (err) {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status === 401 || status === 403) {
+            throw err;
+          }
           // Fallback to direct Supabase RPC if API bundle route is unavailable
         }
         return await supabaseFetch<StudentCompleteBundle | null>(
@@ -2367,7 +2376,13 @@ export const supabaseDataService = {
           }
         );
       }
-    );
+    ).finally(() => {
+      if (inFlightBundleRequests.get(cacheKey) === req) {
+        inFlightBundleRequests.delete(cacheKey);
+      }
+    });
+    inFlightBundleRequests.set(cacheKey, req);
+    return req;
   },
 
   /**
@@ -2382,7 +2397,11 @@ export const supabaseDataService = {
   ): Promise<FacultyCompleteBundle | null> {
     if (!staffId) return null;
     const cacheKey = `faculty_bundle_${institutionId || 'default'}_${staffId}`;
-    return await fetchWithLocalFallback<FacultyCompleteBundle | null>(
+    if (!options?.forceRefresh) {
+      const existing = inFlightBundleRequests.get(cacheKey);
+      if (existing) return existing as Promise<FacultyCompleteBundle | null>;
+    }
+    const req = fetchWithLocalFallback<FacultyCompleteBundle | null>(
       cacheKey,
       async () => {
         try {
@@ -2393,7 +2412,11 @@ export const supabaseDataService = {
           if (res.data?.success && res.data.bundle !== undefined) {
             return res.data.bundle;
           }
-        } catch {
+        } catch (err) {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status === 401 || status === 403) {
+            throw err;
+          }
           // Fallback to direct Supabase RPC if API bundle route is unavailable
         }
         return await supabaseFetch<FacultyCompleteBundle | null>(
@@ -2407,7 +2430,13 @@ export const supabaseDataService = {
           }
         );
       }
-    );
+    ).finally(() => {
+      if (inFlightBundleRequests.get(cacheKey) === req) {
+        inFlightBundleRequests.delete(cacheKey);
+      }
+    });
+    inFlightBundleRequests.set(cacheKey, req);
+    return req;
   },
 
   /**

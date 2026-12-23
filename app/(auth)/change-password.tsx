@@ -16,6 +16,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft, KeyRound, Lock } from 'lucide-react-native';
 import { FormInput } from '@/components/ui/FormInput';
+import { useBrandTheme } from '@/components/ui/BrandTheme';
 import { getApiErrorMessage } from '@/services/api';
 import { authService } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
@@ -44,6 +45,7 @@ const changePasswordSchema = z
 type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 
 export default function ChangePasswordScreen() {
+  const theme = useBrandTheme();
   const user = useAuthStore((s) => s.user);
   const markPasswordChanged = useAuthStore((s) => s.markPasswordChanged);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export default function ChangePasswordScreen() {
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.flex1}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
           style={styles.flex1}
@@ -129,14 +131,14 @@ export default function ChangePasswordScreen() {
                 </Pressable>
               </View>
 
-              <View style={styles.iconBox}>
-                <KeyRound size={28} color="#0066FF" />
+              <View style={[styles.iconBox, { backgroundColor: theme.primarySoft }]}>
+                <KeyRound size={28} color={theme.primary} />
               </View>
 
               <Text style={styles.title}>Update your password</Text>
               <Text style={styles.subtitle}>
                 For your security, please set a new password before continuing
-                to Alphyn.
+                to {theme.appName}.
               </Text>
 
               {serverError ? (
@@ -201,7 +203,8 @@ export default function ChangePasswordScreen() {
               disabled={isSubmitting}
               style={({ pressed }) => [
                 styles.submitButton,
-                pressed && styles.submitButtonPressed,
+                { backgroundColor: theme.primary },
+                pressed && { backgroundColor: theme.primaryDark },
               ]}
             >
               {isSubmitting ? (

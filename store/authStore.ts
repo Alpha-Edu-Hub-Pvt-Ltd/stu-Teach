@@ -73,6 +73,7 @@ interface AuthState {
   supabaseClaimToken: string | null;
   user: UserSession | null;
   isHydrated: boolean;
+  persistSession: boolean;
   setSession: (
     token: string,
     user: UserSession,
@@ -92,6 +93,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   supabaseClaimToken: null,
   user: null,
   isHydrated: false,
+  persistSession: true,
   hasDismissedPasswordReminder: false,
 
   dismissPasswordReminder: () => set({ hasDismissedPasswordReminder: true }),
@@ -102,6 +104,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       token,
       user,
+      persistSession,
       supabaseClaimToken: supabaseClaimToken ?? null,
       hasDismissedPasswordReminder: false,
     });
@@ -129,6 +132,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setSupabaseClaimToken: async (claimToken) => {
     setClientSupabaseClaimToken(claimToken);
     set({ supabaseClaimToken: claimToken });
+    if (!get().persistSession) return;
     if (claimToken) {
       await secureStorage.setItem(STORAGE_KEYS.SUPABASE_CLAIM, claimToken);
     } else {
@@ -170,6 +174,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({
           token,
           user,
+          persistSession: true,
           supabaseClaimToken: validClaimToken,
           isHydrated: true,
         });
@@ -192,6 +197,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       token: null,
       supabaseClaimToken: null,
       user: null,
+      persistSession: true,
       hasDismissedPasswordReminder: false,
     });
     await Promise.all([
@@ -213,6 +219,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       mustChangePassword: false,
     };
     const nextToken = newToken || get().token;
+    const shouldPersist = get().persistSession;
     if (newToken) {
       setApiCredentials(newToken, currentUser.tenantId);
     }
@@ -221,11 +228,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       hasDismissedPasswordReminder: true,
       ...(newToken ? { token: newToken } : {}),
     });
-    await Promise.all([
-      secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser)),
-      ...(nextToken && newToken
-        ? [secureStorage.setItem(STORAGE_KEYS.TOKEN, nextToken)]
-        : []),
-    ]);
+    if (shouldPersist) {
+      await Promise.all([
+        secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser)),
+        ...(nextToken && newToken
+          ? [secureStorage.setItem(STORAGE_KEYS.TOKEN, nextToken)]
+          : []),
+      ]);
+    }
   },
 }));
