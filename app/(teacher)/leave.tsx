@@ -35,7 +35,11 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
-import { dispatchPushNotification } from '@/services/notifications';
+import {
+  dispatchPushNotification,
+  formatNotificationDate,
+  formatNotificationLabel,
+} from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { DatePickerField } from '@/components/ui/DatePickerField';
@@ -392,12 +396,16 @@ export default function TeacherLeaveScreen() {
       );
       if (updatedLeave?.applicant_id) {
         const isApproved = variables.status === 'APPROVED';
+        const startFmt = formatNotificationDate(updatedLeave.start_date);
+        const endFmt = formatNotificationDate(updatedLeave.end_date);
+        const dateRange = startFmt && endFmt && startFmt !== endFmt ? `${startFmt} – ${endFmt}` : startFmt || endFmt;
+        const leaveLabel = formatNotificationLabel(updatedLeave.leave_type, 'Leave');
         void dispatchPushNotification({
           institutionId: user?.tenantId,
           targetRoles: ['STUDENT'],
           targetUserIds: [updatedLeave.applicant_id],
-          title: isApproved ? 'Leave Request Approved' : 'Leave Request Rejected',
-          body: `Your ${updatedLeave.leave_type || 'leave'} request (${updatedLeave.start_date} to ${updatedLeave.end_date}) has been ${variables.status.toLowerCase()} by ${teacherFullName}.`,
+          title: isApproved ? 'Leave Approved' : 'Leave Rejected',
+          body: `Your ${leaveLabel} leave (${dateRange}) was ${variables.status.toLowerCase()}.`,
           category: 'circular',
           route: '/(student)/leave',
         });

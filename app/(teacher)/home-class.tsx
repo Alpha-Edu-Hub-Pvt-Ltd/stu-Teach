@@ -38,7 +38,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
-import { dispatchPushNotification } from '@/services/notifications';
+import {
+  dispatchPushNotification,
+  formatNotificationDate,
+} from '@/services/notifications';
 import {
   parseClassGradeSection,
   supabaseDataService,
@@ -466,11 +469,12 @@ export default function TeacherHomeClassScreen() {
           )
           .map((s) => s.id);
         if (absentStudentIds.length > 0) {
+          const dateFmt = formatNotificationDate(todayStr);
           void dispatchPushNotification({
             institutionId: resolvedInstitutionId,
             targetUserIds: absentStudentIds,
-            title: 'Attendance Update',
-            body: `You were marked absent for ${homeroom} on ${todayStr}.`,
+            title: 'Marked Absent',
+            body: `${homeroom} • ${dateFmt || todayStr}`,
             route: '/(student)/attendance',
             category: 'circular',
           }).catch(() => {});

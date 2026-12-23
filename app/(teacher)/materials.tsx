@@ -226,8 +226,8 @@ export default function TeacherMaterialsScreen() {
     onSuccess: (_data, vars) => {
       void dispatchPushNotification({
         institutionId: resolvedInstitutionId || user?.tenantId,
-        title: `New Study Material: ${vars.title}`,
-        body: `${vars.subject} • Class ${vars.classGrade}-${vars.section}`,
+        title: vars.title,
+        body: `New study material • ${vars.subject} • Class ${vars.classGrade}-${vars.section}`,
         category: 'homework',
         targetRoles: ['STUDENT'],
         route: '/(student)/(tabs)/academic?tab=materials',

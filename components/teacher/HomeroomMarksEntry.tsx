@@ -520,7 +520,7 @@ export function HomeroomMarksEntry({
           targetRoles: ['STUDENT'],
           targetUserIds: targetIds.length > 0 ? targetIds : undefined,
           title: 'Exam Results Published',
-          body: `${selectedSubject?.subject || 'Subject'} marks for ${parsedHomeroom.classGrade}-${parsedHomeroom.section} are now available.`,
+          body: `${selectedSubject?.subject || 'Subject'} • ${parsedHomeroom.classGrade}-${parsedHomeroom.section} marks are live.`,
           category: 'exam',
           route: '/(student)/(tabs)/examination',
         });

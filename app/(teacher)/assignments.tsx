@@ -40,7 +40,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
-import { dispatchPushNotification } from '@/services/notifications';
+import {
+  dispatchPushNotification,
+  formatNotificationDate,
+} from '@/services/notifications';
 import {
   parseClassGradeSection,
   supabaseDataService,
@@ -299,11 +302,12 @@ export default function TeacherAssignmentsScreen() {
     mutationFn: teacherService.createAssignment,
     onSuccess: (newAsg) => {
       void haptics.success();
+      const dueFmt = formatNotificationDate(newAsg.dueDate);
       void dispatchPushNotification({
         institutionId:
           facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
-        title: `New Assignment: ${newAsg.title}`,
-        body: `${newAsg.subject} for ${newAsg.targetClass} (Due ${newAsg.dueDate})`,
+        title: newAsg.title,
+        body: `${newAsg.subject} • ${newAsg.targetClass}${dueFmt ? ` • Due ${dueFmt}` : ''}`,
         category: 'homework',
         targetRoles: ['STUDENT'],
         route: '/(student)/(tabs)/academic?tab=assignments',

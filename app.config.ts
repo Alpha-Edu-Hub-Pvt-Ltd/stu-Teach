@@ -8,6 +8,7 @@ interface TenantConfig {
   scheme: string;
   iosBundleId: string;
   androidPackage: string;
+  googleServicesFile?: string;
   icon: string;
   adaptiveIcon: {
     backgroundColor: string;
@@ -65,6 +66,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     android: {
       package: tenant.androidPackage,
       versionCode: 7,
+      ...(tenant.googleServicesFile &&
+      fs.existsSync(path.join(__dirname, tenant.googleServicesFile))
+        ? { googleServicesFile: tenant.googleServicesFile }
+        : {}),
       softwareKeyboardLayoutMode: 'resize',
       allowBackup: false,
       blockedPermissions: ['android.permission.RECORD_AUDIO'],

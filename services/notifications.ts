@@ -204,6 +204,68 @@ export interface PushDispatchResult {
   skipped: number;
 }
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Strips HTML/Markdown/whitespace noise and truncates cleanly at a word boundary.
+ */
+export function cleanNotificationText(raw: unknown, maxLen = 140): string {
+  const str = String(raw ?? '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`~#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (str.length <= maxLen) return str;
+  const sliced = str.slice(0, Math.max(1, maxLen - 1));
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace > maxLen * 0.55 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[.,:;!?-]+$/, '')}…`;
+}
+
+/**
+ * Formats a Date or YYYY-MM-DD string into a compact human date (e.g. "23 Dec").
+ */
+export function formatNotificationDate(value: unknown): string {
+  if (!value) return '';
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getDate()} ${MONTHS_SHORT[value.getMonth()]}`;
+  }
+  const str = String(value).trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
+  if (isoMatch) {
+    const monthIdx = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+      return `${day} ${MONTHS_SHORT[monthIdx]}`;
+    }
+  }
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getDate()} ${MONTHS_SHORT[parsed.getMonth()]}`;
+  }
+  return str;
+}
+
+/**
+ * Normalizes enum-style labels ("SICK", "CASUAL_LEAVE") into title case ("Sick").
+ */
+export function formatNotificationLabel(value: unknown, fallback = 'Leave'): string {
+  const str = String(value ?? '').trim();
+  if (!str) return fallback;
+  return str
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 /**
  * Triggers a backend Expo Push notification dispatch for institutional updates
  * (new homework, study materials, or notices) without blocking the UI thread.
@@ -219,7 +281,9 @@ export async function dispatchPushNotification(params: {
   route?: string;
   data?: Record<string, unknown>;
 }): Promise<PushDispatchResult> {
-  if (!params.title.trim() || !params.body.trim()) {
+  const cleanTitle = cleanNotificationText(params.title, 65);
+  const cleanBody = cleanNotificationText(params.body, 140);
+  if (!cleanTitle || !cleanBody) {
     return { success: false, sent: 0, skipped: 0 };
   }
   try {
@@ -233,8 +297,8 @@ export async function dispatchPushNotification(params: {
       '/api/notifications/dispatch',
       {
         institutionId: params.institutionId || undefined,
-        title: params.title.trim(),
-        body: params.body.trim(),
+        title: cleanTitle,
+        body: cleanBody,
         category: params.category,
         targetRoles: params.targetRoles ?? ['STUDENT'],
         targetUserIds: params.targetUserIds,

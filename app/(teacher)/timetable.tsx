@@ -385,8 +385,8 @@ export default function TeacherTimetableScreen() {
         void dispatchPushNotification({
           institutionId:
             facultyBundleQuery.data?.teacher?.institution_id || user?.tenantId,
-          title: `Syllabus Updated: ${selectedSlot?.subject || 'Class'}`,
-          body: `${_data?.chapter_title || 'Daily lesson'} (${_data?.completion_pct ?? 0}% complete)`,
+          title: `${selectedSlot?.subject || 'Class'} Syllabus Updated`,
+          body: `${_data?.chapter_title || 'Daily lesson'} • ${_data?.completion_pct ?? 0}% complete`,
           category: 'homework',
           targetRoles: ['STUDENT'],
           targetUserIds: matchedRosterIds,

@@ -4,6 +4,7 @@
   "scheme": "alphaeduhub",
   "iosBundleId": "in.alphaeduhub.mobile",
   "androidPackage": "in.alphaeduhub.mobile",
+  "googleServicesFile": "./tenants/alphyn/google-services.json",
   "icon": "./assets/icon.png",
   "adaptiveIcon": {
     "backgroundColor": "#FFFFFF",
@@ -15,7 +16,7 @@
     "image": "./assets/splash-icon.png",
     "backgroundColor": "#FFFFFF"
   },
-  "notificationIcon": "./assets/android-icon-monochrome.png",
+  "notificationIcon": "./assets/notification-icon.png",
   "notificationColor": "#0066FF",
   "brand": {
     "institutionId": null,
