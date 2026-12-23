@@ -587,9 +587,17 @@ export default function TeacherMaterialsScreen() {
 
       {/* 2-Step Upload Material Modal */}
       {isUploadModalOpen && (
-      <Modal visible transparent animationType="slide">
+      <Modal
+        visible
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setIsUploadModalOpen(false);
+          setUploadStep(1);
+        }}
+      >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}
         >
           <View style={styles.modalContent}>

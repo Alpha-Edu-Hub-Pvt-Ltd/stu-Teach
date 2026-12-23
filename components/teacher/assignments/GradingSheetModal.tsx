@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -48,6 +49,7 @@ export function GradingSheetModal({
   onClose,
   onSave,
 }: GradingSheetModalProps) {
+  const insets = useSafeAreaInsets();
   const [gradeMarks, setGradeMarks] = useState(() =>
     submission.obtainedMarks !== undefined ? String(submission.obtainedMarks) : ''
   );
@@ -80,10 +82,10 @@ export function GradingSheetModal({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.modalOverlay}
       >
-        <View style={styles.gradingSheet}>
+        <View style={[styles.gradingSheet, { paddingBottom: Math.max(insets.bottom + 14, 20) }]}>
           <View style={styles.gradingHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.gradingTitle}>Evaluate &amp; Inspect Response</Text>
@@ -207,6 +209,7 @@ export function GradingSheetModal({
                   style={styles.inputField}
                   keyboardType="numeric"
                   placeholder={`0 - ${submission.maxMarks}`}
+                  placeholderTextColor="#94A3B8"
                   value={gradeMarks}
                   onChangeText={setGradeMarks}
                 />
@@ -219,6 +222,7 @@ export function GradingSheetModal({
                   style={[styles.inputField, { height: 78, textAlignVertical: 'top' }]}
                   multiline
                   placeholder="Enter constructive academic remarks..."
+                  placeholderTextColor="#94A3B8"
                   value={gradeFeedback}
                   onChangeText={setGradeFeedback}
                 />

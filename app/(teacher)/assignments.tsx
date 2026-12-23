@@ -999,9 +999,14 @@ export default function TeacherAssignmentsScreen() {
       {/* MANUAL ASSIGNMENT & ONLINE TEST WIZARD                           */}
       {/* ================================================================ */}
       {isCreateModalOpen && (
-        <Modal visible transparent animationType="slide">
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={() => setIsCreateModalOpen(false)}
+        >
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.modalOverlay}
           >
             <View style={styles.createModalContent}>

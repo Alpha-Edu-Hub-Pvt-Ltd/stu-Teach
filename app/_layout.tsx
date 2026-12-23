@@ -60,6 +60,8 @@ function RootLayout() {
   const toastMessage = useToastStore((s) => s.message);
   const [isBiometricLocked, setIsBiometricLocked] = useState(false);
   const isBiometricLockedRef = useRef(false);
+  const isBiometricPromptOpenRef = useRef(false);
+  const lastBiometricUnlockAtRef = useRef(0);
   const pendingNotificationRouteRef = useRef<string | null>(null);
   const appStateRef = useRef<string>(AppState.currentState ?? 'active');
   const initialLockCheckedRef = useRef(false);
@@ -100,12 +102,13 @@ function RootLayout() {
         '/leave': isTeacher ? '/(teacher)/leave' : '/(student)/leave',
         '/academic': isTeacher ? '/(teacher)/(tabs)/academic' : '/(student)/(tabs)/academic',
         '/examination': isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination',
-        '/assignments': isTeacher ? '/(teacher)/assignments' : '/(student)/(tabs)/academic',
-        '/materials': isTeacher ? '/(teacher)/materials' : '/(student)/(tabs)/academic',
+        '/assignments': isTeacher ? '/(teacher)/assignments' : '/(student)/(tabs)/academic?tab=assignments',
+        '/materials': isTeacher ? '/(teacher)/materials' : '/(student)/(tabs)/academic?tab=materials',
         '/timetable': isTeacher ? '/(teacher)/timetable' : '/(student)/(tabs)/academic',
         '/fees': isTeacher ? '/(teacher)/(tabs)/home' : '/(student)/fees',
         '/attendance': isTeacher ? '/(teacher)/home-class' : '/(student)/attendance',
         '/salary': isTeacher ? '/(teacher)/salary' : '/(student)/(tabs)/home',
+        '/payroll': isTeacher ? '/(teacher)/salary' : '/(student)/(tabs)/home',
       };
 
       const qIdx = rawRoute.indexOf('?');
@@ -113,14 +116,16 @@ function RootLayout() {
       const rawQuery = qIdx >= 0 ? rawRoute.slice(qIdx) : '';
 
       let resolvedRoute = '';
-      if (rawRoute.startsWith('/(teacher)') || rawRoute.startsWith('/(student)')) {
+      if (rawPath === '/(teacher)/payroll') {
+        resolvedRoute = `/(teacher)/salary${rawQuery}`;
+      } else if (rawRoute.startsWith('/(teacher)') || rawRoute.startsWith('/(student)')) {
         resolvedRoute = rawRoute;
       } else if (rawPath && genericRouteMap[rawPath]) {
-        resolvedRoute = `${genericRouteMap[rawPath]}${rawQuery}`;
+        resolvedRoute = `${genericRouteMap[rawPath]}${genericRouteMap[rawPath].includes('?') && rawQuery ? `&${rawQuery.slice(1)}` : rawQuery}`;
       } else if (rawCategory === 'exam') {
         resolvedRoute = isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination';
       } else if (rawCategory === 'homework') {
-        resolvedRoute = isTeacher ? '/(teacher)/assignments' : '/(student)/(tabs)/academic';
+        resolvedRoute = isTeacher ? '/(teacher)/assignments' : '/(student)/(tabs)/academic?tab=assignments';
       } else if (rawCategory === 'circular') {
         resolvedRoute = isTeacher ? '/(teacher)/notices' : '/(student)/notices';
       }
@@ -138,16 +143,23 @@ function RootLayout() {
   );
 
   const triggerBiometricUnlock = useCallback(async () => {
-    const ok = await authenticateWithBiometrics('Unlock Alphyn');
-    if (ok) {
-      isBiometricLockedRef.current = false;
-      setIsBiometricLocked(false);
-      const pendingRoute = pendingNotificationRouteRef.current;
-      pendingNotificationRouteRef.current = null;
-      const currentUser = useAuthStore.getState().user;
-      if (pendingRoute && isRouteAllowedForRole(pendingRoute, currentUser?.role)) {
-        router.push(pendingRoute as never);
+    if (isBiometricPromptOpenRef.current) return;
+    isBiometricPromptOpenRef.current = true;
+    try {
+      const ok = await authenticateWithBiometrics('Unlock Alphyn');
+      if (ok) {
+        lastBiometricUnlockAtRef.current = Date.now();
+        isBiometricLockedRef.current = false;
+        setIsBiometricLocked(false);
+        const pendingRoute = pendingNotificationRouteRef.current;
+        pendingNotificationRouteRef.current = null;
+        const currentUser = useAuthStore.getState().user;
+        if (pendingRoute && isRouteAllowedForRole(pendingRoute, currentUser?.role)) {
+          router.push(pendingRoute as never);
+        }
       }
+    } finally {
+      isBiometricPromptOpenRef.current = false;
     }
   }, [isRouteAllowedForRole]);
 
@@ -199,7 +211,13 @@ function RootLayout() {
         const current = useAuthStore.getState();
         if (current.token && current.user?.userId) {
           void getBiometricLockEnabled(current.user.userId).then((enabled) => {
-            if (enabled && !isBiometricLockedRef.current) {
+            const recentlyUnlocked = Date.now() - lastBiometricUnlockAtRef.current < 3000;
+            if (
+              enabled &&
+              !isBiometricLockedRef.current &&
+              !isBiometricPromptOpenRef.current &&
+              !recentlyUnlocked
+            ) {
               isBiometricLockedRef.current = true;
               setIsBiometricLocked(true);
               void triggerBiometricUnlock();
@@ -419,6 +437,7 @@ function BiometricLockOverlay({
         zIndex: 9998,
       }}
     >
+      <StatusBar style="dark" />
       <View
         style={{
           width: 68,
