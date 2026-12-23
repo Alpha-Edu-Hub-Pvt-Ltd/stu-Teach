@@ -30,16 +30,35 @@ let supabaseClaimToken: string | null = null;
 let supabaseClaimRefresher: (() => Promise<string | null>) | null = null;
 let inFlightClaimRefresh: Promise<string | null> | null = null;
 
+function decodeBase64UrlUtf8(segment: string): string {
+  const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+  if (typeof globalThis.atob === 'function') {
+    return globalThis.atob(padded);
+  }
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let output = '';
+  for (let i = 0; i < padded.length; i += 4) {
+    const a = chars.indexOf(padded[i]);
+    const b = chars.indexOf(padded[i + 1]);
+    const c = padded[i + 2] === '=' ? -1 : chars.indexOf(padded[i + 2]);
+    const d = padded[i + 3] === '=' ? -1 : chars.indexOf(padded[i + 3]);
+    if (a < 0 || b < 0) break;
+    output += String.fromCharCode((a << 2) | (b >> 4));
+    if (c >= 0) output += String.fromCharCode(((b & 15) << 4) | (c >> 2));
+    if (d >= 0) output += String.fromCharCode(((c & 3) << 6) | d);
+  }
+  return output;
+}
+
 function isClaimTokenExpiredOrStale(token: string | null): boolean {
   if (!token) return true;
-  const dotIdx = token.indexOf('.');
-  if (dotIdx <= 0) return false;
+  const parts = token.split('.');
+  if (parts.length < 2) return false;
+  const payloadSegment = parts.length >= 3 ? parts[1] : parts[0];
+  if (!payloadSegment) return false;
   try {
-    const payloadB64Url = token.slice(0, dotIdx);
-    const base64 = payloadB64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    if (typeof globalThis.atob !== 'function') return false;
-    const json = globalThis.atob(padded);
+    const json = decodeBase64UrlUtf8(payloadSegment);
     const parsed = JSON.parse(json) as { exp?: unknown };
     if (typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)) {
       return Date.now() >= (parsed.exp - 60) * 1000;
@@ -763,8 +782,9 @@ async function supabaseFetch<T>(
     throw new Error('Supabase configuration is missing in this build.');
   }
 
+  let proactivelyRefreshed = false;
   if ((!supabaseClaimToken || isClaimTokenExpiredOrStale(supabaseClaimToken)) && supabaseClaimRefresher) {
-    await refreshClaimOnce();
+    proactivelyRefreshed = Boolean(await refreshClaimOnce());
   }
 
   const execute = async (): Promise<Response> => {
@@ -798,7 +818,7 @@ async function supabaseFetch<T>(
   };
 
   let res = await execute();
-  if ((res.status === 401 || res.status === 403) && supabaseClaimRefresher) {
+  if ((res.status === 401 || res.status === 403) && supabaseClaimRefresher && !proactivelyRefreshed) {
     const fresh = await refreshClaimOnce();
     if (fresh) {
       res = await execute();
@@ -815,7 +835,11 @@ async function supabaseFetch<T>(
   if (!rawText) {
     return undefined as T;
   }
-  return JSON.parse(rawText) as T;
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    throw new Error('Received an unexpected response from the server. Please try again.');
+  }
 }
 
 export const supabaseDataService = {

@@ -17,7 +17,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
@@ -59,6 +59,7 @@ import { haptics } from '@/utils/haptics';
 import { showAppAlert } from '@/store/dialogStore';
 
 export default function TeacherProfileScreen() {
+  const insets = useSafeAreaInsets();
   const theme = useBrandTheme();
   const biometricFeatureEnabled = useFeatureFlag('biometric_lock', true);
   const user = useAuthStore((s) => s.user);
@@ -771,12 +772,17 @@ export default function TeacherProfileScreen() {
 
       {/* Edit Dossier Modal */}
       {isEditDossierModalOpen && (
-      <Modal visible transparent animationType="slide">
+      <Modal
+        visible
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsEditDossierModalOpen(false)}
+      >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}
         >
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Edit Faculty Dossier</Text>
               <Pressable onPress={() => setIsEditDossierModalOpen(false)}>
@@ -839,6 +845,7 @@ export default function TeacherProfileScreen() {
                 <TextInput
                   style={styles.textInput}
                   placeholder="M.Sc. Mathematics, B.Ed."
+                  placeholderTextColor="#94A3B8"
                   value={editQualifications}
                   onChangeText={setEditQualifications}
                 />
@@ -847,6 +854,7 @@ export default function TeacherProfileScreen() {
                 <TextInput
                   style={styles.textInput}
                   placeholder="Residential address"
+                  placeholderTextColor="#94A3B8"
                   value={editAddress}
                   onChangeText={setEditAddress}
                 />
@@ -856,6 +864,7 @@ export default function TeacherProfileScreen() {
                   style={styles.textInput}
                   keyboardType="phone-pad"
                   placeholder="+91 91234 56789"
+                  placeholderTextColor="#94A3B8"
                   value={editAltPhone}
                   onChangeText={setEditAltPhone}
                 />
@@ -865,6 +874,7 @@ export default function TeacherProfileScreen() {
                   style={styles.textInput}
                   keyboardType="phone-pad"
                   placeholder="+91 87077 26019"
+                  placeholderTextColor="#94A3B8"
                   value={editEmergencyPhone}
                   onChangeText={setEditEmergencyPhone}
                 />
@@ -873,6 +883,7 @@ export default function TeacherProfileScreen() {
                 <TextInput
                   style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
                   placeholder="Share your academic specialization, teaching background and focus..."
+                  placeholderTextColor="#94A3B8"
                   multiline
                   numberOfLines={3}
                   value={editBio}

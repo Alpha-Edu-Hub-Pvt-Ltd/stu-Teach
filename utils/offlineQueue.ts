@@ -59,11 +59,15 @@ export function isLikelyNetworkError(err: unknown): boolean {
   const msg = String(anyErr.message || '').toLowerCase();
   return (
     anyErr.code === 'ERR_NETWORK' ||
+    anyErr.code === 'ECONNABORTED' ||
+    anyErr.code === 'ETIMEDOUT' ||
     msg.includes('network') ||
     msg.includes('fetch') ||
     msg.includes('timeout') ||
+    msg.includes('timed out') ||
     msg.includes('offline') ||
-    msg.includes('abort')
+    msg.includes('abort') ||
+    /\b50[0234]\b/.test(msg)
   );
 }
 

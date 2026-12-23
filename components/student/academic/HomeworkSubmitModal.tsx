@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { FileCheck2, FileText, Send, X } from 'lucide-react-native';
 import { AssignmentItem } from '@/features/assignments';
@@ -46,6 +47,7 @@ export function HomeworkSubmitModal({
   onClose,
   onSubmit,
 }: HomeworkSubmitModalProps) {
+  const insets = useSafeAreaInsets();
   const [homeworkAnswerText, setHomeworkAnswerText] = useState('');
   const [pickedSubmissionFile, setPickedSubmissionFile] = useState<{
     uri: string;
@@ -167,10 +169,10 @@ export function HomeworkSubmitModal({
   return (
     <Modal visible transparent animationType="slide" onRequestClose={handleRequestClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.modalOverlay}
       >
-        <View style={styles.homeworkModalCard}>
+        <View style={[styles.homeworkModalCard, { paddingBottom: Math.max(insets.bottom + 14, 20) }]}>
           <View style={styles.modalHeaderRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.modalHeaderTitle}>Submit Assignment</Text>
@@ -199,6 +201,7 @@ export function HomeworkSubmitModal({
                   style={[styles.textInput, { height: 95, textAlignVertical: 'top' }]}
                   multiline
                   placeholder="Type your complete solution or response..."
+                  placeholderTextColor="#94A3B8"
                   value={homeworkAnswerText}
                   onChangeText={setHomeworkAnswerText}
                 />

@@ -129,9 +129,11 @@ function normalizeHeaders(headers?: Headers): Record<string, string> {
 function isAuthEndpoint(url: string): boolean {
   return (
     url.includes('/api/auth/login') ||
+    url.includes('/api/auth/logout') ||
     url.includes('/api/auth/change-password') ||
     url.includes('/api/auth/forgot-password') ||
-    url.includes('/api/auth/reset-password')
+    url.includes('/api/auth/reset-password') ||
+    url.includes('/api/monitoring/mobile-crash')
   );
 }
 
@@ -159,6 +161,7 @@ async function request<T>(
   }
 
   let res: Response;
+  let rawText = '';
   try {
     res = await fetch(fullUrl, {
       method,
@@ -169,8 +172,8 @@ async function request<T>(
           : JSON.stringify(data),
       signal: controller.signal,
     });
+    rawText = await res.text().catch(() => '');
   } catch (err) {
-    clearTimeout(timeoutId);
     if (err instanceof Error && err.name === 'AbortError') {
       throw new ApiError('Request timed out. Check your internet connection.', {
         code: 'ECONNABORTED',
@@ -187,17 +190,12 @@ async function request<T>(
 
   const responseHeaders = normalizeHeaders(res.headers);
   let parsedData: unknown = undefined;
-  try {
-    const rawText = await res.text();
-    if (rawText) {
-      try {
-        parsedData = JSON.parse(rawText);
-      } catch {
-        parsedData = rawText;
-      }
+  if (rawText) {
+    try {
+      parsedData = JSON.parse(rawText);
+    } catch {
+      parsedData = rawText;
     }
-  } catch {
-    parsedData = undefined;
   }
 
   if (!res.ok) {
