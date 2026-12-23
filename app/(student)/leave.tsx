@@ -29,7 +29,11 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
-import { dispatchPushNotification } from '@/services/notifications';
+import {
+  dispatchPushNotification,
+  formatNotificationDate,
+  formatNotificationLabel,
+} from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
@@ -141,12 +145,16 @@ export default function StudentLeaveScreen() {
       }
       const homeroomTeacherId = studentBundleQuery.data?.homeroom?.homeroom_teacher_id;
       if (homeroomTeacherId) {
+        const startFmt = formatNotificationDate(startDate);
+        const endFmt = formatNotificationDate(endDate);
+        const dateRange = startFmt && endFmt && startFmt !== endFmt ? `${startFmt} – ${endFmt}` : startFmt || endFmt;
+        const leaveLabel = formatNotificationLabel(selectedType, 'Leave');
         void dispatchPushNotification({
           institutionId: resolvedInstitutionId,
           targetRoles: ['TEACHER'],
           targetUserIds: [homeroomTeacherId],
-          title: 'New Student Leave Request',
-          body: `${studentName} applied for ${selectedType} (${startDate} to ${endDate}).`,
+          title: 'Student Leave Request',
+          body: `${studentName} requested ${leaveLabel} leave (${dateRange}).`,
           category: 'circular',
           route: '/(teacher)/leave',
         });

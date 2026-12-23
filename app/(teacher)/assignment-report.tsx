@@ -40,7 +40,10 @@ import {
   Users,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
-import { dispatchPushNotification } from '@/services/notifications';
+import {
+  dispatchPushNotification,
+  formatNotificationDate,
+} from '@/services/notifications';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { showSuccessToast } from '@/store/toastStore';
@@ -163,10 +166,11 @@ export default function AssignmentResultReportScreen() {
     mutationFn: async (params: { studentIds?: string[]; label: string }) => {
       if (!assignment) throw new Error('Assignment details not loaded.');
       const instId = bundle?.teacher?.institution_id || user?.tenantId || '';
+      const dueFmt = formatNotificationDate(assignment.dueDate);
       const res = await dispatchPushNotification({
         institutionId: instId,
-        title: `Submission Reminder: ${assignment.title}`,
-        body: `Please submit your ${assignment.subject} task before ${assignment.dueDate}.`,
+        title: `Reminder: ${assignment.title}`,
+        body: `Submit ${assignment.subject}${dueFmt ? ` before ${dueFmt}` : ''}.`,
         category: 'homework',
         targetRoles: ['STUDENT'],
         targetUserIds: params.studentIds && params.studentIds.length > 0 ? params.studentIds : undefined,
