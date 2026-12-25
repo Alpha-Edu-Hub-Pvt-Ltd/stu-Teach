@@ -3,6 +3,8 @@ import { supabaseDataService } from '@/services/supabase';
 
 const QUEUE_KEY = 'alpha_eduhub_offline_write_queue_v1';
 const MAX_RETRY_COUNT = 5;
+const MAX_QUEUE_SIZE = 100;
+let queueGeneration = 0;
 
 export type OfflineMutation =
   | {
@@ -95,6 +97,7 @@ async function writeOfflineQueue(items: OfflineMutation[]): Promise<void> {
 }
 
 export async function clearOfflineQueue(): Promise<void> {
+  queueGeneration += 1;
   await withQueueLock(() => writeOfflineQueue([]));
 }
 
@@ -128,8 +131,12 @@ export async function enqueueOfflineMutation(
 ): Promise<number> {
   return withQueueLock(async () => {
     const current = await readOfflineQueue();
+    const trimmed =
+      current.length >= MAX_QUEUE_SIZE
+        ? current.slice(current.length - MAX_QUEUE_SIZE + 1)
+        : current;
     const next: OfflineMutation[] = [
-      ...current,
+      ...trimmed,
       {
         ...mutation,
         id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -153,9 +160,10 @@ export async function flushOfflineQueue(): Promise<{
     return { syncedCount: 0, remainingCount: items.length };
   }
   isFlushing = true;
+  const startGen = queueGeneration;
   try {
     const queue = await withQueueLock(() => readOfflineQueue());
-    if (queue.length === 0) {
+    if (queue.length === 0 || startGen !== queueGeneration) {
       return { syncedCount: 0, remainingCount: 0 };
     }
 
@@ -164,6 +172,9 @@ export async function flushOfflineQueue(): Promise<{
     const retryCountUpdates = new Map<string, number>();
 
     for (const item of queue) {
+      if (startGen !== queueGeneration) {
+        return { syncedCount: succeededIds.size, remainingCount: 0 };
+      }
       try {
         if (item.type === 'SAVE_HOMEROOM_ATTENDANCE') {
           await supabaseDataService.saveHomeroomAttendance(item.payload);
@@ -188,6 +199,9 @@ export async function flushOfflineQueue(): Promise<{
       }
     }
 
+    if (startGen !== queueGeneration) {
+      return { syncedCount: succeededIds.size, remainingCount: 0 };
+    }
     const remainingCount = await withQueueLock(async () => {
       const latestQueue = await readOfflineQueue();
       const nextQueue = latestQueue

@@ -4,11 +4,18 @@ import { Platform } from 'react-native';
 const extraApiUrl = (
   Constants.expoConfig?.extra as { apiUrl?: string } | undefined
 )?.apiUrl;
-const API_BASE_URL = (
+const RAW_API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
   extraApiUrl ||
   'https://alphaeduhub.in'
 ).trim();
+const API_BASE_URL =
+  !__DEV__ &&
+  RAW_API_BASE_URL.startsWith('http://') &&
+  !RAW_API_BASE_URL.includes('localhost') &&
+  !RAW_API_BASE_URL.includes('127.0.0.1')
+    ? RAW_API_BASE_URL.replace(/^http:\/\//, 'https://')
+    : RAW_API_BASE_URL;
 
 let authToken: string | null = null;
 let authTenantId: string | null = null;
@@ -137,7 +144,17 @@ function isAuthEndpoint(url: string): boolean {
   );
 }
 
-async function request<T>(
+function isRetryableGetFailure(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const apiErr = err as { code?: string; response?: { status?: number } };
+  const status = apiErr.response?.status;
+  if (typeof status === 'number') {
+    return status === 502 || status === 503 || status === 504 || status === 429;
+  }
+  return true;
+}
+
+async function requestOnce<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   data?: unknown,
@@ -222,6 +239,29 @@ async function request<T>(
     status: res.status,
     headers: responseHeaders,
   };
+}
+
+async function request<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string,
+  data?: unknown,
+  config?: ApiRequestConfig
+): Promise<ApiResponse<T>> {
+  const maxRetries = method === 'GET' ? 2 : 0;
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await requestOnce<T>(method, url, data, config);
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxRetries || !isRetryableGetFailure(err)) {
+        throw err;
+      }
+      const backoffMs = 120 * (attempt + 1) + Math.floor(Math.random() * 60);
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+    }
+  }
+  throw lastError;
 }
 
 export const apiClient = {

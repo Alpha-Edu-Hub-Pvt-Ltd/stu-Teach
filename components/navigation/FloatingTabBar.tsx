@@ -250,6 +250,8 @@ export const FloatingTabBar = React.memo(function FloatingTabBar({
                 {renderIcon(isFocused ? '#FFFFFF' : '#64748B')}
               </View>
               <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
                 style={[
                   styles.tabLabel,
                   { color: isFocused ? resolvedActiveColor : '#64748B' },
