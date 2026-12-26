@@ -361,7 +361,11 @@ export default function DriverHomeScreen() {
       >
         {busesQuery.isError ? (
           <QueryErrorBanner
-            message="Unable to load transport schedule. Pull down to retry."
+            message={
+              busesQuery.error instanceof Error && busesQuery.error.message
+                ? busesQuery.error.message
+                : 'Unable to load transport schedule. Pull down to retry.'
+            }
             onRetry={() => void busesQuery.refetch()}
           />
         ) : null}

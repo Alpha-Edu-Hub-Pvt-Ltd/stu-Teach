@@ -614,6 +614,16 @@ export interface LessonLogRecord {
   created_at?: string;
 }
 
+export interface MobileCalendarEvent {
+  id: string;
+  event_date: string; // YYYY-MM-DD
+  title: string;
+  description?: string | null;
+  event_type: 'school' | 'exam' | 'holiday' | 'meeting' | 'class' | string;
+  target_audience: 'all' | 'students' | 'teachers' | string;
+  class_id?: string | null;
+}
+
 export interface StudentCompleteBundle {
   student: Record<string, any> | null;
   institution: Record<string, any> | null;
@@ -645,6 +655,7 @@ export interface StudentCompleteBundle {
   lesson_logs?: LessonLogRecord[];
   leaves: LeaveApplicationRecord[];
   notices: NoticeRecord[];
+  calendar_events?: MobileCalendarEvent[];
 }
 
 export interface FacultyAssignedClassSummary {
@@ -677,6 +688,7 @@ export interface FacultyCompleteBundle {
   leaves: LeaveApplicationRecord[];
   homeroom_pending_leaves: LeaveApplicationRecord[];
   notices: NoticeRecord[];
+  calendar_events?: MobileCalendarEvent[];
 }
 
 /**

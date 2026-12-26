@@ -100,6 +100,8 @@ function RootLayout() {
       const isTeacher = activeUser.role === 'TEACHER';
       const genericRouteMap: Record<string, string> = {
         '/notices': isTeacher ? '/(teacher)/notices' : '/(student)/notices',
+        '/calendar': isTeacher ? '/(teacher)/calendar' : '/(student)/calendar',
+        '/grievances': isTeacher ? '/(teacher)/grievances' : '/(student)/grievances',
         '/leave': isTeacher ? '/(teacher)/leave' : '/(student)/leave',
         '/academic': isTeacher ? '/(teacher)/(tabs)/academic' : '/(student)/(tabs)/academic',
         '/examination': isTeacher ? '/(teacher)/(tabs)/evaluation' : '/(student)/(tabs)/examination',

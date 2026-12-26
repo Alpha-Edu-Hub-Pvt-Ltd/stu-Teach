@@ -19,6 +19,7 @@ const API_BASE_URL =
 
 let authToken: string | null = null;
 let authTenantId: string | null = null;
+let lastCredentialSetAt = 0;
 let onUnauthorizedCallback: (() => void) | null = null;
 
 /**
@@ -27,6 +28,7 @@ let onUnauthorizedCallback: (() => void) | null = null;
 export function setApiCredentials(token: string | null, tenantId: string | null) {
   authToken = token;
   authTenantId = tenantId;
+  lastCredentialSetAt = token ? Date.now() : 0;
 }
 
 /**
@@ -137,9 +139,11 @@ function isAuthEndpoint(url: string): boolean {
   return (
     url.includes('/api/auth/login') ||
     url.includes('/api/auth/logout') ||
+    url.includes('/api/auth/mobile-claim') ||
     url.includes('/api/auth/change-password') ||
     url.includes('/api/auth/forgot-password') ||
     url.includes('/api/auth/reset-password') ||
+    url.includes('/api/notifications/register') ||
     url.includes('/api/monitoring/mobile-crash')
   );
 }
@@ -216,7 +220,8 @@ async function requestOnce<T>(
   }
 
   if (!res.ok) {
-    if (res.status === 401 && !isAuthEndpoint(url)) {
+    const isFreshLoginWindow = lastCredentialSetAt > 0 && Date.now() - lastCredentialSetAt < 3000;
+    if (res.status === 401 && !isAuthEndpoint(url) && !isFreshLoginWindow) {
       onUnauthorizedCallback?.();
     }
     const errBody = parsedData as

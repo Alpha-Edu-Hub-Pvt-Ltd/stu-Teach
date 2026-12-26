@@ -100,7 +100,7 @@ interface QuickActionItem {
   label: string;
   badge?: number;
   icon: React.ReactNode;
-  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave';
+  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave' | 'calendar' | 'grievances';
 }
 
 function formatFeeStatus(status?: string): string {
@@ -135,6 +135,14 @@ export default function StudentHomeScreen() {
     void haptics.selection();
     if (key === 'attendance' || target === 'attendance') {
       router.push('/(student)/attendance');
+      return;
+    }
+    if (key === 'calendar' || target === 'calendar') {
+      router.push('/(student)/calendar' as never);
+      return;
+    }
+    if (key === 'grievances' || target === 'grievances') {
+      router.push('/(student)/grievances' as never);
       return;
     }
     if (key === 'notices' || target === 'notices') {
@@ -477,6 +485,18 @@ export default function StudentHomeScreen() {
         label: 'Leave',
         icon: <DoorOpen size={22} color="#1D6FE8" strokeWidth={2} />,
         target: 'leave',
+      },
+      {
+        key: 'calendar',
+        label: 'Calendar',
+        icon: <Calendar size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'calendar',
+      },
+      {
+        key: 'grievances',
+        label: 'Grievances',
+        icon: <FileText size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'grievances',
       },
       {
         key: 'profile',

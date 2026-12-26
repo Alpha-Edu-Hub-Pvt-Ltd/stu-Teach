@@ -61,6 +61,8 @@ type TeacherRoute =
   | 'leave'
   | 'salary'
   | 'enter-marks'
+  | 'calendar'
+  | 'grievances'
   | 'notices';
 
 interface SpotlightBanner {
@@ -451,6 +453,18 @@ export default function TeacherHomeScreen() {
         label: 'Timetable',
         icon: <Clock size={22} color="#059669" strokeWidth={2.2} />,
         target: 'timetable',
+      },
+      {
+        key: 'calendar',
+        label: 'Calendar',
+        icon: <CalendarCheck size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'calendar',
+      },
+      {
+        key: 'grievances',
+        label: 'Grievances',
+        icon: <Megaphone size={22} color="#059669" strokeWidth={2.2} />,
+        target: 'grievances',
       },
     ],
     [unreadNoticesCount]

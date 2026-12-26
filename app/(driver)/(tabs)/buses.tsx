@@ -137,7 +137,11 @@ export default function DriverBusesScreen() {
       >
         {busesQuery.isError ? (
           <QueryErrorBanner
-            message="Could not fetch buses. Pull down to retry."
+            message={
+              busesQuery.error instanceof Error && busesQuery.error.message
+                ? busesQuery.error.message
+                : 'Could not fetch buses. Pull down to retry.'
+            }
             onRetry={() => void busesQuery.refetch()}
           />
         ) : null}
