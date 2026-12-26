@@ -72,8 +72,9 @@ function RootLayout() {
   }, [isBiometricLocked]);
 
   const isRouteAllowedForRole = useCallback(
-    (route: string, role?: 'STUDENT' | 'TEACHER') => {
+    (route: string, role?: 'STUDENT' | 'TEACHER' | 'DRIVER') => {
       if (!role) return false;
+      if (route.startsWith('/(driver)')) return role === 'DRIVER';
       if (route.startsWith('/(teacher)')) return role === 'TEACHER';
       if (route.startsWith('/(student)')) return role === 'STUDENT';
       return false;
@@ -381,6 +382,7 @@ function RootLayout() {
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(student)" />
               <Stack.Screen name="(teacher)" />
+              <Stack.Screen name="(driver)" />
             </Stack>
             <SuccessToast visible={toastVisible} message={toastMessage} />
             <AppDialog />

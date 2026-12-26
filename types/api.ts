@@ -1,4 +1,55 @@
-export type AppRole = 'STUDENT' | 'TEACHER';
+export type AppRole = 'STUDENT' | 'TEACHER' | 'DRIVER';
+
+export interface BusStopItem {
+  name?: string;
+  stop_name?: string;
+  label?: string;
+  time?: string;
+  eta?: string;
+  order?: number;
+}
+
+export interface BusRouteItem {
+  id: string;
+  bus_id: string | null;
+  route_name: string;
+  stops: Array<BusStopItem | string>;
+}
+
+export interface BusTripStopLog {
+  name: string;
+  at?: string;
+  by?: string;
+}
+
+export interface BusTripItem {
+  id: string;
+  bus_id: string;
+  bus_number: string;
+  route_id?: string | null;
+  conductor_id?: string | null;
+  conductor_name?: string | null;
+  trip_type: 'MORNING_PICKUP' | 'AFTERNOON_DROP' | string;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'EMERGENCY' | string;
+  current_checkpoint?: string | null;
+  stops_completed?: BusTripStopLog[] | null;
+  started_at?: string | null;
+  ended_at?: string | null;
+}
+
+export interface DriverBusItem {
+  id: string;
+  bus_number: string;
+  registration_plate?: string | null;
+  capacity?: number | null;
+  driver_name?: string | null;
+  driver_phone?: string | null;
+  conductor_staff_id?: string | null;
+  conductor_name?: string | null;
+  routes: BusRouteItem[];
+  activeTrip: BusTripItem | null;
+  isAssignedToMe?: boolean;
+}
 
 export interface UserSession {
   userId: string;

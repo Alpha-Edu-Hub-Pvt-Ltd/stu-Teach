@@ -155,7 +155,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           !isJwtExpired(token) &&
           Boolean(user?.userId) &&
           Boolean(user?.tenantId) &&
-          (normalizedRole === 'STUDENT' || normalizedRole === 'TEACHER' || normalizedRole === 'FACULTY');
+          (normalizedRole === 'STUDENT' ||
+            normalizedRole === 'TEACHER' ||
+            normalizedRole === 'FACULTY' ||
+            normalizedRole === 'DRIVER');
 
         if (!hasValidSession) {
           await get().clearSession();

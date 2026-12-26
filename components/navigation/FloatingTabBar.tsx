@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Award, BookOpen, Calendar, GraduationCap, Home, User } from 'lucide-react-native';
+import { Award, BookOpen, Bus, Calendar, GraduationCap, Home, User } from 'lucide-react-native';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { useBrandTheme } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
@@ -45,6 +45,7 @@ const TAB_ICONS: Record<string, (color: string) => React.ReactNode> = {
   examination: (color) => <Calendar size={18} color={color} strokeWidth={2.2} />,
   classes: (color) => <GraduationCap size={18} color={color} strokeWidth={2.2} />,
   evaluation: (color) => <Award size={18} color={color} strokeWidth={2.2} />,
+  buses: (color) => <Bus size={18} color={color} strokeWidth={2.2} />,
   profile: (color) => <User size={18} color={color} strokeWidth={2.2} />,
 };
 
@@ -54,6 +55,7 @@ const TAB_LABELS: Record<string, string> = {
   examination: 'Examination',
   classes: 'Classes',
   evaluation: 'Evaluation',
+  buses: 'Buses',
   profile: 'Profile',
 };
 

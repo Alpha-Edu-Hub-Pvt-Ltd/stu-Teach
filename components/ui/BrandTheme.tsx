@@ -47,8 +47,13 @@ export interface BrandTheme extends BrandConfig {
   teacherDark: string;
   teacherSoft: string;
   teacherBorder: string;
+  driverPrimary: string;
+  driverDark: string;
+  driverSoft: string;
+  driverBorder: string;
   studentGradient: readonly [string, string, string];
   teacherGradient: readonly [string, string, string];
+  driverGradient: readonly [string, string, string];
   surface: string;
   surfaceMuted: string;
   cardBg: string;
@@ -176,8 +181,13 @@ export function buildBrandTheme(config: BrandConfig): BrandTheme {
     teacherDark: darkenHex(teacherPrimary, 0.16),
     teacherSoft: lightenHex(teacherPrimary, 0.91),
     teacherBorder: lightenHex(teacherPrimary, 0.72),
+    driverPrimary: '#CA8A04',
+    driverDark: '#A16207',
+    driverSoft: '#FEF9C3',
+    driverBorder: '#FDE047',
     studentGradient: [lightenHex(primary, 0.92), '#F8FAFC', '#FFFFFF'] as const,
     teacherGradient: [lightenHex(teacherPrimary, 0.92), '#F8FAFC', '#FFFFFF'] as const,
+    driverGradient: ['#FEF9C3', '#FFFBEB', '#FFFFFF'] as const,
     surface: '#F8FAFC',
     surfaceMuted: '#F1F5F9',
     cardBg: '#FFFFFF',
@@ -331,7 +341,7 @@ export function useSyncInstitutionBrand(
   ]);
 }
 
-export function useRoleAccent(role: 'STUDENT' | 'TEACHER' = 'STUDENT'): {
+export function useRoleAccent(role: 'STUDENT' | 'TEACHER' | 'DRIVER' = 'STUDENT'): {
   primary: string;
   dark: string;
   soft: string;
@@ -339,6 +349,15 @@ export function useRoleAccent(role: 'STUDENT' | 'TEACHER' = 'STUDENT'): {
   gradient: readonly [string, string, string];
 } {
   const theme = useBrandTheme();
+  if (role === 'DRIVER') {
+    return {
+      primary: theme.driverPrimary,
+      dark: theme.driverDark,
+      soft: theme.driverSoft,
+      border: theme.driverBorder,
+      gradient: theme.driverGradient,
+    };
+  }
   if (role === 'TEACHER') {
     return {
       primary: theme.teacherPrimary,
@@ -571,7 +590,7 @@ export function BrandCard({
 export function BrandScreenBackground({
   role = 'STUDENT',
 }: {
-  role?: 'STUDENT' | 'TEACHER';
+  role?: 'STUDENT' | 'TEACHER' | 'DRIVER';
 }) {
   const accent = useRoleAccent(role);
   return (

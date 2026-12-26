@@ -9,6 +9,10 @@ export default function IndexScreen() {
     return <Redirect href="/(auth)/login" />;
   }
 
+  if (user.role === 'DRIVER') {
+    return <Redirect href={'/(driver)/(tabs)/home' as never} />;
+  }
+
   if (user.role === 'TEACHER') {
     return <Redirect href="/(teacher)/(tabs)/home" />;
   }

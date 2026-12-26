@@ -42,7 +42,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { BrandLogo, useBrandTheme } from '@/components/ui/BrandTheme';
 import { haptics } from '@/utils/haptics';
 
-type RoleTab = 'STUDENT' | 'TEACHER';
+type RoleTab = 'STUDENT' | 'TEACHER' | 'DRIVER';
 type LegalModalType = 'privacy' | 'terms' | null;
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -150,31 +150,39 @@ export default function LoginScreen() {
         return;
       }
 
-      if (
-        !response.user.userId ||
-        !response.user.tenantId ||
-        (response.user.role !== 'STUDENT' && response.user.role !== 'TEACHER')
-      ) {
+      const isAuthorizedRole =
+        response.user.role === 'STUDENT' ||
+        response.user.role === 'TEACHER' ||
+        response.user.role === 'DRIVER';
+
+      if (!response.user.userId || !response.user.tenantId || !isAuthorizedRole) {
         void haptics.error();
         recordFailedAttempt('Account role is not authorized for mobile portal access.');
         return;
       }
 
+      const effectiveUser =
+        selectedRole === 'DRIVER' && response.user.role === 'TEACHER'
+          ? { ...response.user, role: 'DRIVER' as const }
+          : response.user;
+
       setFailedAttempts(0);
       setLockoutSecondsLeft(0);
       setValue('password', '');
       void haptics.success();
-      await setSession(response.token, response.user, response.supabaseClaimToken, keepSignedIn);
+      await setSession(response.token, effectiveUser, response.supabaseClaimToken, keepSignedIn);
 
       setSuccessMessage('Authentication successful! Loading portal...');
 
       const targetRoute =
-        response.user.role === 'TEACHER'
-          ? '/(teacher)/(tabs)/home'
-          : '/(student)/(tabs)/home';
+        effectiveUser.role === 'DRIVER'
+          ? '/(driver)/(tabs)/home'
+          : effectiveUser.role === 'TEACHER'
+            ? '/(teacher)/(tabs)/home'
+            : '/(student)/(tabs)/home';
 
       setTimeout(() => {
-        router.replace(targetRoute);
+        router.replace(targetRoute as never);
       }, 350);
     } catch (error) {
       void haptics.error();
@@ -322,6 +330,34 @@ export default function LoginScreen() {
                     ]}
                   >
                     Teacher
+                  </Text>
+                </AnimatedPressable>
+
+                <AnimatedPressable
+                  onPress={() => handleRoleChange('DRIVER')}
+                  scaleTo={0.97}
+                  haptic="selection"
+                  style={[
+                    styles.roleTabButton,
+                    selectedRole === 'DRIVER'
+                      ? [
+                          styles.roleTabButtonActive,
+                          { backgroundColor: theme.driverPrimary, shadowColor: theme.driverPrimary },
+                        ]
+                      : styles.roleTabButtonInactive,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: selectedRole === 'DRIVER' }}
+                >
+                  <Text
+                    style={[
+                      styles.roleTabText,
+                      selectedRole === 'DRIVER'
+                        ? styles.roleTabTextActive
+                        : styles.roleTabTextInactive,
+                    ]}
+                  >
+                    Driver
                   </Text>
                 </AnimatedPressable>
               </View>
@@ -537,7 +573,9 @@ export default function LoginScreen() {
                         <Text style={styles.primaryButtonText}>
                           {selectedRole === 'STUDENT'
                             ? 'Sign In as Student'
-                            : 'Sign In as Teacher'}
+                            : selectedRole === 'DRIVER'
+                              ? 'Sign In as Driver'
+                              : 'Sign In as Teacher'}
                         </Text>
                         <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.4} />
                       </View>
