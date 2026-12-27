@@ -84,6 +84,8 @@ export default function ChangePasswordScreen() {
       await markPasswordChanged(res.token);
       if (router.canGoBack()) {
         router.back();
+      } else if (user.role === 'DRIVER') {
+        router.replace('/(driver)/(tabs)/home' as never);
       } else if (user.role === 'TEACHER') {
         router.replace('/(teacher)/(tabs)/home');
       } else {
@@ -115,9 +117,11 @@ export default function ChangePasswordScreen() {
                     router.canGoBack()
                       ? router.back()
                       : router.replace(
-                          user?.role === 'TEACHER'
-                            ? '/(teacher)/(tabs)/home'
-                            : '/(student)/(tabs)/home'
+                          (user?.role === 'DRIVER'
+                            ? '/(driver)/(tabs)/home'
+                            : user?.role === 'TEACHER'
+                              ? '/(teacher)/(tabs)/home'
+                              : '/(student)/(tabs)/home') as never
                         )
                   }
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}

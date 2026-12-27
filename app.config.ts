@@ -140,6 +140,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       '@react-native-community/datetimepicker',
       'expo-sharing',
+      'react-native-nfc-manager',
       [
         '@sentry/react-native',
         {

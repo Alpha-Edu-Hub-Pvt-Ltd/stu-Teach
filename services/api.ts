@@ -187,6 +187,7 @@ async function requestOnce<T>(
     res = await fetch(fullUrl, {
       method,
       headers,
+      credentials: 'omit',
       body:
         method === 'GET' || method === 'DELETE' || data === undefined
           ? undefined

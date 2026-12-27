@@ -29,15 +29,19 @@ import {
   ChevronRight,
   ClipboardList,
   GraduationCap,
+  Lock,
   Megaphone,
+  Radio,
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Users,
   Wrench,
   X,
 } from 'lucide-react-native';
 import { teacherService } from '@/services/auth';
+import { rfidService, RfidPunchLog } from '@/services/rfid';
 import {
   dispatchPushNotification,
   formatNotificationDate,
@@ -57,6 +61,7 @@ import { fetchWithLocalFallback, writeLocalCache } from '@/utils/localCache';
 import { enqueueOfflineMutation, isLikelyNetworkError } from '@/utils/offlineQueue';
 import { showAppAlert } from '@/store/dialogStore';
 import { formatLocalDateYmd } from '@/utils/date';
+import { checkNfcAvailability, startNfcTagSession } from '@/utils/nfcReader';
 
 interface RollCallRowProps {
   id: string;
@@ -64,6 +69,7 @@ interface RollCallRowProps {
   studentCode: string;
   rollNumber?: string | null;
   status: 'present' | 'absent' | 'late';
+  isRfidLocked?: boolean;
   onToggle: (id: string, status: 'present' | 'absent' | 'late') => void;
 }
 
@@ -73,17 +79,26 @@ const RollCallRow = React.memo(function RollCallRow({
   studentCode,
   rollNumber,
   status,
+  isRfidLocked = false,
   onToggle,
 }: RollCallRowProps) {
   return (
     <View style={styles.studentRollCard}>
       <View style={{ flex: 1 }}>
-        <Text style={styles.studentRollName}>{fullName}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={styles.studentRollName}>{fullName}</Text>
+          {isRfidLocked && (
+            <View style={styles.rfidLockBadge}>
+              <Lock size={10} color="#059669" strokeWidth={2.5} />
+              <Text style={styles.rfidLockBadgeText}>RFID</Text>
+            </View>
+          )}
+        </View>
         <Text style={styles.studentRollMeta}>
           {studentCode} • Roll {rollNumber || '—'}
         </Text>
       </View>
-      <View style={styles.toggleGroup}>
+      <View style={[styles.toggleGroup, isRfidLocked && { opacity: 0.72 }]}>
         <Pressable
           onPress={() => onToggle(id, 'present')}
           style={[
@@ -143,6 +158,13 @@ export default function TeacherHomeClassScreen() {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'TOOLS'>('ATTENDANCE');
+  const [isRfidMode, setIsRfidMode] = useState(false);
+  const [nfcStatus, setNfcStatus] = useState<{ supported: boolean; enabled: boolean }>({
+    supported: false,
+    enabled: false,
+  });
+  const [isPunchingCard, setIsPunchingCard] = useState(false);
+  const [deletingPunchId, setDeletingPunchId] = useState<string | null>(null);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [rosterSearch, setRosterSearch] = useState('');
@@ -296,10 +318,44 @@ export default function TeacherHomeClassScreen() {
     return nextRecords;
   }, [students, todayAttendanceQuery.data]);
 
-  const effectiveAttendanceRecords = useMemo(
-    () => ({ ...savedTodayRecords, ...attendanceRecords }),
-    [attendanceRecords, savedTodayRecords]
-  );
+  const rfidPunchesQuery = useQuery({
+    queryKey: ['homeroom-rfid-punches', resolvedInstitutionId, todayYmd],
+    queryFn: () => rfidService.getTodayPunches(todayYmd),
+    enabled: Boolean(hasHomeroom && resolvedInstitutionId),
+    staleTime: 10_000,
+  });
+
+  const classRfidPunches = useMemo(() => {
+    const all = rfidPunchesQuery.data ?? [];
+    if (students.length === 0) return all;
+    const idSet = new Set(students.map((s) => s.id));
+    const codeSet = new Set(students.map((s) => s.student_code));
+    return all.filter((p) => idSet.has(p.holder_id) || (p.holder_code ? codeSet.has(p.holder_code) : false));
+  }, [rfidPunchesQuery.data, students]);
+
+  const rfidLockedIds = useMemo(() => {
+    const locked = new Set<string>();
+    const codeToId = new Map(students.map((s) => [s.student_code, s.id]));
+    const idSet = new Set(students.map((s) => s.id));
+    for (const p of classRfidPunches) {
+      if (idSet.has(p.holder_id)) locked.add(p.holder_id);
+      else if (p.holder_code && codeToId.has(p.holder_code)) {
+        locked.add(codeToId.get(p.holder_code)!);
+      }
+    }
+    return locked;
+  }, [classRfidPunches, students]);
+
+  const effectiveAttendanceRecords = useMemo(() => {
+    const merged: Record<string, 'present' | 'absent' | 'late'> = {
+      ...savedTodayRecords,
+      ...attendanceRecords,
+    };
+    rfidLockedIds.forEach((id) => {
+      merged[id] = 'present';
+    });
+    return merged;
+  }, [attendanceRecords, rfidLockedIds, savedTodayRecords]);
 
   const filteredStudents = useMemo(() => {
     const q = debouncedRosterSearch.trim().toLowerCase();
@@ -359,12 +415,17 @@ export default function TeacherHomeClassScreen() {
 
   const handleToggleAttendance = useCallback(
     (studentId: string, status: 'present' | 'absent' | 'late') => {
+      if (rfidLockedIds.has(studentId)) {
+        void haptics.warning();
+        showSuccessToast('Locked by RFID — delete from RFID log to mark absent');
+        return;
+      }
       setAttendanceRecords((prev) => ({
         ...prev,
         [studentId]: status,
       }));
     },
-    []
+    [rfidLockedIds]
   );
 
   const handleMarkAllPresent = () => {
@@ -378,8 +439,83 @@ export default function TeacherHomeClassScreen() {
   };
 
   const handleClearAll = () => {
-    setAttendanceRecords({});
+    const next: Record<string, 'present' | 'absent' | 'late'> = {};
+    rfidLockedIds.forEach((id) => {
+      next[id] = 'present';
+    });
+    setAttendanceRecords(next);
   };
+
+  const handleCardPunch = useCallback(
+    async (rawUid: string) => {
+      const uid = rawUid.trim().toUpperCase();
+      if (!uid || isPunchingCard) return;
+      setIsPunchingCard(true);
+      try {
+        const res = await rfidService.punchCard(uid, homeroom);
+        void haptics.success();
+        if (res.debounced) {
+          showSuccessToast(res.message || `${res.holder?.name || uid} already punched`);
+        } else {
+          showSuccessToast(`${res.holder?.name || uid} marked Present`);
+        }
+        await queryClient.invalidateQueries({ queryKey: ['homeroom-rfid-punches'] });
+        void queryClient.invalidateQueries({ queryKey: ['homeroom-today-attendance'] });
+      } catch (err: unknown) {
+        void haptics.error();
+        showAppAlert('Card Read Failed', err instanceof Error ? err.message : 'Unable to record RFID punch.');
+      } finally {
+        setIsPunchingCard(false);
+      }
+    },
+    [homeroom, isPunchingCard, queryClient]
+  );
+
+  const handleDeleteRfidPunch = useCallback(
+    async (punch: RfidPunchLog) => {
+      setDeletingPunchId(punch.id);
+      try {
+        await rfidService.deletePunch(punch.id);
+        void haptics.selection();
+        const targetStudent = students.find(
+          (s) => s.id === punch.holder_id || (punch.holder_code && s.student_code === punch.holder_code)
+        );
+        if (targetStudent) {
+          setAttendanceRecords((prev) => ({ ...prev, [targetStudent.id]: 'absent' }));
+        }
+        await queryClient.invalidateQueries({ queryKey: ['homeroom-rfid-punches'] });
+        void queryClient.invalidateQueries({ queryKey: ['homeroom-today-attendance'] });
+        showSuccessToast(`${punch.holder_name || 'Student'} marked Absent`);
+      } catch (err: unknown) {
+        void haptics.error();
+        showAppAlert('Delete Failed', err instanceof Error ? err.message : 'Could not remove punch.');
+      } finally {
+        setDeletingPunchId(null);
+      }
+    },
+    [queryClient, students]
+  );
+
+  useEffect(() => {
+    if (!isRfidMode || activeTab !== 'ATTENDANCE' || step !== 1) return;
+    let mounted = true;
+    let stopNfc: (() => Promise<void>) | null = null;
+
+    void checkNfcAvailability().then(async (status) => {
+      if (!mounted) return;
+      setNfcStatus(status);
+      if (status.supported && status.enabled) {
+        stopNfc = await startNfcTagSession((uid) => {
+          void handleCardPunch(uid);
+        });
+      }
+    });
+
+    return () => {
+      mounted = false;
+      if (stopNfc) void stopNfc();
+    };
+  }, [activeTab, handleCardPunch, isRfidMode, step]);
 
   const presentCount = useMemo(
     () => students.filter((s) => (effectiveAttendanceRecords[s.id] ?? 'present') === 'present').length,
@@ -694,105 +830,209 @@ export default function TeacherHomeClassScreen() {
                 </Text>
               </Pressable>
             </View>
+
+            {/* Next line: RFID Punch Toggle */}
+            {activeTab === 'ATTENDANCE' && step === 1 && (
+              <Pressable
+                onPress={() => {
+                  void haptics.selection();
+                  setIsRfidMode((prev) => !prev);
+                }}
+                style={[
+                  styles.rfidToggleBtn,
+                  isRfidMode && styles.rfidToggleBtnActive,
+                ]}
+              >
+                <Radio
+                  size={15}
+                  color={isRfidMode ? '#FFFFFF' : '#059669'}
+                  strokeWidth={2.3}
+                />
+                <Text
+                  style={[
+                    styles.rfidToggleText,
+                    isRfidMode && styles.rfidToggleTextActive,
+                  ]}
+                >
+                  {isRfidMode ? 'RFID Punch: ON (Tap for Manual)' : 'RFID Punch'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
 
-        {/* ================= STEP 1: ROLL CALL REGISTRY ================= */}
+        {/* ================= STEP 1: ROLL CALL OR RFID PUNCH ================= */}
         {hasHomeroom && activeTab === 'ATTENDANCE' && step === 1 && (
           <View style={[styles.stepContainer, { marginTop: 14 }]}>
+            {isRfidMode ? (
+              <>
+                <View style={styles.rfidScannerCard}>
+                  <View style={styles.rfidScannerHeader}>
+                    <View style={styles.rfidPulseCircle}>
+                      {isPunchingCard ? (
+                        <ActivityIndicator size="small" color="#059669" />
+                      ) : (
+                        <Radio size={22} color="#059669" strokeWidth={2.3} />
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rfidScannerTitle}>
+                        {nfcStatus.supported && nfcStatus.enabled
+                          ? 'Ready for Card Tap'
+                          : nfcStatus.supported
+                            ? 'Turn On Phone NFC'
+                            : 'NFC Not Supported'}
+                      </Text>
+                      <Text style={styles.rfidScannerSub}>
+                        {classRfidPunches.length} punched today
+                      </Text>
+                    </View>
+                  </View>
+                </View>
 
-            {/* Quick Actions */}
-            <View style={styles.quickActionsRow}>
-              <TouchableOpacity
-                onPress={handleMarkAllPresent}
-                style={styles.quickActionPill}
-              >
-                <Sparkles size={13} color="#059669" />
-                <Text style={styles.quickActionPillText}>Mark All Present</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleClearAll}
-                style={[styles.quickActionPill, { borderColor: '#E2E8F0' }]}
-              >
-                <Text style={[styles.quickActionPillText, { color: '#64748B' }]}>Clear All</Text>
-              </TouchableOpacity>
-              <Text style={[styles.sectionMeta, { marginLeft: 'auto' }]}>
-                {filteredStudents.length === students.length
-                  ? `${students.length} Candidates`
-                  : `${filteredStudents.length} of ${students.length}`}
-              </Text>
-            </View>
+                <View style={styles.rfidLogSection}>
+                  <Text style={styles.rfidLogTitle}>
+                    Today&apos;s RFID Log ({classRfidPunches.length})
+                  </Text>
+                  {rfidPunchesQuery.isLoading ? (
+                    <SkeletonList count={2} />
+                  ) : classRfidPunches.length === 0 ? (
+                    <View style={styles.emptyContainer}>
+                      <Radio size={28} color="#94A3B8" />
+                      <Text style={styles.emptyTitle}>Waiting for Card Tap</Text>
+                    </View>
+                  ) : (
+                    classRfidPunches.map((log) => {
+                      const timeStr = new Date(log.punched_at).toLocaleTimeString('en-IN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true,
+                      });
+                      return (
+                        <View key={log.id} style={styles.rfidLogRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.studentRollName}>
+                              {log.holder_name || log.card_uid}
+                            </Text>
+                            <Text style={styles.studentRollMeta}>
+                              {log.holder_code || '—'} • {log.card_uid} • {timeStr}
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => void handleDeleteRfidPunch(log)}
+                            disabled={deletingPunchId === log.id}
+                            hitSlop={8}
+                            style={styles.rfidDeleteBtn}
+                          >
+                            {deletingPunchId === log.id ? (
+                              <ActivityIndicator size="small" color="#DC2626" />
+                            ) : (
+                              <Trash2 size={16} color="#DC2626" strokeWidth={2.2} />
+                            )}
+                          </Pressable>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              </>
+            ) : (
+              <>
+                {/* Quick Actions */}
+                <View style={styles.quickActionsRow}>
+                  <TouchableOpacity
+                    onPress={handleMarkAllPresent}
+                    style={styles.quickActionPill}
+                  >
+                    <Sparkles size={13} color="#059669" />
+                    <Text style={styles.quickActionPillText}>Mark All Present</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleClearAll}
+                    style={[styles.quickActionPill, { borderColor: '#E2E8F0' }]}
+                  >
+                    <Text style={[styles.quickActionPillText, { color: '#64748B' }]}>Clear All</Text>
+                  </TouchableOpacity>
+                  <Text style={[styles.sectionMeta, { marginLeft: 'auto' }]}>
+                    {filteredStudents.length === students.length
+                      ? `${students.length} Candidates`
+                      : `${filteredStudents.length} of ${students.length}`}
+                  </Text>
+                </View>
 
-            {students.length > 0 && (
-              <View style={styles.searchBarWrap}>
-                <Search size={16} color="#94A3B8" />
-                <TextInput
-                  value={rosterSearch}
-                  onChangeText={setRosterSearch}
-                  placeholder="Search by student name, roll no, or code..."
-                  placeholderTextColor="#94A3B8"
-                  style={styles.searchBarInput}
-                />
-                {rosterSearch.length > 0 && (
-                  <Pressable onPress={() => setRosterSearch('')} hitSlop={8}>
-                    <X size={15} color="#64748B" />
-                  </Pressable>
+                {students.length > 0 && (
+                  <View style={styles.searchBarWrap}>
+                    <Search size={16} color="#94A3B8" />
+                    <TextInput
+                      value={rosterSearch}
+                      onChangeText={setRosterSearch}
+                      placeholder="Search by student name, roll no, or code..."
+                      placeholderTextColor="#94A3B8"
+                      style={styles.searchBarInput}
+                    />
+                    {rosterSearch.length > 0 && (
+                      <Pressable onPress={() => setRosterSearch('')} hitSlop={8}>
+                        <X size={15} color="#64748B" />
+                      </Pressable>
+                    )}
+                  </View>
                 )}
-              </View>
-            )}
 
-            {homeroomStudentsQuery.isError && students.length === 0 && (
-              <QueryErrorBanner
-                message={getApiErrorMessage(
-                  homeroomStudentsQuery.error,
-                  'Unable to load class roster'
-                )}
-                onRetry={() => void homeroomStudentsQuery.refetch()}
-                isRetrying={homeroomStudentsQuery.isRefetching}
-              />
-            )}
-
-            {facultyBundleQuery.isLoading ||
-            dashboardQuery.isLoading ||
-            homeroomStudentsQuery.isLoading ? (
-              <SkeletonList count={4} />
-            ) : filteredStudents.length > 0 ? (
-              <FlatList
-                data={filteredStudents}
-                keyExtractor={(item) => item.id}
-                scrollEnabled={false}
-                initialNumToRender={14}
-                maxToRenderPerBatch={10}
-                windowSize={5}
-                removeClippedSubviews={Platform.OS === 'android'}
-                contentContainerStyle={styles.studentsList}
-                renderItem={({ item: st }) => (
-                  <RollCallRow
-                    id={st.id}
-                    fullName={st.full_name}
-                    studentCode={st.student_code}
-                    rollNumber={st.roll_number}
-                    status={effectiveAttendanceRecords[st.id] || 'present'}
-                    onToggle={handleToggleAttendance}
+                {homeroomStudentsQuery.isError && students.length === 0 && (
+                  <QueryErrorBanner
+                    message={getApiErrorMessage(
+                      homeroomStudentsQuery.error,
+                      'Unable to load class roster'
+                    )}
+                    onRetry={() => void homeroomStudentsQuery.refetch()}
+                    isRetrying={homeroomStudentsQuery.isRefetching}
                   />
                 )}
-              />
-            ) : students.length > 0 ? (
-              <View style={styles.emptyContainer}>
-                <Search size={32} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>No Matching Students</Text>
-                <Text style={styles.emptyDesc}>
-                  No roll-call entries match &quot;{rosterSearch}&quot;.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.emptyContainer}>
-                <Users size={38} color="#94A3B8" />
-                <Text style={styles.emptyTitle}>No Students Assigned</Text>
-                <Text style={styles.emptyDesc}>
-                  Your assigned homeroom does not have student records linked yet.
-                </Text>
-              </View>
+
+                {facultyBundleQuery.isLoading ||
+                dashboardQuery.isLoading ||
+                homeroomStudentsQuery.isLoading ? (
+                  <SkeletonList count={4} />
+                ) : filteredStudents.length > 0 ? (
+                  <FlatList
+                    data={filteredStudents}
+                    keyExtractor={(item) => item.id}
+                    scrollEnabled={false}
+                    initialNumToRender={14}
+                    maxToRenderPerBatch={10}
+                    windowSize={5}
+                    removeClippedSubviews={Platform.OS === 'android'}
+                    contentContainerStyle={styles.studentsList}
+                    renderItem={({ item: st }) => (
+                      <RollCallRow
+                        id={st.id}
+                        fullName={st.full_name}
+                        studentCode={st.student_code}
+                        rollNumber={st.roll_number}
+                        status={effectiveAttendanceRecords[st.id] || 'present'}
+                        isRfidLocked={rfidLockedIds.has(st.id)}
+                        onToggle={handleToggleAttendance}
+                      />
+                    )}
+                  />
+                ) : students.length > 0 ? (
+                  <View style={styles.emptyContainer}>
+                    <Search size={32} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>No Matching Students</Text>
+                    <Text style={styles.emptyDesc}>
+                      No roll-call entries match &quot;{rosterSearch}&quot;.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <Users size={38} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>No Students Assigned</Text>
+                    <Text style={styles.emptyDesc}>
+                      Your assigned homeroom does not have student records linked yet.
+                    </Text>
+                  </View>
+                )}
+              </>
             )}
 
             <TouchableOpacity
@@ -1289,6 +1529,105 @@ const styles = StyleSheet.create({
   },
   modeBtnTextActive: {
     color: '#059669',
+  },
+  rfidToggleBtn: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  rfidToggleBtnActive: {
+    backgroundColor: '#059669',
+    borderColor: '#059669',
+  },
+  rfidToggleText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  rfidToggleTextActive: {
+    color: '#FFFFFF',
+  },
+  rfidLockBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  rfidLockBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  rfidScannerCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    padding: 14,
+    gap: 12,
+  },
+  rfidScannerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rfidPulseCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rfidScannerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  rfidScannerSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#059669',
+    marginTop: 1,
+  },
+  rfidLogSection: {
+    gap: 8,
+  },
+  rfidLogTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  rfidLogRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  rfidDeleteBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   unreadPill: {
     backgroundColor: '#EF4444',

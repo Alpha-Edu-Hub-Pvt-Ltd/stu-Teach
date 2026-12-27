@@ -1,0 +1,73 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
+type NfcManagerModule = typeof import('react-native-nfc-manager');
+
+let cachedNfcModule: NfcManagerModule | null | undefined;
+
+function getNfcModule(): NfcManagerModule | null {
+  if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+    return null;
+  }
+  if (cachedNfcModule !== undefined) {
+    return cachedNfcModule;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedNfcModule = require('react-native-nfc-manager') as NfcManagerModule;
+    return cachedNfcModule;
+  } catch {
+    cachedNfcModule = null;
+    return null;
+  }
+}
+
+export async function checkNfcAvailability(): Promise<{
+  supported: boolean;
+  enabled: boolean;
+}> {
+  const mod = getNfcModule();
+  if (!mod?.default) return { supported: false, enabled: false };
+  try {
+    const supported = await mod.default.isSupported();
+    if (!supported) return { supported: false, enabled: false };
+    await mod.default.start();
+    const enabled = await mod.default.isEnabled();
+    return { supported: true, enabled };
+  } catch {
+    return { supported: false, enabled: false };
+  }
+}
+
+export async function startNfcTagSession(
+  onTagDiscovered: (uid: string) => void
+): Promise<() => Promise<void>> {
+  const mod = getNfcModule();
+  if (!mod?.default) return async () => {};
+  const NfcManager = mod.default;
+  const { NfcEvents } = mod;
+
+  await NfcManager.start();
+  NfcManager.setEventListener(NfcEvents.DiscoverTag, (tag: { id?: string | number[] }) => {
+    const rawId = tag?.id;
+    let uid = '';
+    if (typeof rawId === 'string') {
+      uid = rawId.trim().toUpperCase();
+    } else if (Array.isArray(rawId)) {
+      uid = rawId.map((b) => Number(b).toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+    if (uid) {
+      onTagDiscovered(uid);
+    }
+  });
+  await NfcManager.registerTagEvent();
+
+  return async () => {
+    try {
+      NfcManager.setEventListener(NfcEvents.DiscoverTag, null);
+      await NfcManager.unregisterTagEvent();
+    } catch {
+      // Ignore teardown errors
+    }
+  };
+}
