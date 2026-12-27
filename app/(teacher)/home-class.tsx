@@ -159,7 +159,11 @@ export default function TeacherHomeClassScreen() {
 
   const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'TOOLS'>('ATTENDANCE');
   const [isRfidMode, setIsRfidMode] = useState(false);
-  const [nfcStatus, setNfcStatus] = useState<{ supported: boolean; enabled: boolean }>({
+  const [nfcStatus, setNfcStatus] = useState<{
+    supported: boolean;
+    enabled: boolean;
+    reason?: string;
+  }>({
     supported: false,
     enabled: false,
   });
@@ -881,7 +885,7 @@ export default function TeacherHomeClassScreen() {
                           ? 'Ready for Card Tap'
                           : nfcStatus.supported
                             ? 'Turn On Phone NFC'
-                            : 'NFC Not Supported'}
+                            : nfcStatus.reason || 'NFC Not Supported'}
                       </Text>
                       <Text style={styles.rfidScannerSub}>
                         {classRfidPunches.length} punched today

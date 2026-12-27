@@ -33,17 +33,35 @@ function getNfcModule(): NfcManagerModule | null {
 export async function checkNfcAvailability(): Promise<{
   supported: boolean;
   enabled: boolean;
+  reason?: string;
 }> {
+  if (isExpoGoClient()) {
+    return { supported: false, enabled: false, reason: 'Expo Go does not support NFC' };
+  }
   const mod = getNfcModule();
-  if (!mod?.default) return { supported: false, enabled: false };
+  if (!mod?.default) {
+    return { supported: false, enabled: false, reason: 'NFC native module not in build' };
+  }
   try {
-    const supported = await mod.default.isSupported();
-    if (!supported) return { supported: false, enabled: false };
+    let supported = false;
+    try {
+      supported = await mod.default.isSupported();
+    } catch {
+      await new Promise((r) => setTimeout(r, 180));
+      supported = await mod.default.isSupported();
+    }
+    if (!supported) {
+      return { supported: false, enabled: false, reason: 'Device hardware lacks NFC' };
+    }
     await mod.default.start();
     const enabled = await mod.default.isEnabled();
     return { supported: true, enabled };
-  } catch {
-    return { supported: false, enabled: false };
+  } catch (err) {
+    return {
+      supported: false,
+      enabled: false,
+      reason: err instanceof Error ? err.message : 'NFC init failed',
+    };
   }
 }
 

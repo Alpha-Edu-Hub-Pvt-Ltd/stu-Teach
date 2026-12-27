@@ -78,6 +78,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'ACCESS_NETWORK_STATE',
         'POST_NOTIFICATIONS',
         'VIBRATE',
+        'NFC',
       ],
       adaptiveIcon: tenant.adaptiveIcon,
       predictiveBackGestureEnabled: false,
@@ -131,6 +132,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
               '-keep class in.alphaeduhub.mobile.** { *; }',
               '-keep class expo.modules.** { *; }',
               '-keep class com.reactnativecommunity.** { *; }',
+              '-keep class community.revteltech.nfc.** { *; }',
             ].join('\n'),
           },
           ios: {
