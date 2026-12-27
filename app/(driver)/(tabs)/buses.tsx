@@ -67,12 +67,12 @@ export default function DriverBusesScreen() {
 
   const busesQuery = useQuery({
     queryKey: ['driver-conductor-buses', user?.tenantId, user?.userId],
-    queryFn: () => transportService.getConductorBuses(),
+    queryFn: () => transportService.getConductorData(),
     enabled: Boolean(user?.userId),
     staleTime: 15_000,
   });
 
-  const buses = busesQuery.data ?? [];
+  const buses = Array.isArray(busesQuery.data?.buses) ? busesQuery.data.buses : [];
 
   const handleSelectBusFromProfile = async (bus: DriverBusItem) => {
     void haptics.success();

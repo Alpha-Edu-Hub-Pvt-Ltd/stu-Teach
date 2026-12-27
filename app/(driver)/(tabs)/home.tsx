@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -21,6 +22,7 @@ import {
   ArrowRight,
   Bus,
   Check,
+  Clock,
   Flag,
   LogOut,
   MapPin,
@@ -28,6 +30,8 @@ import {
   Play,
   RotateCcw,
   Square,
+  User,
+  X,
 } from 'lucide-react-native';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { BrandScreenBackground, useBrandTheme } from '@/components/ui/BrandTheme';
@@ -82,6 +86,8 @@ export default function DriverHomeScreen() {
   const selectRoute = useDriverStore((s) => s.selectRoute);
 
   const [tripType, setTripType] = useState<'MORNING_PICKUP' | 'AFTERNOON_DROP'>('MORNING_PICKUP');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileSection, setProfileSection] = useState<'MENU' | 'PROFILE' | 'TRIPS'>('MENU');
 
   useFocusEffect(
     useCallback(() => {
@@ -95,12 +101,21 @@ export default function DriverHomeScreen() {
 
   const busesQuery = useQuery({
     queryKey: ['driver-conductor-buses', user?.tenantId, user?.userId],
-    queryFn: () => transportService.getConductorBuses(),
+    queryFn: () => transportService.getConductorData(),
     enabled: Boolean(user?.userId),
     staleTime: 15_000,
   });
 
-  const buses = useMemo(() => busesQuery.data ?? [], [busesQuery.data]);
+  const buses = useMemo(
+    () => (Array.isArray(busesQuery.data?.buses) ? busesQuery.data.buses : []),
+    [busesQuery.data]
+  );
+  const myTrips = useMemo(
+    () => (Array.isArray(busesQuery.data?.myTrips) ? busesQuery.data.myTrips : []),
+    [busesQuery.data]
+  );
+  const driverInstitutionName =
+    busesQuery.data?.institutionName || user?.institutionName || 'Not set';
 
   // Auto-select assigned bus only if nothing is selected yet and backend marks one as assigned
   useEffect(() => {
@@ -335,11 +350,18 @@ export default function DriverHomeScreen() {
             )}
           </AnimatedPressable>
           <AnimatedPressable
-            onPress={() => void logout()}
-            style={styles.iconBtn}
-            accessibilityLabel="Sign out"
+            onPress={() => {
+              void haptics.selection();
+              setProfileSection('MENU');
+              setProfileMenuOpen(true);
+            }}
+            style={[
+              styles.profileCircleBtn,
+              { backgroundColor: theme.driverPrimary, borderColor: theme.driverDark },
+            ]}
+            accessibilityLabel="Driver menu"
           >
-            <LogOut size={18} color="#B91C1C" strokeWidth={2.2} />
+            <User size={18} color="#FFFFFF" strokeWidth={2.4} />
           </AnimatedPressable>
         </View>
       </View>
@@ -744,6 +766,153 @@ export default function DriverHomeScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* Circular Profile Menu Modal (Profile | My Trips | Logout) */}
+      {profileMenuOpen && (
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={() => setProfileMenuOpen(false)}
+        >
+          <View style={styles.menuOverlay}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setProfileMenuOpen(false)}
+            />
+            <View
+              style={[
+                styles.menuSheet,
+                { paddingBottom: Math.max(insets.bottom + 16, 24) },
+              ]}
+            >
+              <View style={styles.menuHeader}>
+                <View style={[styles.menuAvatar, { backgroundColor: theme.driverSoft }]}>
+                  <User size={22} color={theme.driverDark} strokeWidth={2.3} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.menuTitle} numberOfLines={1}>
+                    {driverDisplayName}
+                  </Text>
+                  <Text style={styles.menuSub} numberOfLines={1}>
+                    {user?.email || 'Driver Account'}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setProfileMenuOpen(false)}
+                  style={styles.menuCloseBtn}
+                  hitSlop={10}
+                >
+                  <X size={18} color="#475569" strokeWidth={2.4} />
+                </Pressable>
+              </View>
+
+              {profileSection === 'MENU' && (
+                <View style={styles.menuList}>
+                  <Pressable
+                    onPress={() => {
+                      void haptics.selection();
+                      setProfileSection('PROFILE');
+                    }}
+                    style={styles.menuRow}
+                  >
+                    <View style={[styles.menuRowIcon, { backgroundColor: theme.driverSoft }]}>
+                      <User size={17} color={theme.driverDark} />
+                    </View>
+                    <Text style={styles.menuRowText}>Profile</Text>
+                    <ArrowRight size={16} color="#94A3B8" />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      void haptics.selection();
+                      setProfileSection('TRIPS');
+                    }}
+                    style={styles.menuRow}
+                  >
+                    <View style={[styles.menuRowIcon, { backgroundColor: theme.driverSoft }]}>
+                      <Clock size={17} color={theme.driverDark} />
+                    </View>
+                    <Text style={styles.menuRowText}>My Trips ({myTrips.length})</Text>
+                    <ArrowRight size={16} color="#94A3B8" />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      setProfileMenuOpen(false);
+                      void logout();
+                    }}
+                    style={[styles.menuRow, styles.menuRowDanger]}
+                  >
+                    <View style={[styles.menuRowIcon, { backgroundColor: '#FEE2E2' }]}>
+                      <LogOut size={17} color="#DC2626" />
+                    </View>
+                    <Text style={[styles.menuRowText, { color: '#DC2626' }]}>Logout</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {profileSection === 'PROFILE' && (
+                <View style={styles.subSection}>
+                  <Pressable
+                    onPress={() => setProfileSection('MENU')}
+                    style={styles.backLink}
+                  >
+                    <ArrowLeft size={15} color={theme.driverDark} />
+                    <Text style={[styles.backLinkText, { color: theme.driverDark }]}>Back</Text>
+                  </Pressable>
+                  <View style={styles.profileCard}>
+                    <Text style={styles.profileLabel}>Name</Text>
+                    <Text style={styles.profileValue}>{driverDisplayName}</Text>
+                    <Text style={styles.profileLabel}>Email / Login ID</Text>
+                    <Text style={styles.profileValue}>{user?.email || 'Not set'}</Text>
+                    <Text style={styles.profileLabel}>Selected Bus</Text>
+                    <Text style={styles.profileValue}>
+                      {selectedBus ? selectedBus.bus_number : 'Not selected'}
+                    </Text>
+                    <Text style={styles.profileLabel}>Institution</Text>
+                    <Text style={styles.profileValue}>
+                      {driverInstitutionName}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {profileSection === 'TRIPS' && (
+                <View style={styles.subSection}>
+                  <Pressable
+                    onPress={() => setProfileSection('MENU')}
+                    style={styles.backLink}
+                  >
+                    <ArrowLeft size={15} color={theme.driverDark} />
+                    <Text style={[styles.backLinkText, { color: theme.driverDark }]}>Back</Text>
+                  </Pressable>
+                  <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+                    {myTrips.length === 0 ? (
+                      <Text style={styles.emptyTripsText}>No trips recorded yet.</Text>
+                    ) : (
+                      <View style={{ gap: 8 }}>
+                        {myTrips.map((tr) => (
+                          <View key={tr.id} style={styles.tripHistoryCard}>
+                            <View style={styles.tripHistoryTop}>
+                              <Text style={styles.tripHistoryBus}>{tr.bus_number}</Text>
+                              <Text style={styles.tripHistoryStatus}>{tr.status}</Text>
+                            </View>
+                            <Text style={styles.tripHistoryMeta}>
+                              {tr.trip_type === 'AFTERNOON_DROP' ? 'Afternoon Drop' : 'Morning Pickup'}
+                              {tr.current_checkpoint ? ` • ${tr.current_checkpoint}` : ''}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -803,6 +972,108 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FDE68A',
   },
+  profileCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  menuSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    gap: 14,
+  },
+  menuHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  menuAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  menuSub: { fontSize: 12.5, color: '#64748B', marginTop: 1 },
+  menuCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuList: { gap: 8 },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  menuRowDanger: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  menuRowIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuRowText: { flex: 1, fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
+  subSection: { gap: 10 },
+  backLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  backLinkText: { fontSize: 13, fontWeight: '700' },
+  profileCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    padding: 14,
+    gap: 4,
+  },
+  profileLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#78716C',
+    textTransform: 'uppercase',
+    marginTop: 6,
+  },
+  profileValue: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  emptyTripsText: {
+    fontSize: 13.5,
+    color: '#64748B',
+    textAlign: 'center',
+    paddingVertical: 18,
+  },
+  tripHistoryCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    padding: 12,
+    gap: 3,
+  },
+  tripHistoryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  tripHistoryBus: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  tripHistoryStatus: { fontSize: 11, fontWeight: '800', color: '#A16207' },
+  tripHistoryMeta: { fontSize: 12.5, color: '#475569' },
   scrollContent: {
     padding: 16,
     gap: 14,

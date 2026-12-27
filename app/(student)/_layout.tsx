@@ -32,6 +32,7 @@ export default function StudentLayout() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="attendance" />
       <Stack.Screen name="calendar" />
+      <Stack.Screen name="bus" />
       <Stack.Screen name="grievances" />
       <Stack.Screen name="notices" />
       <Stack.Screen name="fees" />

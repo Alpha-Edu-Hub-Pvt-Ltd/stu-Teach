@@ -23,6 +23,7 @@ import {
   ArrowRight,
   Award,
   Bell,
+  Bus,
   Calendar,
   ClipboardCheck,
   ClipboardList,
@@ -36,8 +37,10 @@ import {
   User,
 } from 'lucide-react-native';
 import { studentService } from '@/services/auth';
+import { transportService } from '@/services/transport';
 import { supabaseDataService } from '@/services/supabase';
 import { useAuthStore } from '@/store/authStore';
+import { showAppAlert } from '@/store/dialogStore';
 import { PasswordNoticeModal } from '@/components/ui/PasswordNoticeModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import {
@@ -100,7 +103,7 @@ interface QuickActionItem {
   label: string;
   badge?: number;
   icon: React.ReactNode;
-  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave' | 'calendar' | 'grievances';
+  target: 'academic' | 'examination' | 'profile' | 'notices' | 'attendance' | 'fees' | 'leave' | 'calendar' | 'grievances' | 'bus';
 }
 
 function formatFeeStatus(status?: string): string {
@@ -131,8 +134,30 @@ export default function StudentHomeScreen() {
     Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? insets.top) : insets.top;
   const headerTopPadding = Math.max(statusBarHeight, insets.top) + 12;
 
+  const studentTransportQuery = useQuery({
+    queryKey: ['student-transport', user?.userId, user?.tenantId],
+    queryFn: () => transportService.getStudentTransport(),
+    enabled: Boolean(user?.userId),
+    staleTime: 60_000,
+  });
+
   const handleQuickAction = useCallback((target: QuickActionItem['target'], key?: string) => {
     void haptics.selection();
+    if (key === 'bus' || target === 'bus') {
+      if (
+        !studentTransportQuery.isLoading &&
+        studentTransportQuery.data &&
+        !studentTransportQuery.data.assigned
+      ) {
+        showAppAlert(
+          'No Bus Assigned',
+          'No school bus has been assigned to your account yet.'
+        );
+        return;
+      }
+      router.push('/(student)/bus' as never);
+      return;
+    }
     if (key === 'attendance' || target === 'attendance') {
       router.push('/(student)/attendance');
       return;
@@ -174,7 +199,7 @@ export default function StudentHomeScreen() {
       return;
     }
     router.push(`/(student)/${target}` as never);
-  }, []);
+  }, [studentTransportQuery.data, studentTransportQuery.isLoading]);
 
   useFocusEffect(
     useCallback(() => {
@@ -497,6 +522,12 @@ export default function StudentHomeScreen() {
         label: 'Grievances',
         icon: <FileText size={22} color="#1D6FE8" strokeWidth={2} />,
         target: 'grievances',
+      },
+      {
+        key: 'bus',
+        label: 'Bus',
+        icon: <Bus size={22} color="#1D6FE8" strokeWidth={2} />,
+        target: 'bus',
       },
       {
         key: 'profile',

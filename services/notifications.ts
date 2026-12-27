@@ -7,8 +7,16 @@ import { supabaseDataService } from '@/services/supabase';
 let cachedNotificationsModule: typeof NotificationsType | null | undefined;
 let notificationHandlerConfigured = false;
 
+function isExpoGoClient(): boolean {
+  return (
+    Constants.appOwnership === 'expo' ||
+    (Constants.executionEnvironment as string | undefined) === 'storeClient' ||
+    Boolean((Constants as { expoGoConfig?: unknown }).expoGoConfig)
+  );
+}
+
 function getNotificationsModule(): typeof NotificationsType | null {
-  if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+  if (Platform.OS === 'web' || isExpoGoClient()) {
     return null;
   }
   if (cachedNotificationsModule !== undefined) {

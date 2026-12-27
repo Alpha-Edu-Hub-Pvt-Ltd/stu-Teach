@@ -5,8 +5,16 @@ type NfcManagerModule = typeof import('react-native-nfc-manager');
 
 let cachedNfcModule: NfcManagerModule | null | undefined;
 
+function isExpoGoClient(): boolean {
+  return (
+    Constants.appOwnership === 'expo' ||
+    (Constants.executionEnvironment as string | undefined) === 'storeClient' ||
+    Boolean((Constants as { expoGoConfig?: unknown }).expoGoConfig)
+  );
+}
+
 function getNfcModule(): NfcManagerModule | null {
-  if (Platform.OS === 'web' || Constants.appOwnership === 'expo') {
+  if (Platform.OS === 'web' || isExpoGoClient()) {
     return null;
   }
   if (cachedNfcModule !== undefined) {
